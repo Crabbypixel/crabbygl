@@ -9,7 +9,7 @@ void main()
 {
     fTexCoord = aTexCoord;
 
-    gl_Position = matProjection * vec4(aPos, 1.0);
+    gl_Position = matProjection * vec4(aPos, 1.0f);
 }
 #endif
 
@@ -22,6 +22,7 @@ uniform sampler2D hotbarTexture;
 
 void main()
 {
-    FragColor = texture(hotbarTexture, fTexCoord) * 0.60f;
+    vec4 texColor = texture(hotbarTexture, fTexCoord);
+    FragColor = vec4(texColor.x, texColor.y, texColor.z, 1.0f);
 }
 #endif
