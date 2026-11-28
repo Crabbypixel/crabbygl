@@ -101,6 +101,22 @@ private:
 	Stats frameStats;
 	float statsTimer = 0.0f;
 
+	static constexpr size_t SEC_COUNT = static_cast<size_t>(Sec::Count);
+	std::array<float, SEC_COUNT> secAccumulator{};	// this frame's ms per section, zeroed at frame end
+	std::array<Ring<4096>, SEC_COUNT> secRings;
+	std::array<Stats, SEC_COUNT> secStats;
+
+	Ring<4096> cpuRing, tickRing;
+	Stats cpuStats, tickStats;
+	std::chrono::steady_clock::time_point frameT0;
+
+	float& Accumulate(Sec s) { return secAccumulator[static_cast<size_t>(s)]; }
+
+	template<size_t N>
+	Stats StatsOf(const Ring<N>& r) { r.CopyTo(frameTimeWindow); return ComputeStats(frameTimeWindow); }
+
+	static float MsSince(std::chrono::steady_clock::time_point t0) { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
+
 public:
 	bool Setup() override
 	{
@@ -234,12 +250,14 @@ public:
 
 	bool Update(float dt) override
 	{
+		frameT0 = std::chrono::steady_clock::now();
+
 		// ImGui - new frame settings
 		ImGui_ImplOpenGL3_NewFrame();
 		DrainUiEvents();
 		// Replaces ImGui_ImplGlfw_NewFrame() : it polls glfwGetCursorPos / glfwGetInputMode from this (non - main)
 		// thread, racing glfwPollEvents, all it provided is either already queued (input) or known here
-		ImGuiIO & io = ImGui::GetIO();
+		ImGuiIO& io = ImGui::GetIO();
 		io.DisplaySize = ImVec2((float)ScreenWidth(), (float)ScreenHeight());	// Window is non-resizable
 		io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;							// NewFrame asserts > 0
 		ImGui::NewFrame();
@@ -295,9 +313,9 @@ public:
 			int c = 2;
 			if (GetKey(GLFW_KEY_LEFT_CONTROL).bHeld && GetKey('U').bPressed)
 			{
-				for(int x = 0; x < c; ++x)
+				for (int x = 0; x < c; ++x)
 				{
-					for(int z = 0; z < c; ++z)
+					for (int z = 0; z < c; ++z)
 						world.SetBlock(startPos.x + x, height, startPos.y + z, BlockType::GRAVEL);
 				}
 			}
@@ -307,7 +325,7 @@ public:
 		RaycastHit m_currentHit = RaycastDDA(camera.position, camera.front, world);
 		const glm::ivec3& raycastHitPos = m_currentHit.blockPos;
 		const glm::ivec3& raycastPlacePos = m_currentHit.blockPos + m_currentHit.normal;
-		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z)};
+		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
 
 		// Select block
 		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::MIDDLE).bPressed && m_currentHit.hit)
@@ -322,7 +340,7 @@ public:
 			bool isBlockBreakValid = world.BreakBlock(m_currentHit);
 
 			if (isBlockBreakValid)
-			{	
+			{
 				world.GetWorldPhysics().NotifyBlockChanged(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
 				world.GetLightingSystem().NotifyBlockRemoved(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
 			}
@@ -341,31 +359,41 @@ public:
 		}
 
 		// Update world physics & world lighting
-		if(!bIsPaused)
-			world.GetWorldPhysics().Update(dt);
+		if (!bIsPaused)
+		{
+			const auto t0 = std::chrono::steady_clock::now();
+			const int ticks = world.GetWorldPhysics().Update(dt);
+			const float ms = MsSince(t0);
+			Accumulate(Sec::Physics) += ms;
 
-		world.GetLightingSystem().Update();
+			for (int i = 0; i < ticks; ++i)
+				tickRing.Push(ms / ticks);
+		}
+
+		{ ScopedTimer t(Accumulate(Sec::Lighting)); world.GetLightingSystem().Update(); }
 
 		// ----- Rendering ------------------------------------------------
 		// Update chunk streaming state based on player position:
 		// - Enqueue new chunks for generation within view distance
 		// - Identify chunks outside unload distance for removal
 		// - Maintains streaming window around the player
-		world.UpdateChunkStreaming(player.GetPos());
+		{ ScopedTimer t(Accumulate(Sec::Streaming)); world.UpdateChunkStreaming(player.GetPos()); }
 
 		// Promote fully generated chunks from staging into the main world: 
 		// - Transfers ownership into `chunks` map (main thread)
 		// - Ensures chunks become visible/usable only after complete generation
-		world.CommitGeneratedChunks();
+		{ ScopedTimer t(Accumulate(Sec::Commit)); world.CommitGeneratedChunks(); }
 
 		// Synchronize CPU-side world state with GPU rendering:
 		// - Enqueue dirty chunks for meshing
 		// - Upload completed mesh data to GPU buffers
 		// - Remove meshes for unloaded chunks
-		world.SyncRenderer();
+		{ ScopedTimer t(Accumulate(Sec::Sync)); world.SyncRenderer(); }
 
 		// Check for any errors
 		Debug(dt, world);
+
+		const auto drawT0 = std::chrono::steady_clock::now();
 
 		// Highlight targeted block
 		chunkMeshShader.use();
@@ -521,17 +549,6 @@ public:
 
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 
-		// ----- Profiler --------------------------------------------
-		ring.Push(dt * 1000.0f);
-
-		statsTimer += dt;
-		if (statsTimer >= 0.5f)
-		{
-			statsTimer = 0.0f;
-			ring.CopyTo(frameTimeWindow);
-			frameStats = ComputeStats(frameTimeWindow);
-		}
-
 		// ----- ImGui ------------------------------------------------
 
 		glm::ivec2 playerChunk = World::ChunkCoord(player.GetPos().x, player.GetPos().z);
@@ -570,6 +587,31 @@ public:
 		DrawProfilerWindow();
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+		Accumulate(Sec::Draw) += MsSince(drawT0);
+
+		ring.Push(dt * 1000.0f);
+		cpuRing.Push(MsSince(frameT0));
+
+		// Push all time taken by each section into their respective array rings
+		for (int i = 0; i < SEC_COUNT; ++i)
+		{
+			secRings[i].Push(secAccumulator[i]);
+			secAccumulator[i] = 0.0f;
+		}
+
+		statsTimer += dt;
+		if (statsTimer >= 0.5f)
+		{
+			statsTimer = 0.0f;
+
+			// Get stats for each section
+			frameStats = StatsOf(ring);
+			cpuStats = StatsOf(cpuRing);
+			tickStats = StatsOf(tickRing);
+			for (size_t i = 0; i < SEC_COUNT; ++i)
+				secStats[i] = StatsOf(secRings[i]);
+		}
 
 		return true;
 	}
@@ -685,6 +727,14 @@ public:
 		{
 			for (const char* h : { "mean", "p50", "p95", "p99", "p99.9", "max" })
 				ImGui::TableSetupColumn(h);
+
+			StatRow("Frame", frameStats);  StatRow("CPU (Update)", cpuStats);  StatRow("Physics tick", tickStats);
+			static constexpr const char* SEC_NAMES[] = { "Physics", "Lighting", "Streaming", "Commit", "Sync", "Draw" };
+			static_assert(std::size(SEC_NAMES) == SEC_COUNT);   // forgetting a name when you add a Sec = compile error
+
+			for (size_t i = 0; i < SEC_COUNT; ++i)
+				StatRow(SEC_NAMES[i], secStats[i]);
+
 			ImGui::TableHeadersRow();
 			ImGui::TableNextRow();
 			for (float v : { frameStats.mean, frameStats.p50, frameStats.p95, frameStats.p99, frameStats.p999, frameStats.max })
@@ -698,10 +748,17 @@ public:
 		if (ImGui::Button("Reset"))
 		{
 			ring.Clear();
-			statsTimer = 0.0f;
+			statsTimer = 0.5f;
 		}
 
 		ImGui::End();
+	}
+
+	static void StatRow(const char* name, const Stats& s)
+	{
+		ImGui::TableNextRow();
+		ImGui::TableNextColumn(); ImGui::TextUnformatted(name);
+		for (float v : { s.mean, s.p50, s.p95, s.p99, s.p999, s.max }) { ImGui::TableNextColumn(); ImGui::Text("%.2f", v); }
 	}
 
 	void InitShaders()
