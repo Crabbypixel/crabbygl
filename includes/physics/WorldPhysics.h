@@ -27,7 +27,7 @@ public:
     static constexpr bool INFINITE_SOURCES = true;     // 2 horizontal sources over a floor make a third
 
 	// Call every frame with real delta time, but physics will only update at fixed intervals (TICK_DT)
-	void Update(float dt);
+	int Update(float dt);
 
 	// Call when any block is placed or broken by the player
 	void NotifyBlockChanged(int wx, int wy, int wz);

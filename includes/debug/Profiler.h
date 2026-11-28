@@ -4,6 +4,20 @@
 #include <array>
 #include <vector>
 
+enum class Sec { Physics, Lighting, Streaming, Commit, Sync, Draw, Count };
+
+struct Stats
+{
+	float mean = 0.0f;
+	float max = 0.0f;
+	float p50 = 0.0f;
+	float p95 = 0.0f;
+	float p99 = 0.0f;
+	float p999 = 0.0f;
+	int n = 0;
+};
+Stats ComputeStats(std::vector<float>& v);	// Reorders v
+
 template<size_t N>
 class Ring
 {
@@ -46,15 +60,16 @@ private:
 	size_t m_count = 0;
 };
 
-struct Stats
+class ScopedTimer
 {
-	float mean = 0.0f;
-	float max = 0.0f;
-	float p50 = 0.0f;
-	float p95 = 0.0f;
-	float p99 = 0.0f;
-	float p999 = 0.0f;
-	int n = 0;
-};
+public:
+	explicit ScopedTimer(float& accumulatedMs);		// Stamp t0
+	~ScopedTimer();
 
-Stats ComputeStats(std::vector<float>& v);	// Reorders v
+	ScopedTimer(const ScopedTimer&) = delete;
+	ScopedTimer& operator=(const ScopedTimer&) = delete;
+
+private:
+	float& m_accum;
+	std::chrono::steady_clock::time_point t0;
+};

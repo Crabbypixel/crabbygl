@@ -49,7 +49,7 @@ namespace
 		== WorldPhysics::MAX_FLOW_DIST, "Flowing water ids must be contiguous and match MAX_FLOW_DIST");
 }
 
-void WorldPhysics::Update(float dt)
+int WorldPhysics::Update(float dt)
 {
 	// After a long stall (expensive frame), simulate this many steps only
 	// This makes the world to briefly run slow instead of fast-forwarding or spiralling
@@ -80,6 +80,8 @@ void WorldPhysics::Update(float dt)
 			m_accumulator = 0.0f;
 		}
 	}
+
+	return ticks;
 }
 
 void WorldPhysics::NotifyBlockChanged(int wx, int wy, int wz)
