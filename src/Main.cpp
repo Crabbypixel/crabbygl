@@ -96,7 +96,10 @@ private:
 	bool shouldDrawAsWireframe = false;
 
 	// Profiler
-	Ring<4096> ring;
+	Ring<512> ring;
+	std::vector<float> scratch;
+	Stats frameStats;
+	float statsTimer = 0.0f;
 
 public:
 	bool Setup() override
@@ -556,6 +559,7 @@ public:
 		ImGui::SliderFloat("Min light", &minLight, 0.05f, 1.0f);
 
 		ImGui::End();
+		DrawProfilerWindow();
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
@@ -659,6 +663,35 @@ public:
 			dayCycle.paused = !dayCycle.paused;
 
 		RequestCursor(bIsPaused || inventory.IsOpen());
+	}
+
+	void DrawProfilerWindow()
+	{
+		const int n = ring.Count();
+		const float* data = ring.Data();
+
+		// Mean and max
+		float sum = 0.0f, maxMs = 0.0f;
+		for (int i = 0; i < n; i++)
+		{
+			sum += data[i];
+			maxMs = std::max(maxMs, data[i]);
+		}
+
+		const float meanMs = n > 0 ? sum / n : 0.0f;
+		const float avgFps = meanMs > 0.0f ? 1000.0f / meanMs : 0.0f;
+
+		ImGui::Begin("Profiler");
+		ImGui::Text("Frames: %d", n);
+		ImGui::Text("Mean: %.2f ms (%.0f FPS)", meanMs, avgFps);
+		ImGui::Text("Max: %.2f ms", maxMs);
+
+		ImGui::PlotLines("##frametime", data, n, ring.Oldest(), "frame ms", 0.0f, 33.3f, ImVec2(-1.0f, 80.0f));
+
+		if (ImGui::Button("Reset"))
+			ring.Clear();
+
+		ImGui::End();
 	}
 
 	void InitShaders()
