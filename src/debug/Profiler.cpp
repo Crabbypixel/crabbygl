@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <vector>
+#include <cmath>
 
 Stats ComputeStats(std::vector<float>& v)
 {
@@ -24,10 +25,12 @@ Stats ComputeStats(std::vector<float>& v)
 	// Calculate pX ms
 	std::sort(v.begin(), v.end());
 
-	const int idx50 = static_cast<int>(0.50f * (n - 1));
-	const int idx95 = static_cast<int>(0.95f * (n - 1));
-	const int idx99 = static_cast<int>(0.99f * (n - 1));
-	const int idx999 = static_cast<int>(0.999f * (n - 1));
+	auto rank = [n](double p) { size_t k = (size_t)std::ceil(p * n); return k == 0 ? 0 : k - 1; };
 
-	return { meanMs, maxMs, v[idx50], v[idx95], v[idx99], v[idx999], n };
+	const int k50 = rank(0.50);
+	const int k95 = rank(0.95);
+	const int k99 = rank(0.99);
+	const int k999 = rank(0.999);
+
+	return { .mean = meanMs, .max = maxMs, .p50 = v[k50], .p95 = v[k95], .p99 = v[k99], .p999 = v[k999], .n = n };
 }

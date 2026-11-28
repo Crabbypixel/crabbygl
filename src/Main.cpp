@@ -96,8 +96,8 @@ private:
 	bool shouldDrawAsWireframe = false;
 
 	// Profiler
-	Ring<512> ring;
-	std::vector<float> scratch;
+	Ring<4096> ring;
+	std::vector<float> frameTimeWindow;
 	Stats frameStats;
 	float statsTimer = 0.0f;
 
@@ -234,9 +234,6 @@ public:
 
 	bool Update(float dt) override
 	{
-		// Profiler
-		ring.Push(dt * 1000.0f);
-
 		// ImGui - new frame settings
 		ImGui_ImplOpenGL3_NewFrame();
 		DrainUiEvents();
@@ -524,6 +521,17 @@ public:
 
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 
+		// ----- Profiler --------------------------------------------
+		ring.Push(dt * 1000.0f);
+
+		statsTimer += dt;
+		if (statsTimer >= 0.5f)
+		{
+			statsTimer = 0.0f;
+			ring.CopyTo(frameTimeWindow);
+			frameStats = ComputeStats(frameTimeWindow);
+		}
+
 		// ----- ImGui ------------------------------------------------
 
 		glm::ivec2 playerChunk = World::ChunkCoord(player.GetPos().x, player.GetPos().z);
@@ -667,26 +675,25 @@ public:
 
 	void DrawProfilerWindow()
 	{
-		const int n = ring.Count();
-		const float* data = ring.Data();
-
-		// Mean and max
-		float sum = 0.0f, maxMs = 0.0f;
-		for (int i = 0; i < n; i++)
-		{
-			sum += data[i];
-			maxMs = std::max(maxMs, data[i]);
-		}
-
-		const float meanMs = n > 0 ? sum / n : 0.0f;
-		const float avgFps = meanMs > 0.0f ? 1000.0f / meanMs : 0.0f;
-
 		ImGui::Begin("Profiler");
-		ImGui::Text("Frames: %d", n);
-		ImGui::Text("Mean: %.2f ms (%.0f FPS)", meanMs, avgFps);
-		ImGui::Text("Max: %.2f ms", maxMs);
+		ImGui::Text("Frames: %d", frameStats.n);
+		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
 
-		ImGui::PlotLines("##frametime", data, n, ring.Oldest(), "frame ms", 0.0f, 33.3f, ImVec2(-1.0f, 80.0f));
+		ImGui::PlotLines("##frametime", ring.Data(), frameStats.n, ring.Oldest(), "frame ms", 0.0f, 33.3f, ImVec2(-1.0f, 80.0f));
+
+		if (ImGui::BeginTable("frame", 6, ImGuiTableFlags_Borders))
+		{
+			for (const char* h : { "mean", "p50", "p95", "p99", "p99.9", "max" })
+				ImGui::TableSetupColumn(h);
+			ImGui::TableHeadersRow();
+			ImGui::TableNextRow();
+			for (float v : { frameStats.mean, frameStats.p50, frameStats.p95, frameStats.p99, frameStats.p999, frameStats.max })
+			{
+				ImGui::TableNextColumn();
+				ImGui::Text("%.2f", v);
+			}
+			ImGui::EndTable();
+		}
 
 		if (ImGui::Button("Reset"))
 			ring.Clear();
