@@ -679,7 +679,7 @@ public:
 		ImGui::Text("Frames: %d", frameStats.n);
 		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
 
-		ImGui::PlotLines("##frametime", ring.Data(), frameStats.n, ring.Oldest(), "frame ms", 0.0f, 33.3f, ImVec2(-1.0f, 80.0f));
+		ImGui::PlotLines("##frametime", ring.Data(), ring.Count(), ring.Oldest(), "frame ms", 0.0f, 33.3f, ImVec2(-1.0f, 80.0f));
 
 		if (ImGui::BeginTable("frame", 6, ImGuiTableFlags_Borders))
 		{
@@ -696,7 +696,10 @@ public:
 		}
 
 		if (ImGui::Button("Reset"))
+		{
 			ring.Clear();
+			statsTimer = 0.0f;
+		}
 
 		ImGui::End();
 	}
