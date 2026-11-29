@@ -298,7 +298,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             chunk.SetUnchecked(x, height, z, surface);
 
             // Source blocks only: a flat still surface. Physics wakes the border ones on load, they
-            // each evaluate once and settle (unloaded neighbours read as walls)
+            // each evaluate once and settle (unloaded neighbours read as walls) - resolved
             for (int y = height + 1; y <= SEA_LEVEL; ++y)
                 chunk.SetUnchecked(x, y, z, BlockType::WATER);
 

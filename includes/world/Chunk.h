@@ -54,6 +54,7 @@ public:
 	// CRITICAL: Main thread owns the world state, workers CANNOT modify
 	bool dirty = true;				// Needs mesh rebuild
 	bool modified = false;			// Has unsaved changes (never cleared except after SaveChunkToDisk)
+	bool fromDisk = false;			// Set by the load worker before staging, read-only after commit. Generated water is at rest, disk water may flow
 	mutable std::atomic<bool> aoDirty = true;			// For computing AO values
 
 	[[nodiscard]] BlockType Get(int x, int y, int z) const noexcept;

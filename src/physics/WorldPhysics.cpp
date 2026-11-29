@@ -165,55 +165,89 @@ void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 	// Renderer thread is the only writer, so unlocked reads of this chunk and its neighbours are race-free here
 	const int baseX = chunk.chunkPos.x * CX;
 	const int baseZ = chunk.chunkPos.y * CZ;
+	const glm::ivec2 c = chunk.chunkPos;
 
-	// Interior-only check; border cells are woken unconditionally below
+	/* Generated water is at rest by construction: TerrainGen fills EVERY non-solid cell up to SEA_LEVEL
+	 * with source water, so no cell has anywhere to flow. Only water from disk (player-made flows) or a
+	 * neighbour edited since generation can be out of balance. Waking at-rest water costs one full
+	 * evaluation per cell for nothing (thousands per ocean chunk), which was the tick spike on streaming.
+	 * INVARIANT: generator output must stay hydrostatically stable (e.g. caves below sea level must be
+	 * water-filled or sealed). Break it and generated chunks need the full wake again */
+	auto mayFlow = [&](const glm::ivec2& nCoord)
+		{
+			const Chunk* n = m_world->GetChunk(nCoord.x * CX, nCoord.y * CZ);
+			return n && (n->fromDisk || n->modified);
+		};
+
+	// A face needs waking if either side may hold water that isn't at rest
+	const bool wakeNX = chunk.fromDisk || mayFlow(c + glm::ivec2(-1, 0));
+	const bool wakePX = chunk.fromDisk || mayFlow(c + glm::ivec2(1, 0));
+	const bool wakeNZ = chunk.fromDisk || mayFlow(c + glm::ivec2(0, -1));
+	const bool wakePZ = chunk.fromDisk || mayFlow(c + glm::ivec2(0, 1));
+
+	// Disk chunks only: interior cells next to an opening; their border cells are always woken
 	auto isOpenAround = [&](int x, int y, int z)
+		{
+			if (y > 0 && IsReplaceable(chunk.GetUnchecked(x, y - 1, z))) return true;
+			if (x > 0 && IsReplaceable(chunk.GetUnchecked(x - 1, y, z))) return true;
+			if (x < CX - 1 && IsReplaceable(chunk.GetUnchecked(x + 1, y, z))) return true;
+			if (z > 0 && IsReplaceable(chunk.GetUnchecked(x, y, z - 1))) return true;
+			if (z < CZ - 1 && IsReplaceable(chunk.GetUnchecked(x, y, z + 1))) return true;
+			return false;
+		};
+
+	if (chunk.fromDisk)
 	{
-		if (y > 0	   && IsReplaceable(chunk.GetUnchecked(x, y - 1, z))) return true;
-		if (x > 0	   && IsReplaceable(chunk.GetUnchecked(x - 1, y, z))) return true;
-		if (x < CX - 1 && IsReplaceable(chunk.GetUnchecked(x + 1, y, z))) return true;
-		if (z > 0	   && IsReplaceable(chunk.GetUnchecked(x, y, z - 1))) return true;
-		if (z < CZ - 1 && IsReplaceable(chunk.GetUnchecked(x, y, z + 1))) return true;
-		return false;
-	};
+		for (int y = 0; y < CY; ++y)
+			for (int x = 0; x < CX; ++x)
+				for (int z = 0; z < CZ; ++z)
+				{
+					const BlockType t = chunk.GetUnchecked(x, y, z);
+					if (!IsWater(t))
+						continue;
 
-	for (int y = 0; y < CY; ++y)
-	for (int x = 0; x < CX; ++x)
-	for (int z = 0; z < CZ; ++z)
+					const bool onBorder = (x == 0 || x == CX - 1 || z == 0 || z == CZ - 1);
+
+					// Flowing water from disk keeps its level (it's in the id) but must re-verify its feed;
+					// stable cells cost one evaluation and drop out. Deep ocean sources are never touched
+					if (!IsSource(t) || onBorder || isOpenAround(x, y, z))
+						m_nextWaterDirty.insert({ baseX + x, y, baseZ + z });
+				}
+	}
+	else if (wakeNX || wakePX || wakeNZ || wakePZ)
 	{
-		const BlockType t = chunk.GetUnchecked(x, y, z);
-		if (!IsWater(t))
-			continue;
-
-		const bool onBorder = (x == 0 || x == CX - 1 || z == 0 || z == CZ - 1);
-
-		// Flowing water from disk keeps its level (it's in the id) but must re-verify its feed;
-		// stable cells cost one evaluation and drop out. Deep ocean sources are never touched
-		if (!IsSource(t) || onBorder || isOpenAround(x, y, z))
-			m_nextWaterDirty.insert({ baseX + x, y, baseZ + z });
+		// Generated: interior is at rest, only faces touching a possibly-flowing neighbour matter
+		for (int y = 0; y < CY; ++y)
+			for (int x = 0; x < CX; ++x)
+				for (int z = 0; z < CZ; ++z)
+				{
+					const bool onWokenFace = (x == 0 && wakeNX) || (x == CX - 1 && wakePX)
+						|| (z == 0 && wakeNZ) || (z == CZ - 1 && wakePZ);
+					if (onWokenFace && IsWater(chunk.GetUnchecked(x, y, z)))
+						m_nextWaterDirty.insert({ baseX + x, y, baseZ + z });
+				}
 	}
 
 	// Water in already-loaded neighbours that touches this chunk saw a wall (Read) until now
 	auto wakeColumn = [&](const glm::ivec2& nCoord, int lx0, int lx1, int lz0, int lz1)
-	{
-		const Chunk* n = m_world->GetChunk(nCoord.x * CX, nCoord.y * CZ);
-		if (!n)
-			return;
-
-		for (int y = 0; y < CY; ++y)
-		for (int x = lx0; x <= lx1; ++x)
-		for (int z = lz0; z <= lz1; ++z)
 		{
-			if (IsWater(n->GetUnchecked(x, y, z)))
-				m_nextWaterDirty.insert({ nCoord.x * CX + x, y, nCoord.y * CZ + z });
-		}
-	};
+			const Chunk* n = m_world->GetChunk(nCoord.x * CX, nCoord.y * CZ);
+			if (!n)
+				return;
 
-	const glm::ivec2 c = chunk.chunkPos;
-	wakeColumn(c + glm::ivec2(-1, 0), CX - 1, CX - 1,      0, CZ - 1);	// -X neighbour: its x = 15 face
-	wakeColumn(c + glm::ivec2(1,  0),      0,      0,      0, CZ - 1);	// +X neighbour: its x = 0 face
-	wakeColumn(c + glm::ivec2(0, -1),      0, CX - 1, CZ - 1, CZ - 1);	// -Z neighbour: its z = 15 face
-	wakeColumn(c + glm::ivec2(0,  1),      0, CX - 1,      0,	   0);		// +Z neighbour: its z = 0 face
+			for (int y = 0; y < CY; ++y)
+				for (int x = lx0; x <= lx1; ++x)
+					for (int z = lz0; z <= lz1; ++z)
+					{
+						if (IsWater(n->GetUnchecked(x, y, z)))
+							m_nextWaterDirty.insert({ nCoord.x * CX + x, y, nCoord.y * CZ + z });
+					}
+		};
+
+	if (wakeNX) wakeColumn(c + glm::ivec2(-1, 0), CX - 1, CX - 1, 0, CZ - 1);	// -X neighbour: its x = 15 face
+	if (wakePX) wakeColumn(c + glm::ivec2(1, 0), 0, 0, 0, CZ - 1);	// +X neighbour: its x = 0 face
+	if (wakeNZ) wakeColumn(c + glm::ivec2(0, -1), 0, CX - 1, CZ - 1, CZ - 1);	// -Z neighbour: its z = 15 face
+	if (wakePZ) wakeColumn(c + glm::ivec2(0, 1), 0, CX - 1, 0, 0);	// +Z neighbour: its z = 0 face
 }
 
 void WorldPhysics::DirtyWaterAround(const glm::ivec3& p)
