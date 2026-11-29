@@ -88,3 +88,21 @@ private:
 	std::mutex m_mutex;
 	std::vector<float> m_pending;
 };
+
+// GPU time of a frame via GL_TIME_ELAPSED (core in GL 3.3)
+// Results are read LAG frames late: reading this frame's result would stall the CPU until the GPU finishes
+class GpuTimer
+{
+public:
+	void Init();
+	void Destroy();
+	void Begin(Ring<4096>& out);			// Harvest the oldest finished query into `out`, then start timing this frame
+	void End();
+
+private:
+	static constexpr int LAG = 4;			// Results are read LAG frames late
+	std::array<unsigned int, LAG> m_queries{};
+	std::array<bool, LAG> m_pending{};
+	int m_slot = 0;
+	bool m_active = false;
+};

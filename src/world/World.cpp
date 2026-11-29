@@ -706,7 +706,7 @@ void World::SyncRenderer()
         const int n = std::min<size_t>(ready.size(), MAX_UPLOADS_PER_FRAME);
 
         // Sort
-        std::partial_sort(ready.begin(), ready.begin() + n, ready.end(), [&](glm::ivec2 a, glm::ivec2& b) {
+        std::partial_sort(ready.begin(), ready.begin() + n, ready.end(), [&](const glm::ivec2 a, const glm::ivec2& b) {
             const glm::ivec2 da = a - m_playerChunk, db = b - m_playerChunk;
             return da.x * da.x + da.y * da.y < db.x * db.x + db.y * db.y;
         });
