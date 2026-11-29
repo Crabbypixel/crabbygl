@@ -878,10 +878,17 @@ void World::ChunkLoadWorkerLoop()
         auto chunk = std::make_unique<Chunk>(coord);                  // Make this on heap
 
         // No need to lock this, no shared resource used in this function
-        FillChunk(*chunk, coord);
+        const auto t0 = std::chrono::steady_clock::now();
+        bool fromDisk = FillChunk(*chunk, coord);
+        const auto t1 = std::chrono::steady_clock::now();
 
         // Initalize lighting
         LightingSystem::BuildLocalLight(*chunk);
+        const auto t2 = std::chrono::steady_clock::now();
+
+        using Ms = std::chrono::duration<float, std::milli>;
+        JobSink(fromDisk ? Job::DiskLoad : Job::Terrain).Push(Ms(t1 - t0).count());
+        JobSink(Job::Light).Push(Ms(t2 - t1).count());
 
         // Move the chunk to staged section and remove the coord from queue
         {
@@ -927,6 +934,7 @@ void World::MeshWorkerLoop()
 
             if (job.chunk)
             {
+                auto t0 = std::chrono::steady_clock::now();
                 ChunkMeshBuilder::Build(
                     *job.chunk,
                     job.nPX, job.nNX,
@@ -935,6 +943,7 @@ void World::MeshWorkerLoop()
                     job.nNX_PZ, job.nNX_NZ,
                     opaqueVerts, waterVerts
                 );
+                JobSink(Job::Mesh).Push(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
             }
         }
 
@@ -988,7 +997,7 @@ void World::SaveWorkerLoop()
             std::unique_lock<std::mutex> lock(m_chunkSaveMutex);
             m_chunkSaveCV.wait(lock, [&] {                       // Wakeup when queue is NOT empty or when shutdown triggered
                 return !m_chunkSaveQueue.empty() || m_shutdown;
-            });
+                });
 
             if (m_shutdown && m_chunkSaveQueue.empty())
                 break;
@@ -1006,9 +1015,4 @@ void World::SaveWorkerLoop()
             m_savesInFlight.erase(chunk->chunkPos);
         }
     }
-}
-
-SampleSink& World::JobSink(Job j)
-{
-
 }
