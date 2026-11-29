@@ -9,7 +9,7 @@ class World;
 
 struct LightNode
 {
-	LightNode(uint16_t index, Chunk* chunk) : index(index), chunk(chunk) {}
+	LightNode(uint16_t idx, Chunk* c) : index(idx), chunk(c) {}
 
 	uint16_t index;
 	Chunk* chunk;
@@ -17,7 +17,7 @@ struct LightNode
 
 struct LightRemovalNode
 {
-	LightRemovalNode(uint16_t index, uint8_t v, Chunk* chunk) : index(index), val(v), chunk(chunk) {}
+	LightRemovalNode(uint16_t idx, uint8_t v, Chunk* c) : index(idx), val(v), chunk(c) {}
 
 	uint16_t index;
 	uint8_t val;

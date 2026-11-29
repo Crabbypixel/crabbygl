@@ -204,7 +204,7 @@ public:
 	[[nodiscard]] sKeyState GetMouseButton(Mouse button) const { return m_mouse[(int)button]; }
 	[[nodiscard]] sKeyState GetKey(int nKeyID) const { return m_keys[nKeyID]; }
 
-	OpenGL_3D() : window(nullptr), m_width(0), m_height(0) {}
+	OpenGL_3D() : m_width(0), m_height(0), window(nullptr) {}
 
 	~OpenGL_3D();
 
