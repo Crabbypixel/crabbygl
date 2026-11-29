@@ -880,6 +880,7 @@ void World::ChunkLoadWorkerLoop()
         // No need to lock this, no shared resource used in this function
         const auto t0 = std::chrono::steady_clock::now();
         bool fromDisk = FillChunk(*chunk, coord);
+        chunk->fromDisk = fromDisk;
         const auto t1 = std::chrono::steady_clock::now();
 
         // Initalize lighting

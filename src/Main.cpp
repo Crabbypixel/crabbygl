@@ -580,7 +580,8 @@ public:
 		ImGui::Text("Raycast hit block: %s", GetDef(raycastHitBlock).name);
 		ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
 		ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "Enabled" : "Disabled");
-		ImGui::Text("AO: %s", isAOEnabled ? "Enabled" : "Disabled");
+		ImGui::Text("Advance time? (L to toggle) %s", dayCycle.paused ? "No" : "Yes");
+		ImGui::Text("AO (H to toggle): %s", isAOEnabled ? "Enabled" : "Disabled");
 		ImGui::Text("'K' for Profiler Statistics");
 		//ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
 		//ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
@@ -603,7 +604,6 @@ public:
 			player.SetPos(glm::vec3(playerPos.x + teleportX, playerPos.y + teleportY, playerPos.z + teleportZ));
 
 		ImGui::SliderFloat("Time of day", &dayCycle.time, 0.0f, 0.999f);
-		ImGui::Checkbox("Pause time", &dayCycle.paused);
 		ImGui::SliderFloat("Min light", &minLight, 0.05f, 1.0f);
 
 		ImGui::End();
@@ -790,7 +790,7 @@ public:
 			}
 		};
 
-		ImGui::Begin("Profiler");
+		ImGui::Begin("Profiler Statistics");
 		ImGui::Text("Frames: %d", frameStats.n);
 		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
 
