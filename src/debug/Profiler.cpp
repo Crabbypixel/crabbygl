@@ -41,3 +41,16 @@ ScopedTimer::~ScopedTimer()
 {
 	m_accum += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }
+
+void SampleSink::Push(float ms)
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	m_pending.push_back(ms);
+}
+
+void SampleSink::Drain(std::vector<float>& out)
+{
+	out.clear();
+	std::lock_guard<std::mutex> lock(m_mutex);
+	out.swap(m_pending);
+}

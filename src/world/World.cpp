@@ -113,13 +113,14 @@ void World::SetBlock(int worldX, int worldY, int worldZ, BlockType type)
 
 // ----- World generation ------------------------------------------------
 // Invoked by worker
-void World::FillChunk(Chunk& chunk, glm::ivec2 coord)
+bool World::FillChunk(Chunk& chunk, glm::ivec2 coord)
 {
     // Try loading from disk first
     if (LoadChunkFromDisk(chunk, coord))
-        return;
+        return true;
 
     m_terrainGen.GenerateChunk(chunk, coord);
+    return false;
 }
 
 // ----- File IO ------------------------------------------------
@@ -555,7 +556,7 @@ void World::CommitGeneratedChunks()
 		 * more complex worldgen, saving to disk will win out in performance as regenerating complex terrain
          * is more expensive than loading from disk.
         */
-        // chunkPtr->modified = true;
+        //chunkPtr->modified = true;
         chunkPtr->modified = false;
 
         chunkPtr->dirty = true;
@@ -1005,4 +1006,9 @@ void World::SaveWorkerLoop()
             m_savesInFlight.erase(chunk->chunkPos);
         }
     }
+}
+
+SampleSink& World::JobSink(Job j)
+{
+
 }

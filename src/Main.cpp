@@ -96,33 +96,30 @@ private:
 	bool shouldDrawAsWireframe = false;
 
 	// Profiler
-	Ring<4096> ring;
-	std::vector<float> frameTimeWindow;
-	Stats frameStats;
+	Ring<4096> frameRing, updateRing, tickRing;		// Ring array data structure
+	std::vector<float> frameTimeWindow;				// Vector holding the ring data (for calculating stats)
+	Stats frameStats, cpuStats, tickStats;			// Struct containing all profiling values for this profiler
 	float statsTimer = 0.0f;
 
 	static constexpr size_t SEC_COUNT = static_cast<size_t>(Sec::Count);
-	std::array<float, SEC_COUNT> secAccumulator{};	// this frame's ms per section, zeroed at frame end
-	std::array<Ring<4096>, SEC_COUNT> secRings;
-	std::array<Stats, SEC_COUNT> secStats;
+	std::array<float, SEC_COUNT> secAccumulator{};	// This frame's ms per section, zeroed at frame end
+	std::array<Ring<4096>, SEC_COUNT> secRings;		// Rings for each section
+	std::array<Stats, SEC_COUNT> secStats;			// Stats for each section
 
-	Ring<4096> cpuRing, tickRing;
-	Stats cpuStats, tickStats;
-	std::chrono::steady_clock::time_point frameT0;
+	std::chrono::steady_clock::time_point frameT0;	// Timestamp before running the current frame
+	std::chrono::steady_clock::time_point drawT0;	// Timestamp before drawing things on screen
 
-	float& Accumulate(Sec s) { return secAccumulator[static_cast<size_t>(s)]; }
+	// Store time elapsed after running each section in the accmulator array
+	float& Acc(Sec s) { return secAccumulator[static_cast<size_t>(s)]; }
 
 	template<size_t N>
 	Stats StatsOf(const Ring<N>& r) { r.CopyTo(frameTimeWindow); return ComputeStats(frameTimeWindow); }
-
 	static float MsSince(std::chrono::steady_clock::time_point t0) { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
 
 public:
 	bool Setup() override
 	{
 		player.SetPos(glm::vec3(35.0f, 250.0f, 77.0f));
-		//player.SetPos(glm::vec3(65.0f, 256.0f, 38.0f));
-		//player.SetPos(glm::vec3(7526.0f, 49.0f, 3784.0f));
 		camera.Init(player.GetPos(), glm::vec3(0.0f, 0.0f, -1.0f), ScreenWidth(), ScreenHeight());
 
 		// Axes
@@ -361,39 +358,42 @@ public:
 		// Update world physics & world lighting
 		if (!bIsPaused)
 		{
+			// Calculate profile for total physics updates
 			const auto t0 = std::chrono::steady_clock::now();
 			const int ticks = world.GetWorldPhysics().Update(dt);
 			const float ms = MsSince(t0);
-			Accumulate(Sec::Physics) += ms;
+			Acc(Sec::Physics) += ms;
 
+			// Calculate profile for each tick update during one physics simulation run
 			for (int i = 0; i < ticks; ++i)
 				tickRing.Push(ms / ticks);
 		}
 
-		{ ScopedTimer t(Accumulate(Sec::Lighting)); world.GetLightingSystem().Update(); }
+		{ ScopedTimer t(Acc(Sec::Lighting)); world.GetLightingSystem().Update(); }
 
 		// ----- Rendering ------------------------------------------------
 		// Update chunk streaming state based on player position:
 		// - Enqueue new chunks for generation within view distance
 		// - Identify chunks outside unload distance for removal
 		// - Maintains streaming window around the player
-		{ ScopedTimer t(Accumulate(Sec::Streaming)); world.UpdateChunkStreaming(player.GetPos()); }
+		{ ScopedTimer t(Acc(Sec::Streaming)); world.UpdateChunkStreaming(player.GetPos()); }
 
 		// Promote fully generated chunks from staging into the main world: 
 		// - Transfers ownership into `chunks` map (main thread)
 		// - Ensures chunks become visible/usable only after complete generation
-		{ ScopedTimer t(Accumulate(Sec::Commit)); world.CommitGeneratedChunks(); }
+		{ ScopedTimer t(Acc(Sec::Commit)); world.CommitGeneratedChunks(); }
 
 		// Synchronize CPU-side world state with GPU rendering:
 		// - Enqueue dirty chunks for meshing
 		// - Upload completed mesh data to GPU buffers
 		// - Remove meshes for unloaded chunks
-		{ ScopedTimer t(Accumulate(Sec::Sync)); world.SyncRenderer(); }
+		{ ScopedTimer t(Acc(Sec::Sync)); world.SyncRenderer(); }
 
 		// Check for any errors
 		Debug(dt, world);
 
-		const auto drawT0 = std::chrono::steady_clock::now();
+		// Timestamp time before drawing
+		drawT0 = std::chrono::steady_clock::now();
 
 		// Highlight targeted block
 		chunkMeshShader.use();
@@ -550,7 +550,6 @@ public:
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 
 		// ----- ImGui ------------------------------------------------
-
 		glm::ivec2 playerChunk = World::ChunkCoord(player.GetPos().x, player.GetPos().z);
 		glm::ivec3 playerLocalChunk = World::ChunkLocalCoord(player.GetPos().x, player.GetPos().y, player.GetPos().z);
 		BlockType raycastHitBlock = world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
@@ -558,15 +557,19 @@ public:
 		ImGui::Begin("Debug Console");
 		ImGui::Text("Hello World!");
 		ImGui::Text("Player Position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
-		ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
-		ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
+		//ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
+		//ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
 
 		ImGui::Text("Selected block: %s", GetDef(inventory.GetHeldBlock()).name);
 		ImGui::Text("Raycast hit block: %s", GetDef(raycastHitBlock).name);
-		ImGui::Text("Raycast place position: %d %d %d", raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
+		//ImGui::Text("Raycast place position: %d %d %d", raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
 		ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
 		ImGui::Text("AO: %s", isAOEnabled ? "Enabled" : "Disabled");
-		ImGui::Text("Solar angle: %d degrees", static_cast<int>(std::round(dayCycle.CelestialAngle() * 180 / PI)));
+
+		float solarAngle = dayCycle.CelestialAngle() * 180.0f / PI;
+		if (solarAngle >= 90.0f && solarAngle <= 270.0f)
+			solarAngle = 180.0f - solarAngle;
+		ImGui::Text("Solar angle: %.2f degrees", solarAngle);
 
 		static int teleportX = 0;
 		static int teleportY = 0;
@@ -588,10 +591,11 @@ public:
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
-		Accumulate(Sec::Draw) += MsSince(drawT0);
+		// ----- Profiler -------------------------------------------------------------
+		Acc(Sec::Draw) += MsSince(drawT0);
 
-		ring.Push(dt * 1000.0f);
-		cpuRing.Push(MsSince(frameT0));
+		frameRing.Push(dt * 1000.0f);
+		updateRing.Push(MsSince(frameT0));
 
 		// Push all time taken by each section into their respective array rings
 		for (int i = 0; i < SEC_COUNT; ++i)
@@ -606,8 +610,8 @@ public:
 			statsTimer = 0.0f;
 
 			// Get stats for each section
-			frameStats = StatsOf(ring);
-			cpuStats = StatsOf(cpuRing);
+			frameStats = StatsOf(frameRing);
+			cpuStats = StatsOf(updateRing);
 			tickStats = StatsOf(tickRing);
 			for (size_t i = 0; i < SEC_COUNT; ++i)
 				secStats[i] = StatsOf(secRings[i]);
@@ -717,48 +721,49 @@ public:
 
 	void DrawProfilerWindow()
 	{
-		ImGui::Begin("Profiler");
-		ImGui::Text("Frames: %d", frameStats.n);
-		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
-
-		ImGui::PlotLines("##frametime", ring.Data(), ring.Count(), ring.Oldest(), "frame ms", 0.0f, 33.3f, ImVec2(-1.0f, 80.0f));
-
-		if (ImGui::BeginTable("frame", 6, ImGuiTableFlags_Borders))
-		{
-			for (const char* h : { "mean", "p50", "p95", "p99", "p99.9", "max" })
-				ImGui::TableSetupColumn(h);
-
-			StatRow("Frame", frameStats);  StatRow("CPU (Update)", cpuStats);  StatRow("Physics tick", tickStats);
-			static constexpr const char* SEC_NAMES[] = { "Physics", "Lighting", "Streaming", "Commit", "Sync", "Draw" };
-			static_assert(std::size(SEC_NAMES) == SEC_COUNT);   // forgetting a name when you add a Sec = compile error
-
-			for (size_t i = 0; i < SEC_COUNT; ++i)
-				StatRow(SEC_NAMES[i], secStats[i]);
-
-			ImGui::TableHeadersRow();
+		auto StatRow = [](const char* name, const Stats& s) {
 			ImGui::TableNextRow();
-			for (float v : { frameStats.mean, frameStats.p50, frameStats.p95, frameStats.p99, frameStats.p999, frameStats.max })
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(name);
+			for (float v : { s.mean, s.p50, s.p95, s.p99, s.p999, s.max })
 			{
 				ImGui::TableNextColumn();
 				ImGui::Text("%.2f", v);
 			}
+		};
+
+		ImGui::Begin("Profiler");
+		ImGui::Text("Frames: %d", frameStats.n);
+		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
+
+		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(), "frame ms", 0.0f, 33.3f, ImVec2(-1.0f, 80.0f));
+
+		if (ImGui::BeginTable("stats", 7, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+		{
+			for (const char* h : { "ms", "mean", "p50", "p95", "p99", "p99.9", "max" })
+				ImGui::TableSetupColumn(h);
+			ImGui::TableHeadersRow();                  // headers BEFORE any row
+
+			StatRow("Frame", frameStats);
+			StatRow("CPU (Update)", cpuStats);
+			StatRow("Physics tick", tickStats);
+
+			static constexpr const char* SEC_NAMES[] = { "Physics", "Lighting", "Streaming", "Commit", "Sync", "Draw" };
+			static_assert(std::size(SEC_NAMES) == SEC_COUNT);
+			for (size_t i = 0; i < SEC_COUNT; ++i)
+				StatRow(SEC_NAMES[i], secStats[i]);
+
 			ImGui::EndTable();
 		}
 
 		if (ImGui::Button("Reset"))
 		{
-			ring.Clear();
+			frameRing.Clear(); updateRing.Clear(); tickRing.Clear();
+			for (auto& r : secRings) r.Clear();
+
 			statsTimer = 0.5f;
 		}
 
 		ImGui::End();
-	}
-
-	static void StatRow(const char* name, const Stats& s)
-	{
-		ImGui::TableNextRow();
-		ImGui::TableNextColumn(); ImGui::TextUnformatted(name);
-		for (float v : { s.mean, s.p50, s.p95, s.p99, s.p999, s.max }) { ImGui::TableNextColumn(); ImGui::Text("%.2f", v); }
 	}
 
 	void InitShaders()
