@@ -40,8 +40,12 @@ namespace
     // Surface constants
     constexpr int   DIRT_DEPTH = 3;
     constexpr int   BEACH_HEIGHT = 2;               // land up to SEA_LEVEL + this is sand
-    constexpr int   GRAVEL_DEPTH = 12;              // sea floor deeper than this below sea level is gravel
+    constexpr float BEACH_CONT = 0.15f;             // sand only seaward of this C: lakes/rivers sit further inland, keep grass banks
+    constexpr float BEACH_EROSION = 0.06f;          // sand only on worn-down (flat) coasts: about half of all coastline
+    constexpr int   SHORE_DEPTH = 4;                // shallows this deep copy the shore type (sand/dirt/gravel), deeper = sand
+    constexpr float STONY_EROSION = -0.4f;          // rugged coasts below this: bare stone shore, gravel shallows
     constexpr int   STONE_LINE = 150;               // bare stone above this
+    constexpr int   GRAVEL_DEPTH = 24;              // sea floor deeper than this below sea level is gravel
     constexpr int   CLIFF_SLOPE = 3;                // height step to a neighbour >= this = cliff, bare stone
     constexpr bool  DEBUG_AXES = true;              // brick line along world x = 0 / z = 0
 
@@ -70,7 +74,7 @@ namespace
         const uint32_t h = Hash(seed ^ Hash(salt * 3U + axis));
         return float(h & 0xFFFFFFU) * (256.0f / 16777216.0f);
     }
-
+    // Spread and clamp
     float Stretch(float n) { return std::clamp(n * SPREAD, -1.0f, 1.0f); }
 
     /* Fold: | n | near 2 / 3 -> + 1 (peak), n near 0 -> - 1 (valley).Valleys follow the noise's zero contour,
@@ -78,12 +82,31 @@ namespace
      * (Minecraft calls the unfolded noise "weirdness" and reuses it for biome variants) */
     float FoldPeaksValleys(float n) { return 1.0f - std::abs(3.0f * std::abs(n) - 2.0f); }
 
-    // Surface material from height and local steepness
-    // Biomes (last stage) will replace this
-    BlockType SurfaceBlock(int height, int slope)
+    // Surface material from height, local steepness, continentalness and erosion
+    // Beaches need all three of: ocean coast (low C), near sea level, flat worn-down land (high E)
+    // Erosion varies over ~500 blocks, so coasts alternate: long beaches, grass banks, stony shores
+    // Biomes will replace this
+    BlockType SurfaceBlock(int height, int slope, float cont, float erosion)
     {
-        if (height < TerrainGen::SEA_LEVEL - GRAVEL_DEPTH)  return BlockType::GRAVEL;
-        if (height <= TerrainGen::SEA_LEVEL + BEACH_HEIGHT) return BlockType::SAND;
+        constexpr int SEA = TerrainGen::SEA_LEVEL;
+        const bool oceanCoast = cont < BEACH_CONT;
+
+        if (height < SEA)   // under water
+        {
+            const int depth = SEA - height;
+            if (depth > GRAVEL_DEPTH)   return BlockType::GRAVEL;
+            if (!oceanCoast)            return BlockType::DIRT;         // lake / river bed
+            if (depth > SHORE_DEPTH)    return BlockType::SAND;         // open sea floor
+            if (erosion < STONY_EROSION) return BlockType::GRAVEL;      // shallows match the shore above
+            return erosion > BEACH_EROSION ? BlockType::SAND : BlockType::DIRT;
+        }
+
+        if (oceanCoast && height <= SEA + BEACH_HEIGHT)
+        {
+            if (erosion < STONY_EROSION)                return BlockType::STONE;    // stony shore
+            if (erosion > BEACH_EROSION && slope <= 1)  return BlockType::SAND;     // beach
+        }
+
         if (height >= STONE_LINE || slope >= CLIFF_SLOPE)   return BlockType::STONE;
         return BlockType::GRASS_BLOCK;
     }
@@ -94,6 +117,7 @@ namespace
         switch (surface)
         {
         case BlockType::GRASS_BLOCK: return BlockType::DIRT;
+        case BlockType::DIRT:
         case BlockType::SAND:
         case BlockType::GRAVEL:      return surface;
         default:                     return BlockType::STONE;
@@ -193,10 +217,12 @@ TerrainGen::TerrainGen(uint32_t seed)
     : m_seed(seed)
     , m_continentalNoise(seed, SALT_CONTINENTAL), m_erosionNoise(seed, SALT_EROSION), m_peaksValleysNoise(seed, SALT_PEAKS_VALLEYS) , m_detailNoise(seed, SALT_HEIGHT), m_jaggedNoise(seed, SALT_JAGGED)
     , m_baseHeight({            // continentalness -> blocks
-        { -1.00f,  24.0f },     // deep ocean
-        { -0.45f,  34.0f },
-        { -0.20f,  50.0f },     // continental shelf
-        { -0.08f,  60.0f },     // shallows
+        {-1.00f,  6.0f },     // deep ocean trench
+        {-0.60f,  20.0f },     // deep ocean
+        {-0.35f,  30.0f },     // open ocean, ~30 deep
+        {-0.18f,  42.0f },     // continental slope
+        {-0.10f,  54.0f },     // shelf
+        {-0.05f,  60.0f },     // shallows: short, the coast drops off quickly
         { 0.00f,  64.0f },      // coastline (sea = 62)
         { 0.25f,  70.0f },      // lowlands
         { 0.30f,  82.0f },      // Kniberg's step: jump onto a plateau...
@@ -270,11 +296,20 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     // Recomputed, not read from the neighbour, so chunks stay independent (no cross-chunk reads)
     constexpr int W = CX + 2, D = CZ + 2;
     int heights[W][D];
+    float cont[CX][CZ], erosion[CX][CZ];   // surface rule needs them; border columns only need height
 
     const int baseX = coord.x * CX, baseZ = coord.y * CZ;
     for (int x = 0; x < W; ++x)
         for (int z = 0; z < D; ++z)
-            heights[x][z] = SurfaceHeight(baseX + x - 1, baseZ + z - 1);
+        {
+            const ColumnInfo col = SampleColumn(baseX + x - 1, baseZ + z - 1);
+            heights[x][z] = col.height;
+            if (x >= 1 && x <= CX && z >= 1 && z <= CZ)
+            {
+                cont[x - 1][z - 1] = col.continentalness;
+                erosion[x - 1][z - 1] = col.erosion;
+            }
+        }
 
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
@@ -283,7 +318,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             const int slope = std::max({ std::abs(height - heights[x][z + 1]), std::abs(height - heights[x + 2][z + 1]),
                                           std::abs(height - heights[x + 1][z]), std::abs(height - heights[x + 1][z + 2]) });
 
-            const BlockType surface = SurfaceBlock(height, slope);
+            const BlockType surface = SurfaceBlock(height, slope, cont[x][z], erosion[x][z]);
             const BlockType subsurface = SubsurfaceBlock(surface);
             const int dirtBase = std::max(1, height - DIRT_DEPTH);
 
