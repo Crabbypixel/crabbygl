@@ -12,7 +12,7 @@ namespace
 {
     // Noise fields
     // Continentialness
-    constexpr float CONT_FREQ = 1.0f / 1024.0f;     // huge continents/oceans
+    constexpr float CONT_FREQ = 1.0f / 1028.0f;     // huge continents/oceans
     constexpr int   CONT_OCT = 5;                   // high octaves = ragged coastlines
 
     // Erosion
@@ -40,7 +40,7 @@ namespace
     // Surface constants
     constexpr int   DIRT_DEPTH = 3;
     constexpr int   BEACH_HEIGHT = 2;               // land up to SEA_LEVEL + this is sand
-    constexpr float BEACH_CONT = 0.15f;             // sand only seaward of this C: lakes/rivers sit further inland, keep grass banks
+    constexpr float BEACH_CONT = 0.20f;             // sand only seaward of this C: lakes/rivers sit further inland, keep grass banks
     constexpr float BEACH_EROSION = 0.06f;          // sand only on worn-down (flat) coasts: about half of all coastline
     constexpr int   SHORE_DEPTH = 4;                // shallows this deep copy the shore type (sand/dirt/gravel), deeper = sand
     constexpr float STONY_EROSION = -0.4f;          // rugged coasts below this: bare stone shore, gravel shallows
