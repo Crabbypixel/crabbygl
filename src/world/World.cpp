@@ -813,15 +813,13 @@ void World::DrawAll(const glm::mat4& proj, const glm::mat4& view)
 void World::StartChunkLoadWorkers(int count)
 {
     m_shutdown = false;
-    m_loadWorkerCount = count;
-    for (int i = 0; i < m_loadWorkerCount; ++i)
+    for (int i = 0; i < count; ++i)
         m_chunkLoadWorkers.emplace_back([this] { ChunkLoadWorkerLoop(); });
 }
 
 void World::StartMeshWorkers(int count)
 {
-    m_meshWorkerCount = count;
-    for (int i = 0; i < m_meshWorkerCount; ++i)
+    for (int i = 0; i < count; ++i)
         m_meshWorkers.emplace_back([this] { MeshWorkerLoop(); });
 }
 
@@ -1017,4 +1015,14 @@ void World::SaveWorkerLoop()
             m_savesInFlight.erase(chunk->chunkPos);
         }
     }
+}
+
+World::QueueDepths World::GetQueueDepths()
+{
+    QueueDepths d;
+    { std::lock_guard<std::mutex> lock(m_chunkLoadJobMutex); d.load = static_cast<int>(m_chunkLoadJobQueue.size()); }
+    { std::lock_guard<std::mutex> lock(m_meshJobMutex); d.mesh = static_cast<int>(m_meshJobQueue.size()); }
+    { std::lock_guard<std::mutex> lock(m_meshStagingMutex); d.meshStaged = static_cast<int>(m_meshStaging.size()); }
+
+    return d;
 }
