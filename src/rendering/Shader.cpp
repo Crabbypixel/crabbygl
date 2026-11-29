@@ -60,7 +60,7 @@ void Shader::load(const std::string& shaderPath)
 	// Compile shaders
 	unsigned int vs = CompileShader(GL_VERTEX_SHADER, vertexShader, shaderPath);
 	unsigned int fs = CompileShader(GL_FRAGMENT_SHADER, fragmentShader, shaderPath);
-	unsigned int gs;
+	unsigned int gs = 0;
 
 #ifdef __EMSCRIPTEN__
 	// GLES 3.0 / WebGL2 has no geometry stage. No shader uses one today; fail loudly

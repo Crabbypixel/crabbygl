@@ -211,23 +211,6 @@ static uint32_t PackRGBA(float r, float g, float b, float a) noexcept
     return ((uint32_t)A << 24) | ((uint32_t)B << 16) | ((uint32_t)G << 8) | (uint32_t)R;
 }
 
-static uint8_t PackAO(const uint8_t ao[4]) noexcept
-{
-    return (ao[0] & 0x3)
-        | ((ao[1] & 0x3) << 2)
-        | ((ao[2] & 0x3) << 4)
-        | ((ao[3] & 0x3) << 6);
-}
-
-static void UnpackAO(uint8_t packed, uint8_t ao[4]) noexcept
-{
-    ao[0] = packed & 0x3;
-    ao[1] = (packed >> 2) & 0x3;
-    ao[2] = (packed >> 4) & 0x3;
-    ao[3] = (packed >> 6) & 0x3;
-}
-
-
 // =========================================================================
 // AO helpers 
 // =========================================================================
@@ -625,17 +608,6 @@ void ChunkMeshBuilder::BuildLayer(
     // Bitmasks where a set bit means a face is visible and needs to be processed
     uint16_t rowMask[CY] = {};
 
-    // Check all neighbor atomic dirty flags once using relaxed memory order to avoid loop stalls
-    const bool rebuildAO = chunk.aoDirty.load(std::memory_order_relaxed)
-        || (nPX    && nPX   ->aoDirty.load(std::memory_order_relaxed))
-        || (nNX    && nNX   ->aoDirty.load(std::memory_order_relaxed))
-        || (nPZ    && nPZ   ->aoDirty.load(std::memory_order_relaxed))
-        || (nNZ    && nNZ   ->aoDirty.load(std::memory_order_relaxed))
-        || (nPX_PZ && nPX_PZ->aoDirty.load(std::memory_order_relaxed))
-        || (nPX_NZ && nPX_NZ->aoDirty.load(std::memory_order_relaxed))
-        || (nNX_PZ && nNX_PZ->aoDirty.load(std::memory_order_relaxed))
-        || (nNX_NZ && nNX_NZ->aoDirty.load(std::memory_order_relaxed));
-
     // =========================================================================
     // Step 1: Populate cell grid
     // =========================================================================
@@ -666,20 +638,6 @@ void ChunkMeshBuilder::BuildLayer(
             // Calculate or fetch ambient occlusion values based on neighbor modifications
             uint8_t ao[4];
             ComputeAO(chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ, { localX, localY, localZ }, face, ao);
-#ifdef CRABBYDEBUGTEST
-            //chunk.aoCache[localX][localY][localZ][face] = PackAO(ao);
-            if (rebuildAO)
-            {
-                // Structural neighborhood changed so calculate new AO values and update cache
-                ComputeAO(chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ, { localX, localY, localZ }, face, ao);
-                chunk.aoCache[localX][localY][localZ][face] = PackAO(ao);
-            }
-            else
-            {
-                // Neighborhood is unchanged so read packed values straight from cache
-                UnpackAO(chunk.aoCache[localX][localY][localZ][face], ao);
-            }
-#endif
 
             // Flip quad diagonal setup if needed to prevent rendering artifacts
             const BlockType blockType = chunk.GetUnchecked(localX, localY, localZ);
