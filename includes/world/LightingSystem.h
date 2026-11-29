@@ -3,13 +3,13 @@
 #include "world/Chunk.h"
 
 #include <queue>
-#include <unordered_set>
+#include <unordered_map>
 
 class World;
 
 struct LightNode
 {
-	LightNode(uint16_t index, Chunk* chunk) : index(index), chunk(chunk) {}
+	LightNode(uint16_t idx, Chunk* c) : index(idx), chunk(c) {}
 
 	uint16_t index;
 	Chunk* chunk;
@@ -17,7 +17,7 @@ struct LightNode
 
 struct LightRemovalNode
 {
-	LightRemovalNode(uint16_t index, uint8_t v, Chunk* chunk) : index(index), val(v), chunk(chunk) {}
+	LightRemovalNode(uint16_t idx, uint8_t v, Chunk* c) : index(idx), val(v), chunk(c) {}
 
 	uint16_t index;
 	uint8_t val;
@@ -35,7 +35,10 @@ private:
 	std::queue<LightNode> m_sunlightBFSQueue;
 	std::queue<LightRemovalNode> m_sunlightRemovalBFSQueue;
 
-	std::unordered_set<Chunk*> m_visitedChunks;
+	std::unordered_map<Chunk*, uint8_t> m_visitedChunks;
+
+	void Touch(Chunk* c, int x, int z);
+	void FlushDirty();
 
 	Chunk* m_lastVisited = nullptr;
 	void MarkVisited(Chunk* c);

@@ -1,8 +1,12 @@
 #pragma once
 
 // IMPORTANT: GLAD must be included BEFORE GLFW
-#include <glad/glad.h>
+#include "rendering/GL.h"
 #include <GLFW/glfw3.h>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5.h>	// pointer lock API
+#endif
 
 // GLM (math library)
 #include <glm/glm.hpp>
@@ -14,8 +18,10 @@
 #include "stb/stb_image.h"
 
 #include <string>
+#include <chrono>
 #include <atomic>
 #include <mutex>
+#include <vector>
 
 // Constants
 constexpr float PI = 3.14159f;
@@ -34,8 +40,8 @@ private:
 	std::atomic<bool> m_bIsRunning{ false };
 
 	// Maximum number of keys supported in GLFW
-	static constexpr int MAX_KEYS = GLFW_KEY_LAST;
 	static constexpr int MAX_MOUSE_BUTTONS = 3;
+	static constexpr int MAX_KEYS = GLFW_KEY_LAST + 1;		// GLFW_KEY_LAST is a valid key, arrays are indexed by key code
 
 	// Key state structure
 	struct sKeyState
@@ -78,8 +84,33 @@ private:
 	// as the main thread can update the scroll at any time, we want to flush out asap
 	int m_mouseScrollFrame = 0;
 
+	/* ImGui input forwarding
+	 * GLFW delivers input on the main thread, but ImGui lives on the renderer thread.
+	 * ImGui's own GLFW callbacks push straight into io's event queue -> races ImGui::NewFrame()
+	 * (ImVector realloc under the reader = heap corruption). So callbacks only record raw events
+	 * here, and the renderer replays them into ImGuiIO before NewFrame.
+	 */
+	struct UiEvent
+	{
+		enum class Type : uint8_t { Key, Char, CursorPos, MouseButton, Scroll, Focus } type;
+		int a = 0, b = 0, c = 0, d = 0;		// Key: key, scancode, action, mods | Char: codepoint | MouseButton: button, action | Focus: focused
+		double x = 0.0, y = 0.0;			// Scroll offsets | Cursor position
+	};
+	std::mutex m_uiEventMutex;				// Guards m_uiEvents only; held for one push_back or one swap
+	std::vector<UiEvent> m_uiEvents;		// Main thread appends
+	std::vector<UiEvent> m_uiEventsDrain;	// Renderer-thread-only: swap target so neither side reallocates every frame
+
+	void PushUiEvent(const UiEvent& e);
+
 	// Atomic variable for cursor visibility - renderer writes, main reads
 	std::atomic<bool> m_cursorVisible{ false };
+
+	bool m_lastCursorVisible{ false };		// Main thread only: last mode applied via glfwSetInputMode
+
+	// Renderer thread only:
+	std::chrono::steady_clock::time_point m_frameLast{};
+	float m_fpsAccumulatedTime = 0.0f;
+	int m_fpsFrameCount = 0;
 
 	// For title string
 	std::atomic<bool> m_titleDirty{ false };
@@ -106,9 +137,35 @@ protected:
 	// GLFW only allows cursor visibility to be changed from the main thread
 	void RequestCursor(bool visible) noexcept { m_cursorVisible.store(visible, std::memory_order_relaxed); }
 
+	// Renderer thread: call once per frame before ImGui_ImplGlfw_NewFrame()
+	void DrainUiEvents();
+
 private:
 	// Main renderer thread which constantly renders to the screen
 	void RendererThread();
+
+	/* One renderer iteration: input snapshot -> Update() -> camera -> FPS -> swap.
+	 * Desktop: RendererThread loops it.
+	 * Web: WebTick calls it once per browser frame.
+	 * the browser main thread (no separate renderer thread exists there).
+	 * Returns m_bIsRunning; false once Update() asked to stop. */
+	bool Frame();
+
+	// One main-thread iteration : title, cursor mode, quit checks, glfwPollEvents, PollKeys
+	// Desktop: Start() loops it. Web: WebTick calls it right before Frame
+	void MainThreadTick();
+
+	// Main thread only: show/capture the mouse
+	// Desktop: glfwSetInputMode; Web: browser pointer lock, which must be granted inside a user gesture
+	void ApplyCursorMode(bool visible);
+
+#ifdef __EMSCRIPTEN__
+	// emscripten_set_main_loop_arg callback; p = this
+	static void WebTick(void* p);
+
+	// Browser dropped/granted pointer lock (e.g. user pressed ESC); p = this
+	static EM_BOOL PointerLockChanged(int eventType, const EmscriptenPointerlockChangeEvent* e, void* p);
+#endif
 
 	// Update key and mouse states and update camera parameters
 	void UpdateCameraControls(float fElapsedTime);
@@ -147,7 +204,7 @@ public:
 	[[nodiscard]] sKeyState GetMouseButton(Mouse button) const { return m_mouse[(int)button]; }
 	[[nodiscard]] sKeyState GetKey(int nKeyID) const { return m_keys[nKeyID]; }
 
-	OpenGL_3D() : window(nullptr), m_width(0), m_height(0) {}
+	OpenGL_3D() : m_width(0), m_height(0), window(nullptr) {}
 
 	~OpenGL_3D();
 
@@ -178,4 +235,7 @@ private:
 	static void mouse_callback(GLFWwindow* window, double xPos, double yPos);
 	static void scroll_callback(GLFWwindow* window, double xOffset, double yOffset);
 	static void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
+	static void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);
+	static void char_callback(GLFWwindow* window, unsigned int codepoint);
+	static void focus_callback(GLFWwindow* window, int focused);
 };

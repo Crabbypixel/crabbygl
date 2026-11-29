@@ -5,6 +5,8 @@
 #include "rendering/ChunkMesh.h"
 #include "physics/WorldPhysics.h"
 #include "world/LightingSystem.h"
+#include "world/TerrainGen.h"
+#include "debug/Profiler.h"
 
 #include <cmath>
 #include <array>
@@ -95,6 +97,9 @@ public:
     void SetChunkShader(Shader& shader);
     void LoadAtlasTexture(const char* path);
 
+    [[nodiscard]] int LoadWorkerCount() const noexcept { return static_cast<int>(m_chunkLoadWorkers.size()); }
+    [[nodiscard]] int MeshWorkerCount() const noexcept { return static_cast<int>(m_meshWorkers.size()); }
+
     // Block access & chunk coord functions
     [[nodiscard]] BlockType GetBlock(int worldX, int worldY, int worldZ) const;
     void SetBlock(int worldX, int worldY, int worldZ, BlockType type);
@@ -133,6 +138,12 @@ public:
     void StartMeshWorkers(int count = 2);
     void StopAllWorkers();
 
+    SampleSink& JobSink(Job j) { return m_jobSinks[static_cast<size_t>(j)]; }
+    
+    // Snapshot of work waiting to be done
+    struct QueueDepths { int load = 0, mesh = 0, meshStaged = 0; };
+    [[nodiscard]] QueueDepths GetQueueDepths();
+
 private:
     // Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index
 	// Each chunk (chunk coord) has a corresponding chunk mesh
@@ -148,6 +159,7 @@ private:
     // World physics and lighting system manager
     WorldPhysics m_worldPhysics;
     LightingSystem m_lightingSystem;
+    const TerrainGen m_terrainGen;
 
     // Chunk coordinates with lighting initialization are postponed until their neighbors are loaded into the map
     //std::unordered_set<glm::ivec2, IVec2Hash> m_deferredLightingChunks;
@@ -155,9 +167,16 @@ private:
 	// World-player variables
     // TODO: Make this dynamic and make user to control - to be done later
     // Chunk load and unload distance
-    int m_viewDist = 12;
-    int m_unloadDist = 15;
+
+#ifndef __EMSCRIPTEN__
+    int m_viewDist = 27;
+    int m_unloadDist = 30;
+#else
+    int m_viewDist = 8;
+    int m_unloadDist = 12;
+#endif
     glm::vec3 m_playerPos;
+    glm::ivec2 m_playerChunk;
     glm::ivec2 m_lastPlayerChunk = { INT_MAX, INT_MAX };	// Previous frame player chunk pos
 
 	// Global atomic shutdown flag for workers to exit
@@ -166,9 +185,6 @@ private:
     // Mark the adjacent chunk dirty if the world coord passed is at a chunk boundary (same with AO)
     void MarkAdjacentChunksDirty(int wx, int wy, int wz);
     void MarkAdjacentChunksAODirty(int wx, int wy, int wz);
-
-    // Returns height at location using Perlin noise
-    [[nodiscard]] static float GetTerrainHeight(int wx, int wz);
 
     // Chunk streaming functions
     [[nodiscard]] static std::string ChunkFilePath(glm::ivec2 coord);
@@ -193,7 +209,7 @@ private:
     void ChunkLoadWorkerLoop();
 
 	// Called by worker thread to fill chunk - fetch from disk or generate terrain (if new chunk)
-    void FillChunk(Chunk& chunk, glm::ivec2 coord);
+    [[nodiscard]] bool FillChunk(Chunk& chunk, glm::ivec2 coord);
 
     // -------- Mesh workers --------
     // Mesh Job queue: main thread pushes "dirty" chunks to mesh, workers pop
@@ -227,4 +243,7 @@ private:
 	// Use a single thread for saving chunks to disk
     std::thread m_chunkSaveWorker;
     void SaveWorkerLoop();
+
+    // For profiling
+    std::array<SampleSink, (size_t)Job::Count> m_jobSinks;
 };

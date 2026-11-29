@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glad/glad.h>
+#include "rendering/GL.h"
 
 #include "VertexArray.h"
 #include "VertexBuffer.h"
@@ -20,7 +20,7 @@ private:
 	//VertexArray m_va;
 
 public:
-	BufferLayout() : stride{ 0 }, location{ 0 }
+	BufferLayout() : location{ 0 }, stride{ 0 }
 	{}
 
 	// Non-copyable, non-movable

@@ -28,7 +28,7 @@ static constexpr glm::ivec2 GUARDED_NEIGHBORS[] =
     {-1, -1 }
 };
 
-World::World() : m_worldPhysics(this), m_lightingSystem(this)
+World::World() : m_worldPhysics(this), m_lightingSystem(this), m_terrainGen(1337)
 {
     chunks.reserve(1000);
     m_chunkSaveWorker = std::thread(&World::SaveWorkerLoop, this);
@@ -112,64 +112,15 @@ void World::SetBlock(int worldX, int worldY, int worldZ, BlockType type)
 }
 
 // ----- World generation ------------------------------------------------
-float World::GetTerrainHeight(int wx, int wz)
-{
-    const float MIN_H = 20.0f;
-    const float MAX_H = 120.0f;
-
-    float fx = wx * 0.01f;
-    float fz = wz * 0.01f;
-
-    float n = stb_perlin_noise3(fx, 0.0f, fz, 0, 0, 0) * 0.5f + 0.5f;
-    n += (stb_perlin_noise3(fx * 2.0f, 0.0f, fz * 2.0f, 0, 0, 0) * 0.5f + 0.5f) * 0.50f;
-    n += (stb_perlin_noise3(fx * 4.0f, 0.0f, fz * 4.0f, 0, 0, 0) * 0.5f + 0.5f) * 0.25f;
-    n /= 1.75f;
-    n = pow(n, 2.0f);
-
-    return MIN_H + n * (MAX_H - MIN_H);
-}
-
 // Invoked by worker
-void World::FillChunk(Chunk& chunk, glm::ivec2 coord)
+bool World::FillChunk(Chunk& chunk, glm::ivec2 coord)
 {
     // Try loading from disk first
     if (LoadChunkFromDisk(chunk, coord))
-    {
-        return;
-    }
+        return true;
 
-    // TODO: Add trees and grass
-	// Do all this in worldgen phase of development, not right now - to be done later
-    // Fresh Perlin gen
-    int cx = coord.x;
-    int cz = coord.y;
-
-    for (int x = 0; x < CX; ++x)
-    {
-        for (int z = 0; z < CZ; ++z)
-        {
-            int worldX = cx * CX + x;
-            int worldZ = cz * CZ + z;
-            int height = (int)GetTerrainHeight(worldX, worldZ);
-
-            float n = (height - 20.0f) / (100.0f - 20.0f);
-            int   thickness = 4 + (int)((1.0f - n) * 10.0f);
-            int   base = std::max(1, height - thickness);
-
-            chunk.SetUnchecked(x, 0, z, BlockType::BEDROCK);
-
-            for (int y = 1; y < base; ++y)
-                chunk.SetUnchecked(x, y, z, BlockType::STONE);
-
-            for (int y = base; y < height; ++y)
-                chunk.SetUnchecked(x, y, z, BlockType::DIRT);
-
-            chunk.SetUnchecked(x, height, z, BlockType::GRASS_BLOCK);
-
-            if (cx * CX + x == 0 || cz * CZ + z == 0)
-                chunk.SetUnchecked(x, height + 1, z, BlockType::BRICK);
-        }
-    }   
+    m_terrainGen.GenerateChunk(chunk, coord);
+    return false;
 }
 
 // ----- File IO ------------------------------------------------
@@ -244,7 +195,6 @@ void World::UnloadChunks()
     chunks.clear();
     m_chunkMeshes.clear();
     m_waterMeshes.clear();
-    //m_deferredLightingChunks.clear();
 }
 
 // ----- Raycast CRUD ------------------------------------------------
@@ -432,6 +382,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 {
     m_playerPos = playerPos;
     glm::ivec2 playerChunkCoord = ChunkCoord(playerPos.x, playerPos.z);
+    m_playerChunk = playerChunkCoord;
 
 	// Optimization: If the player is still in the same chunk as last update, and all chunks in the view distance are
     // already loaded (or queued for loading), then skip the entire function to avoid unnecessary load/unload operations
@@ -458,9 +409,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 		// If the player is still in the same chunk and all chunks in the view distance are loaded
         // (or yet to be loaded in the queue), then no need to load/unload anything, directly skip the entire function
         if (hasAllChunksLoaded)
-        {
             return;
-        }
     }
     else
     {
@@ -607,7 +556,7 @@ void World::CommitGeneratedChunks()
 		 * more complex worldgen, saving to disk will win out in performance as regenerating complex terrain
          * is more expensive than loading from disk.
         */
-        // chunkPtr->modified = true;
+        //chunkPtr->modified = true;
         chunkPtr->modified = false;
 
         chunkPtr->dirty = true;
@@ -680,8 +629,25 @@ void World::SyncRenderer()
         std::lock_guard<std::mutex> lockQ(m_meshJobMutex);
         std::lock_guard<std::mutex> lockR(m_chunkMeshUsageGuardMutex);
 
-        for (auto& [chunkPos, chunk] : chunks)
+        // There are two places where sorting chunks on player position is important: (1) Here in phase 1, and (2) in phase 2 (few lines down below)
+        // (1) Sort chunks relative to player in this phase as we prioritize to mesh the chunks nearest to player to load closer chunks faster
+        std::vector<glm::ivec2> chunksPosSortedToPlayer;
+        chunksPosSortedToPlayer.reserve(chunks.size());
+
+        for (auto& [pos, c] : chunks)
+            if (c->dirty)
+                chunksPosSortedToPlayer.push_back(pos);
+
+        // Sort relative to player
+        std::sort(chunksPosSortedToPlayer.begin(), chunksPosSortedToPlayer.end(), [&](glm::ivec2 a, glm::ivec2 b) {
+            const glm::ivec2 da = a - m_playerChunk, db = b - m_playerChunk;
+            return da.x * da.x + da.y * da.y < db.x * db.x + db.y * db.y;
+        });
+
+        for (const glm::ivec2& chunkPos : chunksPosSortedToPlayer)
         {
+            Chunk* chunk = chunks.find(chunkPos)->second.get();
+
             // Only mesh dirty chunks
             if (!chunk->dirty)
                 continue;
@@ -699,7 +665,7 @@ void World::SyncRenderer()
             // This is used in ChunkMeshBuilder when it accesses neighbor chunk data for Ambient Occlusion (and later greedy meshing)
             MeshJob job;
             job.coord = chunkPos;
-            job.chunk = chunk.get();
+            job.chunk = chunk;
             job.nPX    = getChunkFromChunkCoords(chunkPos + glm::ivec2{ 1,  0 });
             job.nNX    = getChunkFromChunkCoords(chunkPos + glm::ivec2{-1,  0 });
             job.nPZ    = getChunkFromChunkCoords(chunkPos + glm::ivec2{ 0,  1 });
@@ -723,38 +689,42 @@ void World::SyncRenderer()
         m_meshJobCV.notify_all();
 
     // Phase 2: Drain mesh staging, move the meshes from the staging region to local main thread memory
+    // (2) Sort chunks relative to player here as well since the relative ordering done by sorting last time might have changed
+    // now due to different mesh workers. Here a partial sort is enough as we need the nearest chunks to upload per frame. 
+    
     // Amortized GPU vertex upload
-    const int MAX_UPLOADS_PER_FRAME = 4;
+    const int MAX_UPLOADS_PER_FRAME = INT_MAX;      // Considering to remove, removes massive lag spikes and no more bloated staged array
 
-    int uploadsThisFrame = 0;
-    int waterUploadsThisFrame = 0;
+    // Drain the nearest chunks to player
+    auto drainNearest = [&](auto& staging, auto& out) {
+        std::vector<glm::ivec2> ready;
+        ready.reserve(staging.size());
 
-    // Non-water pass
-    std::vector<std::pair<glm::ivec2, std::vector<Vertex>>> meshUploads;
+        for (auto& [c, _] : staging)
+            ready.push_back(c);
+
+        const int n = std::min<size_t>(ready.size(), MAX_UPLOADS_PER_FRAME);
+
+        // Sort
+        std::partial_sort(ready.begin(), ready.begin() + n, ready.end(), [&](const glm::ivec2 a, const glm::ivec2& b) {
+            const glm::ivec2 da = a - m_playerChunk, db = b - m_playerChunk;
+            return da.x * da.x + da.y * da.y < db.x * db.x + db.y * db.y;
+        });
+
+        // Upload
+        for (int i = 0; i < n; i++)
+        {
+            auto it = staging.find(ready[i]);
+            out.push_back({ it->first, std::move(it->second) });
+            staging.erase(it);
+        }
+    };
+
+    std::vector<std::pair<glm::ivec2, std::vector<Vertex>>> meshUploads, waterMeshUploads;
     {
         std::lock_guard<std::mutex> lock(m_meshStagingMutex);
-
-        auto it = m_meshStaging.begin();
-        while (it != m_meshStaging.end() && uploadsThisFrame < MAX_UPLOADS_PER_FRAME)
-        {
-            meshUploads.push_back({ it->first, std::move(it->second) });
-            it = m_meshStaging.erase(it);
-            uploadsThisFrame++;
-        }
-    }
-
-    // Water pass
-    std::vector<std::pair<glm::ivec2, std::vector<Vertex>>> waterMeshesUploads;
-    {
-        std::lock_guard<std::mutex> lock(m_meshStagingMutex);
-
-        auto it = m_waterMeshStaging.begin();
-        while (it != m_waterMeshStaging.end() && waterUploadsThisFrame < MAX_UPLOADS_PER_FRAME)
-        {
-            waterMeshesUploads.push_back({ it->first, std::move(it->second) });
-            it = m_waterMeshStaging.erase(it);
-            waterUploadsThisFrame++;
-        }
+        drainNearest(m_meshStaging, meshUploads);
+        drainNearest(m_waterMeshStaging, waterMeshUploads);
     }
 
     // Phase 3: Upload meshes to the GPU
@@ -767,7 +737,7 @@ void World::SyncRenderer()
     }
 
     // Water pass
-    for (auto& [coord, verts] : waterMeshesUploads)
+    for (auto& [coord, verts] : waterMeshUploads)
     {
         auto it = m_waterMeshes.find(coord);
         if (it != m_waterMeshes.end())
@@ -908,10 +878,18 @@ void World::ChunkLoadWorkerLoop()
         auto chunk = std::make_unique<Chunk>(coord);                  // Make this on heap
 
         // No need to lock this, no shared resource used in this function
-        FillChunk(*chunk, coord);
+        const auto t0 = std::chrono::steady_clock::now();
+        bool fromDisk = FillChunk(*chunk, coord);
+        chunk->fromDisk = fromDisk;
+        const auto t1 = std::chrono::steady_clock::now();
 
         // Initalize lighting
         LightingSystem::BuildLocalLight(*chunk);
+        const auto t2 = std::chrono::steady_clock::now();
+
+        using Ms = std::chrono::duration<float, std::milli>;
+        JobSink(fromDisk ? Job::DiskLoad : Job::Terrain).Push(Ms(t1 - t0).count());
+        JobSink(Job::Light).Push(Ms(t2 - t1).count());
 
         // Move the chunk to staged section and remove the coord from queue
         {
@@ -957,6 +935,7 @@ void World::MeshWorkerLoop()
 
             if (job.chunk)
             {
+                auto t0 = std::chrono::steady_clock::now();
                 ChunkMeshBuilder::Build(
                     *job.chunk,
                     job.nPX, job.nNX,
@@ -965,6 +944,7 @@ void World::MeshWorkerLoop()
                     job.nNX_PZ, job.nNX_NZ,
                     opaqueVerts, waterVerts
                 );
+                JobSink(Job::Mesh).Push(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
             }
         }
 
@@ -1018,7 +998,7 @@ void World::SaveWorkerLoop()
             std::unique_lock<std::mutex> lock(m_chunkSaveMutex);
             m_chunkSaveCV.wait(lock, [&] {                       // Wakeup when queue is NOT empty or when shutdown triggered
                 return !m_chunkSaveQueue.empty() || m_shutdown;
-            });
+                });
 
             if (m_shutdown && m_chunkSaveQueue.empty())
                 break;
@@ -1036,4 +1016,14 @@ void World::SaveWorkerLoop()
             m_savesInFlight.erase(chunk->chunkPos);
         }
     }
+}
+
+World::QueueDepths World::GetQueueDepths()
+{
+    QueueDepths d;
+    { std::lock_guard<std::mutex> lock(m_chunkLoadJobMutex); d.load = static_cast<int>(m_chunkLoadJobQueue.size()); }
+    { std::lock_guard<std::mutex> lock(m_meshJobMutex); d.mesh = static_cast<int>(m_meshJobQueue.size()); }
+    { std::lock_guard<std::mutex> lock(m_meshStagingMutex); d.meshStaged = static_cast<int>(m_meshStaging.size()); }
+
+    return d;
 }

@@ -1,0 +1,18 @@
+# Mesa / GL driver internals (llvmpipe, swrast, gallium)
+called_from_lib:libGLX_mesa.so.0
+called_from_lib:libgallium
+called_from_lib:swrast_dri.so
+race:libgallium
+race:libGLX_mesa
+race:libLLVM
+race:swrast_dri
+# Xlib/xcb: internal recursive display lock TSan can't model
+race:libX11
+race:libxcb
+deadlock:libX11
+mutex:libX11
+mutex:libxcb
+mutex:destroyContextGLX
+# T3: neighbour-chunk read-lock order inversion. Accepted by design (2026-11-19):
+# single chunk writer (renderer) that holds at most one chunk lock at a time.
+deadlock:ChunkMeshBuilder::Build
