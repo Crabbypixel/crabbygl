@@ -4,6 +4,8 @@
 #include <vector>
 #include <cmath>
 
+#include "rendering/GL.h"
+
 Stats ComputeStats(std::vector<float>& v)
 {
 	if (v.empty())
@@ -53,4 +55,53 @@ void SampleSink::Drain(std::vector<float>& out)
 	out.clear();
 	std::lock_guard<std::mutex> lock(m_mutex);
 	out.swap(m_pending);
+}
+
+// WebGL2 has no core timer queries
+void GpuTimer::Init()
+{
+#ifndef __EMSCRIPTEN__
+	glGenQueries(LAG, m_queries.data());
+#endif
+}
+
+void GpuTimer::Destroy()
+{
+#ifndef __EMSCRIPTEN__
+	if (m_active) glEndQuery(GL_TIME_ELAPSED);
+	glDeleteQueries(LAG, m_queries.data());
+	m_queries = {}; m_pending = {}; m_active = false;
+#endif
+}
+
+void GpuTimer::Begin([[maybe_unused]] Ring<4096>& out)
+{
+#ifndef __EMSCRIPTEN__
+	const GLuint q = m_queries[m_slot];
+	if (m_pending[m_slot])
+	{
+		GLint available = 0;
+		glGetQueryObjectiv(q, GL_QUERY_RESULT_AVAILABLE, &available);
+		if (!available)
+			return;		// GPU more than LAG frames behind: skip timing this frame rather than block
+
+		GLuint64 ns = 0;
+		glGetQueryObjectui64v(q, GL_QUERY_RESULT, &ns);
+		out.Push(static_cast<float>(static_cast<double>(ns) * 1e-6));
+		m_pending[m_slot] = false;
+	}
+	glBeginQuery(GL_TIME_ELAPSED, q);
+	m_active = true;
+#endif
+}
+
+void GpuTimer::End()
+{
+#ifndef __EMSCRIPTEN__
+	if (!m_active) return;
+	glEndQuery(GL_TIME_ELAPSED);
+	m_pending[m_slot] = true;
+	m_slot = (m_slot + 1) % LAG;
+	m_active = false;
+#endif
 }
