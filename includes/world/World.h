@@ -97,8 +97,8 @@ public:
     void SetChunkShader(Shader& shader);
     void LoadAtlasTexture(const char* path);
 
-    [[nodiscard]] int LoadWorkerCount() const noexcept { return m_loadWorkerCount; }
-    [[nodiscard]] int MeshWorkerCount() const noexcept { return m_meshWorkerCount; }
+    [[nodiscard]] int LoadWorkerCount() const noexcept { return static_cast<int>(m_chunkLoadWorkers.size()); }
+    [[nodiscard]] int MeshWorkerCount() const noexcept { return static_cast<int>(m_meshWorkers.size()); }
 
     // Block access & chunk coord functions
     [[nodiscard]] BlockType GetBlock(int worldX, int worldY, int worldZ) const;
@@ -139,6 +139,10 @@ public:
     void StopAllWorkers();
 
     SampleSink& JobSink(Job j) { return m_jobSinks[static_cast<size_t>(j)]; }
+    
+    // Snapshot of work waiting to be done
+    struct QueueDepths { int load = 0, mesh = 0, meshStaged = 0; };
+    [[nodiscard]] QueueDepths GetQueueDepths();
 
 private:
     // Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index
@@ -189,7 +193,6 @@ private:
 
     // -------- Load workers --------
     // Chunk Job queue: main thread pushes coords to load, workers pop
-    int m_loadWorkerCount;
     std::queue<glm::ivec2> m_chunkLoadJobQueue;
     std::mutex m_chunkLoadJobMutex;
     std::condition_variable m_chunkLoadJobCV;
@@ -210,7 +213,6 @@ private:
 
     // -------- Mesh workers --------
     // Mesh Job queue: main thread pushes "dirty" chunks to mesh, workers pop
-    int m_meshWorkerCount;
     std::queue<MeshJob> m_meshJobQueue;
     std::mutex m_meshJobMutex;
     std::condition_variable m_meshJobCV;

@@ -121,7 +121,10 @@ private:
 	std::array<Ring<2048>, JOB_COUNT> jobRings;		// Pooled across all worker threads
 	std::array<Stats, JOB_COUNT> jobStats;			// Stats for worker
 	std::vector<float> drained;
-	std::array<float, JOB_COUNT> windowCountsPerJob{};
+	std::array<float, JOB_COUNT> jobsPerSec{};		// Jobs per section of this window
+	std::array<float, JOB_COUNT> busyMs{};			// Sum of job ms this window
+	float genUtil = 0.0f, meshUtil = 0.0f;
+	World::QueueDepths queues;
 
 public:
 	bool Setup() override
@@ -628,12 +631,30 @@ public:
 			{
 				world.JobSink(static_cast<Job>(j)).Drain(drained);
 
-				windowCountsPerJob[j] += drained.size() / windowS;
+				jobsPerSec[j] = drained.size() / windowS;
 
+				float busy = 0.0f;
 				for (float ms : drained)
+				{
+					busy += ms;
 					jobRings[j].Push(ms);
-				
+				}
+
+				busyMs[j] = busy;
 				jobStats[j] = StatsOf(jobRings[j]);
+
+				// Calculate worker thread utilization
+				auto J = [&](Job J) { return static_cast<size_t>(j); };
+				const float windowMs = windowS * 1000.0f;
+				const float genBusy = busyMs[J(Job::Terrain)] + busyMs[J(Job::DiskLoad)] + busyMs[J(Job::Light)];
+
+				const int genWorkers = world.LoadWorkerCount();
+				const int meshWorkers = world.MeshWorkerCount();
+
+				genUtil = genWorkers > 0 ? genBusy / (windowMs * genWorkers) : 0.0f;
+				meshUtil = meshWorkers > 0 ? busyMs[J(Job::Mesh)] / (windowMs * meshWorkers) : 0.0f;
+
+				queues = world.GetQueueDepths();
 			}
 		}
 
@@ -754,6 +775,12 @@ public:
 		ImGui::Begin("Profiler");
 		ImGui::Text("Frames: %d", frameStats.n);
 		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
+
+		const float chunksPerSec = jobsPerSec[static_cast<size_t>(Job::Terrain)] + jobsPerSec[static_cast<size_t>(Job::DiskLoad)];
+		ImGui::Text("Gen:  %4.0f chunks/s  util %3.0f%%  queue %d",
+			chunksPerSec, std::min(genUtil, 9.99f) * 100.0f, queues.load);
+		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d",
+			jobsPerSec[static_cast<size_t>(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
 
 		const float yMax = 66.67f; // Keeps 120, 60, 30, and 15 FPS clearly readable
 		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(),
