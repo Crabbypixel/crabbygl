@@ -4,8 +4,10 @@
 #include <array>
 #include <vector>
 #include <chrono>
+#include <mutex>
 
 enum class Sec { Physics, Lighting, Streaming, Commit, Sync, Draw, Count };
+enum class Job { Terrain, DiskLoad, Light, Mesh, Count };
 
 struct Stats
 {
@@ -61,11 +63,12 @@ private:
 	size_t m_count = 0;
 };
 
+// Essentially calculates how long this object lived
 class ScopedTimer
 {
 public:
 	explicit ScopedTimer(float& accumulatedMs);		// Stamp t0
-	~ScopedTimer();
+	~ScopedTimer();									// Calculate (now() - t0) and store wherever m_accum references
 
 	ScopedTimer(const ScopedTimer&) = delete;
 	ScopedTimer& operator=(const ScopedTimer&) = delete;
@@ -73,4 +76,15 @@ public:
 private:
 	float& m_accum;
 	std::chrono::steady_clock::time_point t0;
+};
+
+class SampleSink
+{
+public:
+	void Push(float ms);					// Any thread
+	void Drain(std::vector<float>& out);	// Renderer: hand back everything pushed since last drain
+
+private:
+	std::mutex m_mutex;
+	std::vector<float> m_pending;
 };

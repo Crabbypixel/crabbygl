@@ -196,9 +196,6 @@ void OpenGL_3D::UpdateCameraControls(float fElapsedTime)
 			UpdateProjectionMatrix();
 		}
 
-		if (GetKey(GLFW_KEY_HOME).bPressed)
-			camera.Init(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f, 0.0f, -1.0f), ScreenWidth(), ScreenHeight());
-
 		/* ------------------------------------------ - Mouse Control - ------------------------------------------ */
 		camera.ProcessMouse(GetMousePosX(), GetMousePosY(), ScreenWidth(), ScreenHeight(), bFirstMouse.load(std::memory_order_relaxed));
 	}

@@ -68,6 +68,8 @@ int WorldPhysics::Update(float dt)
 		++ticks;
 	}
 
+	// If dt becomes too large, the physics updates won't catch up (missed ticks) as we cap on max ticks one frame can run
+	// So set accumulator to zero to skip those missed ticks, else things will spiral out of control.
 	if (m_accumulator >= TICK_DT)
 	{
 		const int skippedTicks = static_cast<int>(m_accumulator / TICK_DT);

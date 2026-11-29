@@ -6,6 +6,7 @@
 #include "physics/WorldPhysics.h"
 #include "world/LightingSystem.h"
 #include "world/TerrainGen.h"
+#include "debug/Profiler.h"
 
 #include <cmath>
 #include <array>
@@ -199,7 +200,7 @@ private:
     void ChunkLoadWorkerLoop();
 
 	// Called by worker thread to fill chunk - fetch from disk or generate terrain (if new chunk)
-    void FillChunk(Chunk& chunk, glm::ivec2 coord);
+    [[nodiscard]] bool FillChunk(Chunk& chunk, glm::ivec2 coord);
 
     // -------- Mesh workers --------
     // Mesh Job queue: main thread pushes "dirty" chunks to mesh, workers pop
@@ -233,4 +234,8 @@ private:
 	// Use a single thread for saving chunks to disk
     std::thread m_chunkSaveWorker;
     void SaveWorkerLoop();
+
+    // For profiling
+    std::array<SampleSink, (size_t)Job::Count> m_jobSinks;
+    SampleSink& JobSink(Job j);
 };
