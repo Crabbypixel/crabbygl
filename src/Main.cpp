@@ -861,8 +861,8 @@ public:
 	{
 		chunkMeshShader.use();
 		// "u_lightDir" is now done by the day-night cycle
-		chunkMeshShader.setVec3("u_ambient", glm::vec3(0.3f));
-		chunkMeshShader.setVec3("u_diffuse", glm::vec3(0.7f));
+		chunkMeshShader.setVec3("u_ambient", glm::vec3(0.45f));
+		chunkMeshShader.setVec3("u_diffuse", glm::vec3(0.6f));
 	}
 
 	void Debug(float dt, const World& world)
