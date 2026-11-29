@@ -813,13 +813,15 @@ void World::DrawAll(const glm::mat4& proj, const glm::mat4& view)
 void World::StartChunkLoadWorkers(int count)
 {
     m_shutdown = false;
-    for (int i = 0; i < count; ++i)
+    m_loadWorkerCount = count;
+    for (int i = 0; i < m_loadWorkerCount; ++i)
         m_chunkLoadWorkers.emplace_back([this] { ChunkLoadWorkerLoop(); });
 }
 
 void World::StartMeshWorkers(int count)
 {
-    for (int i = 0; i < count; ++i)
+    m_meshWorkerCount = count;
+    for (int i = 0; i < m_meshWorkerCount; ++i)
         m_meshWorkers.emplace_back([this] { MeshWorkerLoop(); });
 }
 
