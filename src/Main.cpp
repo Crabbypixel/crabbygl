@@ -116,6 +116,12 @@ private:
 	Stats StatsOf(const Ring<N>& r) { r.CopyTo(frameTimeWindow); return ComputeStats(frameTimeWindow); }
 	static float MsSince(std::chrono::steady_clock::time_point t0) { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
 
+	// Profiling for load and mesh workers
+	static constexpr size_t JOB_COUNT = static_cast<size_t>(Job::Count);
+	std::array<Ring<2048>, JOB_COUNT> jobRings;		// Pooled across all worker threads
+	std::array<Stats, JOB_COUNT> jobStats;			// Stats for worker
+	std::vector<float> drained;
+
 public:
 	bool Setup() override
 	{
@@ -615,6 +621,15 @@ public:
 			tickStats = StatsOf(tickRing);
 			for (size_t i = 0; i < SEC_COUNT; ++i)
 				secStats[i] = StatsOf(secRings[i]);
+
+			for (size_t j = 0; j < JOB_COUNT; ++j)
+			{
+				world.JobSink(static_cast<Job>(j)).Drain(drained);
+				for (float ms : drained)
+					jobRings[j].Push(ms);
+				
+				jobStats[j] = StatsOf(jobRings[j]);
+			}
 		}
 
 		return true;
@@ -751,6 +766,11 @@ public:
 			static_assert(std::size(SEC_NAMES) == SEC_COUNT);
 			for (size_t i = 0; i < SEC_COUNT; ++i)
 				StatRow(SEC_NAMES[i], secStats[i]);
+
+			static constexpr const char* JOB_NAMES[] = { "Terrain gen", "Disk load", "Local light", "Mesh build" };
+			static_assert(std::size(JOB_NAMES) == JOB_COUNT);
+			for (size_t j = 0; j < JOB_COUNT; ++j)
+				StatRow(JOB_NAMES[j], jobStats[j]);
 
 			ImGui::EndTable();
 		}

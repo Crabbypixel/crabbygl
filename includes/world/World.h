@@ -237,5 +237,6 @@ private:
 
     // For profiling
     std::array<SampleSink, (size_t)Job::Count> m_jobSinks;
-    SampleSink& JobSink(Job j);
+public:
+    SampleSink& JobSink(Job j) { return m_jobSinks[static_cast<size_t>(j)]; }
 };
