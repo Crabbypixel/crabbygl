@@ -97,6 +97,9 @@ public:
     void SetChunkShader(Shader& shader);
     void LoadAtlasTexture(const char* path);
 
+    [[nodiscard]] int LoadWorkerCount() const noexcept { return m_loadWorkerCount; }
+    [[nodiscard]] int MeshWorkerCount() const noexcept { return m_meshWorkerCount; }
+
     // Block access & chunk coord functions
     [[nodiscard]] BlockType GetBlock(int worldX, int worldY, int worldZ) const;
     void SetBlock(int worldX, int worldY, int worldZ, BlockType type);
@@ -134,6 +137,8 @@ public:
     void StartChunkLoadWorkers(int count);
     void StartMeshWorkers(int count = 2);
     void StopAllWorkers();
+
+    SampleSink& JobSink(Job j) { return m_jobSinks[static_cast<size_t>(j)]; }
 
 private:
     // Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index
@@ -184,6 +189,7 @@ private:
 
     // -------- Load workers --------
     // Chunk Job queue: main thread pushes coords to load, workers pop
+    int m_loadWorkerCount;
     std::queue<glm::ivec2> m_chunkLoadJobQueue;
     std::mutex m_chunkLoadJobMutex;
     std::condition_variable m_chunkLoadJobCV;
@@ -204,6 +210,7 @@ private:
 
     // -------- Mesh workers --------
     // Mesh Job queue: main thread pushes "dirty" chunks to mesh, workers pop
+    int m_meshWorkerCount;
     std::queue<MeshJob> m_meshJobQueue;
     std::mutex m_meshJobMutex;
     std::condition_variable m_meshJobCV;
@@ -237,6 +244,4 @@ private:
 
     // For profiling
     std::array<SampleSink, (size_t)Job::Count> m_jobSinks;
-public:
-    SampleSink& JobSink(Job j) { return m_jobSinks[static_cast<size_t>(j)]; }
 };

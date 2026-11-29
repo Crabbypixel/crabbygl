@@ -121,6 +121,7 @@ private:
 	std::array<Ring<2048>, JOB_COUNT> jobRings;		// Pooled across all worker threads
 	std::array<Stats, JOB_COUNT> jobStats;			// Stats for worker
 	std::vector<float> drained;
+	std::array<float, JOB_COUNT> windowCountsPerJob{};
 
 public:
 	bool Setup() override
@@ -604,7 +605,7 @@ public:
 		updateRing.Push(MsSince(frameT0));
 
 		// Push all time taken by each section into their respective array rings
-		for (int i = 0; i < SEC_COUNT; ++i)
+		for (size_t i = 0; i < SEC_COUNT; ++i)
 		{
 			secRings[i].Push(secAccumulator[i]);
 			secAccumulator[i] = 0.0f;
@@ -613,18 +614,22 @@ public:
 		statsTimer += dt;
 		if (statsTimer >= 0.5f)
 		{
+			const float windowS = statsTimer;
 			statsTimer = 0.0f;
 
 			// Get stats for each section
 			frameStats = StatsOf(frameRing);
-			cpuStats = StatsOf(updateRing);
-			tickStats = StatsOf(tickRing);
+			cpuStats   = StatsOf(updateRing);
+			tickStats  = StatsOf(tickRing);
 			for (size_t i = 0; i < SEC_COUNT; ++i)
 				secStats[i] = StatsOf(secRings[i]);
 
 			for (size_t j = 0; j < JOB_COUNT; ++j)
 			{
 				world.JobSink(static_cast<Job>(j)).Drain(drained);
+
+				windowCountsPerJob[j] += drained.size() / windowS;
+
 				for (float ms : drained)
 					jobRings[j].Push(ms);
 				
@@ -750,7 +755,29 @@ public:
 		ImGui::Text("Frames: %d", frameStats.n);
 		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
 
-		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(), "frame ms", 0.0f, 33.3f, ImVec2(-1.0f, 80.0f));
+		const float yMax = 66.67f; // Keeps 120, 60, 30, and 15 FPS clearly readable
+		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(),
+			nullptr, 0.0f, yMax, ImVec2(-1.0f, 100.0f));
+
+		const ImGuiStyle& st = ImGui::GetStyle();
+		const ImVec2 lo(ImGui::GetItemRectMin().x + st.FramePadding.x, ImGui::GetItemRectMin().y + st.FramePadding.y);
+		const ImVec2 hi(ImGui::GetItemRectMax().x - st.FramePadding.x, ImGui::GetItemRectMax().y - st.FramePadding.y);
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+
+		for (float ms : { 8.33f, 16.67f, 33.3f, 66.67f }) // 120 / 60 / 30 / 15 FPS
+		{
+			const float y = hi.y - (ms / yMax) * (hi.y - lo.y);
+			dl->AddLine(ImVec2(lo.x, y), ImVec2(hi.x, y), IM_COL32(255, 255, 255, 50));
+			char label[24];
+			std::snprintf(label, sizeof(label), "%.1f ms (%.0f FPS)", ms, 1000.0f / ms);
+			dl->AddText(ImVec2(lo.x + 2.0f, y), IM_COL32(255, 255, 255, 140), label);
+		}
+
+		// Red warning banner if your worst frame hit <= 1 FPS (1000 ms)
+		if (frameStats.max >= 1000.0f)
+		{
+			dl->AddText(ImVec2(hi.x - 150.0f, lo.y + 2.0f), IM_COL32(255, 80, 80, 220), "SPIKE >= 1000ms (1 FPS)");
+		}
 
 		if (ImGui::BeginTable("stats", 7, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
 		{
