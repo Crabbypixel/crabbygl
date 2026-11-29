@@ -571,13 +571,13 @@ public:
 		// ----- ImGui ------------------------------------------------
 		glm::ivec2 playerChunk = World::ChunkCoord(player.GetPos().x, player.GetPos().z);
 		glm::ivec3 playerLocalChunk = World::ChunkLocalCoord(player.GetPos().x, player.GetPos().y, player.GetPos().z);
-		BlockType raycastHitBlock = world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
+		BlockType raycastHitBlock = m_currentHit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
 
 		ImGui::Begin("Debug Console");
 		ImGui::Text("Hello World!");
 		ImGui::Text("Player Position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
 		ImGui::Text("Held item: %s", GetDef(inventory.GetHeldBlock()).name);
-		ImGui::Text("Raycast hit block: %s", GetDef(raycastHitBlock).name);
+		ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
 		ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
 		ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "Enabled" : "Disabled");
 		ImGui::Text("Advance time? (L to toggle) %s", dayCycle.paused ? "No" : "Yes");
