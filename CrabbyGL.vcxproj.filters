@@ -108,6 +108,12 @@
     <ClCompile Include="src\world\DayNightCycle.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\world\TerrainGen.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\debug\Profiler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="externals\glad\glad.h">
@@ -1106,6 +1112,15 @@
     <ClInclude Include="includes\world\DayNightCycle.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="includes\world\TerrainGen.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\rendering\GL.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\debug\Profiler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="externals\glm\detail\func_common.inl">
@@ -1537,9 +1552,10 @@
     <None Include="assets\shaders\DebugRect.glsl" />
     <None Include="assets\shaders\Icons.glsl" />
     <None Include="assets\shaders\ASCII.glsl" />
-    <None Include="CrabbyGL.exe" />
     <None Include="assets\shaders\Sun.glsl" />
     <None Include="assets\shaders\Sky.glsl" />
+    <None Include="tsan.supp" />
+    <None Include="lsan.supp" />
   </ItemGroup>
   <ItemGroup>
     <Library Include="libraries\glfw3.lib" />
@@ -1574,5 +1590,10 @@
     <Image Include="assets\greedy_uniform.png">
       <Filter>Resource Files</Filter>
     </Image>
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="CMakeLists.txt" />
+    <Text Include="tsan.log" />
+    <Text Include="asan.log" />
   </ItemGroup>
 </Project>

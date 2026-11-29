@@ -1,4 +1,4 @@
-#include <glad/glad.h>
+#include "rendering/GL.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -8,7 +8,9 @@
 #include "core/OpenGL_3D.h"
 
 #include "models/VertexData.h"
+
 #include "debug/ChunkDebug.h"
+#include "debug/Profiler.h"
 
 #include "world/Raycast.h"
 #include "world/World.h"
@@ -93,12 +95,45 @@ private:
 	bool isAOEnabled = true;
 	bool shouldDrawAsWireframe = false;
 
+	// Profiler
+	bool openProfiler = false;
+
+	Ring<4096> frameRing, updateRing, tickRing, gpuRing;	// Ring array data structure
+	std::vector<float> frameTimeWindow;						// Vector holding the ring data (for calculating stats)
+	Stats frameStats, cpuStats, tickStats, gpuStats;		// Struct containing all profiling values for this profiler
+	float statsTimer = 0.0f;
+	GpuTimer gpuTimer;										// To actually measure the time taken for OpenGL to draw things on the screen
+
+	static constexpr size_t SEC_COUNT = static_cast<size_t>(Sec::Count);
+	std::array<float, SEC_COUNT> secAccumulator{};			// This frame's ms per section, zeroed at frame end
+	std::array<Ring<4096>, SEC_COUNT> secRings;				// Rings for each section
+	std::array<Stats, SEC_COUNT> secStats;					// Stats for each section
+
+	std::chrono::steady_clock::time_point frameT0;			// Timestamp before running the current frame
+	std::chrono::steady_clock::time_point drawT0;			// Timestamp before drawing things on screen
+
+	// Store time elapsed after running each section in the accmulator array
+	float& Acc(Sec s) { return secAccumulator[static_cast<size_t>(s)]; }
+
+	template<size_t N>
+	Stats StatsOf(const Ring<N>& r) { r.CopyTo(frameTimeWindow); return ComputeStats(frameTimeWindow); }
+	static float MsSince(std::chrono::steady_clock::time_point t0) { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
+
+	// Profiling for load and mesh workers
+	static constexpr size_t JOB_COUNT = static_cast<size_t>(Job::Count);
+	std::array<Ring<2048>, JOB_COUNT> jobRings;				// Pooled across all worker threads
+	std::array<Stats, JOB_COUNT> jobStats;					// Stats for worker
+	std::vector<float> drained;
+
+	std::array<float, JOB_COUNT> jobsPerSecond{};			// Jobs per second for this window
+	std::array<float, JOB_COUNT> busyMs{};					// Sum of job ms this window
+	float genUtil = 0.0f, meshUtil = 0.0f;
+	World::QueueDepths queues;
+
 public:
 	bool Setup() override
 	{
-		player.SetPos(glm::vec3(35.0f, 97.0f, 77.0f));
-		//player.SetPos(glm::vec3(65.0f, 256.0f, 38.0f));
-		//player.SetPos(glm::vec3(7526.0f, 49.0f, 3784.0f));
+		player.SetPos(glm::vec3(35.0f, 250.0f, 77.0f));
 		camera.Init(player.GetPos(), glm::vec3(0.0f, 0.0f, -1.0f), ScreenWidth(), ScreenHeight());
 
 		// Axes
@@ -210,13 +245,15 @@ public:
 			// ------------------------------------------------------
 		}
 
-		// Initialize ImGui
-		IMGUI_CHECKVERSION();
-		ImGui::CreateContext();
-		ImGuiIO& io = ImGui::GetIO();
-		ImGui::StyleColorsDark();
-		ImGui_ImplGlfw_InitForOpenGL(window, true);
+		// ImGui context + GLFW backend are created on the main thread (OpenGL_3D::Start);
+		// only the GL backend belongs here, where the context is current
+#ifdef __EMSCRIPTEN__
+		ImGui_ImplOpenGL3_Init("#version 300 es");
+#else
 		ImGui_ImplOpenGL3_Init("#version 330");
+#endif
+		// Initialize GPU timer
+		gpuTimer.Init();
 
 		// Enable transparency
 		glEnable(GL_BLEND);
@@ -226,9 +263,16 @@ public:
 
 	bool Update(float dt) override
 	{
+		frameT0 = std::chrono::steady_clock::now();
+
 		// ImGui - new frame settings
 		ImGui_ImplOpenGL3_NewFrame();
-		ImGui_ImplGlfw_NewFrame();
+		DrainUiEvents();
+		// Replaces ImGui_ImplGlfw_NewFrame() : it polls glfwGetCursorPos / glfwGetInputMode from this (non - main)
+		// thread, racing glfwPollEvents, all it provided is either already queued (input) or known here
+		ImGuiIO& io = ImGui::GetIO();
+		io.DisplaySize = ImVec2((float)ScreenWidth(), (float)ScreenHeight());	// Window is non-resizable
+		io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;							// NewFrame asserts > 0
 		ImGui::NewFrame();
 
 		// Bind to the custom framebuffer
@@ -282,9 +326,9 @@ public:
 			int c = 2;
 			if (GetKey(GLFW_KEY_LEFT_CONTROL).bHeld && GetKey('U').bPressed)
 			{
-				for(int x = 0; x < c; ++x)
+				for (int x = 0; x < c; ++x)
 				{
-					for(int z = 0; z < c; ++z)
+					for (int z = 0; z < c; ++z)
 						world.SetBlock(startPos.x + x, height, startPos.y + z, BlockType::GRAVEL);
 				}
 			}
@@ -294,7 +338,7 @@ public:
 		RaycastHit m_currentHit = RaycastDDA(camera.position, camera.front, world);
 		const glm::ivec3& raycastHitPos = m_currentHit.blockPos;
 		const glm::ivec3& raycastPlacePos = m_currentHit.blockPos + m_currentHit.normal;
-		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z)};
+		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
 
 		// Select block
 		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::MIDDLE).bPressed && m_currentHit.hit)
@@ -309,7 +353,7 @@ public:
 			bool isBlockBreakValid = world.BreakBlock(m_currentHit);
 
 			if (isBlockBreakValid)
-			{	
+			{
 				world.GetWorldPhysics().NotifyBlockChanged(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
 				world.GetLightingSystem().NotifyBlockRemoved(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
 			}
@@ -328,31 +372,47 @@ public:
 		}
 
 		// Update world physics & world lighting
-		if(!bIsPaused)
-			world.GetWorldPhysics().Update(dt);
+		if (!bIsPaused)
+		{
+			// Calculate profile for total physics updates
+			const auto t0 = std::chrono::steady_clock::now();
+			const int ticks = world.GetWorldPhysics().Update(dt);
+			const float ms = MsSince(t0);
+			Acc(Sec::Physics) += ms;
 
-		world.GetLightingSystem().Update();
+			// Calculate profile for each tick update during one physics simulation run
+			for (int i = 0; i < ticks; ++i)
+				tickRing.Push(ms / ticks);
+		}
+
+		{ ScopedTimer t(Acc(Sec::Lighting)); world.GetLightingSystem().Update(); }
 
 		// ----- Rendering ------------------------------------------------
 		// Update chunk streaming state based on player position:
 		// - Enqueue new chunks for generation within view distance
 		// - Identify chunks outside unload distance for removal
 		// - Maintains streaming window around the player
-		world.UpdateChunkStreaming(player.GetPos());
+		{ ScopedTimer t(Acc(Sec::Streaming)); world.UpdateChunkStreaming(player.GetPos()); }
 
 		// Promote fully generated chunks from staging into the main world: 
 		// - Transfers ownership into `chunks` map (main thread)
 		// - Ensures chunks become visible/usable only after complete generation
-		world.CommitGeneratedChunks();
+		{ ScopedTimer t(Acc(Sec::Commit)); world.CommitGeneratedChunks(); }
 
 		// Synchronize CPU-side world state with GPU rendering:
 		// - Enqueue dirty chunks for meshing
 		// - Upload completed mesh data to GPU buffers
 		// - Remove meshes for unloaded chunks
-		world.SyncRenderer();
+		{ ScopedTimer t(Acc(Sec::Sync)); world.SyncRenderer(); }
 
 		// Check for any errors
 		Debug(dt, world);
+
+		// Timestamp time before drawing
+		drawT0 = std::chrono::steady_clock::now();
+		
+		// Actual GPU work starts here
+		gpuTimer.Begin(gpuRing);		
 
 		// Highlight targeted block
 		chunkMeshShader.use();
@@ -367,7 +427,8 @@ public:
 		// Toggle AO
 		chunkMeshShader.setBool("u_isAOEnabled", isAOEnabled);
 
-		// Day/night: per-frame uniforms only, world/lighting state untouched
+		// ----- Sky ------------------------------------------------
+		// Sky - Day/night: per-frame uniforms only, world/lighting state untouched
 		const glm::vec3 lightDir = dayCycle.LightDir();
 		//chunkMeshShader.setVec3("u_lightDir", lightDir);
 		chunkMeshShader.setVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
@@ -413,9 +474,14 @@ public:
 		moon.Draw(camera.position, dayCycle.SunDir());		// Draw opposite of sun
 
 		// Draw world
+#ifndef __EMSCRIPTEN__
+		// WebGL2 has no glPolygonMode: wireframe toggle is desktop-only (debug feature).
 		glPolygonMode(GL_FRONT_AND_BACK, shouldDrawAsWireframe ? GL_LINE : GL_FILL);
+#endif
 		world.DrawAll(matProjection, camera.getLookAt());
+#ifndef __EMSCRIPTEN__
 		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); // restore for UI/other draws
+#endif
 
 		// Draw chunk boundaries if enabled
 		chunkDebug.DrawChunkBoundary(camera.position);
@@ -503,23 +569,28 @@ public:
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 
 		// ----- ImGui ------------------------------------------------
-
 		glm::ivec2 playerChunk = World::ChunkCoord(player.GetPos().x, player.GetPos().z);
 		glm::ivec3 playerLocalChunk = World::ChunkLocalCoord(player.GetPos().x, player.GetPos().y, player.GetPos().z);
-		BlockType raycastHitBlock = world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
+		BlockType raycastHitBlock = m_currentHit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
 
 		ImGui::Begin("Debug Console");
 		ImGui::Text("Hello World!");
 		ImGui::Text("Player Position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
-		ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
-		ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
-
-		ImGui::Text("Selected block: %s", GetDef(inventory.GetHeldBlock()).name);
-		ImGui::Text("Raycast hit block: %s", GetDef(raycastHitBlock).name);
-		ImGui::Text("Raycast place position: %d %d %d", raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
+		ImGui::Text("Held item: %s", GetDef(inventory.GetHeldBlock()).name);
+		ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
 		ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
-		ImGui::Text("AO: %s", isAOEnabled ? "Enabled" : "Disabled");
-		ImGui::Text("Solar angle: %d degrees", static_cast<int>(std::round(dayCycle.CelestialAngle() * 180 / PI)));
+		ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "Enabled" : "Disabled");
+		ImGui::Text("Advance time? (L to toggle) %s", dayCycle.paused ? "No" : "Yes");
+		ImGui::Text("AO (H to toggle): %s", isAOEnabled ? "Enabled" : "Disabled");
+		ImGui::Text("'K' for Profiler Statistics");
+		//ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
+		//ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
+		//ImGui::Text("Raycast place position: %d %d %d", raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
+
+		float solarAngle = dayCycle.CelestialAngle() * 180.0f / PI;
+		if (solarAngle >= 90.0f && solarAngle <= 270.0f)
+			solarAngle = 180.0f - solarAngle;
+		ImGui::Text("Solar angle: %.2f degrees", solarAngle);
 
 		static int teleportX = 0;
 		static int teleportY = 0;
@@ -530,15 +601,76 @@ public:
 		ImGui::InputInt("Z", &teleportZ);
 
 		if (ImGui::Button("Teleport"))
-			player.SetPos(glm::vec3(teleportX, teleportY, teleportZ));
+			player.SetPos(glm::vec3(playerPos.x + teleportX, playerPos.y + teleportY, playerPos.z + teleportZ));
 
 		ImGui::SliderFloat("Time of day", &dayCycle.time, 0.0f, 0.999f);
-		ImGui::Checkbox("Pause time", &dayCycle.paused);
 		ImGui::SliderFloat("Min light", &minLight, 0.05f, 1.0f);
 
 		ImGui::End();
+		if(openProfiler)
+			DrawProfilerWindow();
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+		gpuTimer.End();
+
+		// ----- Profiler -------------------------------------------------------------
+		Acc(Sec::Draw) += MsSince(drawT0);
+
+		frameRing.Push(dt * 1000.0f);
+		updateRing.Push(MsSince(frameT0));
+
+		// Push all time taken by each section into their respective array rings
+		for (size_t i = 0; i < SEC_COUNT; ++i)
+		{
+			secRings[i].Push(secAccumulator[i]);
+			secAccumulator[i] = 0.0f;
+		}
+
+		statsTimer += dt;
+		if (statsTimer >= 0.5f)
+		{
+			const float windowS = statsTimer;
+			statsTimer = 0.0f;
+
+			// Get stats for each section
+			frameStats = StatsOf(frameRing);
+			cpuStats   = StatsOf(updateRing);
+			tickStats  = StatsOf(tickRing);
+			gpuStats = StatsOf(gpuRing);
+			for (size_t i = 0; i < SEC_COUNT; ++i)
+				secStats[i] = StatsOf(secRings[i]);
+
+			// Calculate the time taken for each thread job type, pooled across all workers (Terrain gen, DiskLoad, Lighting or Meshing)
+			for (size_t j = 0; j < JOB_COUNT; ++j)
+			{
+				world.JobSink(static_cast<Job>(j)).Drain(drained);
+
+				jobsPerSecond[j] = drained.size() / windowS;		// Jobs completed per second
+
+				// Worker-ms spent on this job type this window (all workers)
+				float busy = 0.0f;
+				for (float ms : drained)
+				{
+					busy += ms;
+					jobRings[j].Push(ms);
+				}
+
+				busyMs[j] = busy;
+				jobStats[j] = StatsOf(jobRings[j]);
+			}
+
+			// Calculate worker thread utilization
+			auto J = [](Job j) { return static_cast<size_t>(j); };
+			const float windowMs = windowS * 1000.0f;
+
+			const int genWorkers = world.LoadWorkerCount();
+			const int meshWorkers = world.MeshWorkerCount();
+
+			genUtil = genWorkers > 0 ? (busyMs[J(Job::Terrain)] + busyMs[J(Job::DiskLoad)] + busyMs[J(Job::Light)]) / (windowMs * genWorkers) : 0.0f;
+			meshUtil = meshWorkers > 0 ? busyMs[J(Job::Mesh)] / (windowMs * meshWorkers) : 0.0f;
+
+			queues = world.GetQueueDepths();
+		}
 
 		return true;
 	}
@@ -639,15 +771,98 @@ public:
 		if (GetKey('L').bPressed)
 			dayCycle.paused = !dayCycle.paused;
 
+		// Toggle profiler statistics
+		if (GetKey('K').bPressed)
+			openProfiler = !openProfiler;
+
 		RequestCursor(bIsPaused || inventory.IsOpen());
+	}
+
+	void DrawProfilerWindow()
+	{
+		auto StatRow = [](const char* name, const Stats& s) {
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(name);
+			for (float v : { s.mean, s.p50, s.p95, s.p99, s.p999, s.max })
+			{
+				ImGui::TableNextColumn();
+				ImGui::Text("%.2f", v);
+			}
+		};
+
+		ImGui::Begin("Profiler Statistics");
+		ImGui::Text("Frames: %d", frameStats.n);
+		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
+
+		const float chunksPerSec = jobsPerSecond[static_cast<size_t>(Job::Terrain)] + jobsPerSecond[static_cast<size_t>(Job::DiskLoad)];
+		ImGui::Text("Gen:  %4.0f chunks/s  util %3.0f%%  queue %d", chunksPerSec, std::min(genUtil, 9.99f) * 100.0f, queues.load);
+		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[static_cast<size_t>(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
+
+		const float yMax = 66.67f; // Keeps 120, 60, 30, and 15 FPS clearly readable
+		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(),
+			nullptr, 0.0f, yMax, ImVec2(-1.0f, 100.0f));
+
+		const ImGuiStyle& st = ImGui::GetStyle();
+		const ImVec2 lo(ImGui::GetItemRectMin().x + st.FramePadding.x, ImGui::GetItemRectMin().y + st.FramePadding.y);
+		const ImVec2 hi(ImGui::GetItemRectMax().x - st.FramePadding.x, ImGui::GetItemRectMax().y - st.FramePadding.y);
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+
+		for (float ms : { 8.33f, 16.67f, 33.3f, 66.67f }) // 120 / 60 / 30 / 15 FPS
+		{
+			const float y = hi.y - (ms / yMax) * (hi.y - lo.y);
+			dl->AddLine(ImVec2(lo.x, y), ImVec2(hi.x, y), IM_COL32(255, 255, 255, 50));
+			char label[24];
+			std::snprintf(label, sizeof(label), "%.1f ms (%.0f FPS)", ms, 1000.0f / ms);
+			dl->AddText(ImVec2(lo.x + 2.0f, y), IM_COL32(255, 255, 255, 140), label);
+		}
+
+		// Red warning banner if your worst frame hit <= 1 FPS (1000 ms)
+		if (frameStats.max >= 1000.0f)
+		{
+			dl->AddText(ImVec2(hi.x - 150.0f, lo.y + 2.0f), IM_COL32(255, 80, 80, 220), "SPIKE >= 1000ms (1 FPS)");
+		}
+
+		if (ImGui::BeginTable("stats", 7, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+		{
+			for (const char* h : { "ms", "mean", "p50", "p95", "p99", "p99.9", "max" })
+				ImGui::TableSetupColumn(h);
+			ImGui::TableHeadersRow();                  // headers BEFORE any row
+
+			StatRow("Frame", frameStats);
+			StatRow("CPU (Update)", cpuStats);
+			StatRow("Physics tick", tickStats);
+			StatRow("GPU (draw)", gpuStats);
+
+			static constexpr const char* SEC_NAMES[] = { "Physics", "Lighting", "Streaming", "Commit", "Sync", "Draw" };
+			static_assert(std::size(SEC_NAMES) == SEC_COUNT);
+			for (size_t i = 0; i < SEC_COUNT; ++i)
+				StatRow(SEC_NAMES[i], secStats[i]);
+
+			static constexpr const char* JOB_NAMES[] = { "Terrain gen", "Disk load", "Local light", "Mesh build" };
+			static_assert(std::size(JOB_NAMES) == JOB_COUNT);
+			for (size_t j = 0; j < JOB_COUNT; ++j)
+				StatRow(JOB_NAMES[j], jobStats[j]);
+
+			ImGui::EndTable();
+		}
+
+		if (ImGui::Button("Reset"))
+		{
+			frameRing.Clear(); updateRing.Clear(); tickRing.Clear(); gpuRing.Clear();
+			for (auto& r : secRings) r.Clear();
+
+			statsTimer = 0.5f;
+		}
+
+		ImGui::End();
 	}
 
 	void InitShaders()
 	{
 		chunkMeshShader.use();
 		// "u_lightDir" is now done by the day-night cycle
-		chunkMeshShader.setVec3("u_ambient", glm::vec3(0.3f));
-		chunkMeshShader.setVec3("u_diffuse", glm::vec3(0.7f));
+		chunkMeshShader.setVec3("u_ambient", glm::vec3(0.45f));
+		chunkMeshShader.setVec3("u_diffuse", glm::vec3(0.6f));
 	}
 
 	void Debug(float dt, const World& world)
@@ -724,9 +939,9 @@ public:
 		world.StopAllWorkers();			// Stop all threads
 		world.UnloadChunks();			// Unload all chunks
 
+		gpuTimer.Destroy();				// Destroy GPU timer's OpenGL context before OpenGL goes out of scope
+
 		ImGui_ImplOpenGL3_Shutdown();
-		ImGui_ImplGlfw_Shutdown();
-		ImGui::DestroyContext();
 
 		glDeleteFramebuffers(1, &framebuffer);
 		glDeleteRenderbuffers(1, &rbo);
@@ -742,7 +957,8 @@ public:
 int main()
 {
 	Window window;
-	window.ConstructWindow(1200, 675, "OpenGL");
+	//window.ConstructWindow(1200, 675, "OpenGL");
+	window.ConstructWindow(1600, 900, "OpenGL");
 	window.Start();
 
 	std::cout << "Goodbye!" << std::endl;
@@ -755,4 +971,5 @@ int main()
 * https://www.reddit.com/r/gamedev/comments/2iru8i/fast_flood_fill_lighting_in_a_blocky_voxel_game/
 * https://0fps.net/2013/07/03/ambient-occlusion-for-minecraft-like-worlds/
 * https://learnopengl.com/
+* https://www.youtube.com/watch?v=ob3VwY4JyzE
 */

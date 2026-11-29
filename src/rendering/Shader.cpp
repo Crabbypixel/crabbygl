@@ -1,5 +1,11 @@
 #include "rendering/Shader.h"
 
+#ifdef __EMSCRIPTEN__
+static const std::string GLSL_HEADER = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+#else
+static const std::string GLSL_HEADER = "#version 330 core\n";
+#endif
+
 void Shader::load(const std::string& shaderPath)
 {
 	bool isGeometryShaderPresent = false;
@@ -44,20 +50,30 @@ void Shader::load(const std::string& shaderPath)
 		}
 	}
 
-	std::string vertexShader = "#version 330 core\n #define SHADER_VERTEX\n #ifdef SHADER_VERTEX\n" + ss[(int)ShaderType::VERTEX].str();
-	std::string fragmentShader = "#version 330 core\n #define SHADER_FRAGMENT\n #ifdef SHADER_FRAGMENT\n" + ss[(int)ShaderType::FRAGMENT].str();
+	std::string vertexShader = GLSL_HEADER + "#define SHADER_VERTEX\n #ifdef SHADER_VERTEX\n" + ss[(int)ShaderType::VERTEX].str();
+	std::string fragmentShader = GLSL_HEADER + "#define SHADER_FRAGMENT\n #ifdef SHADER_FRAGMENT\n" + ss[(int)ShaderType::FRAGMENT].str();
 	std::string geometryShader;
 
 	if (isGeometryShaderPresent)
-		geometryShader = "#version 330 core\n #define SHADER_GEOMETRY\n #ifdef SHADER_GEOMETRY\n" + ss[(int)ShaderType::GEOMETRY].str();
+		geometryShader = GLSL_HEADER + "#define SHADER_GEOMETRY\n #ifdef SHADER_GEOMETRY\n" + ss[(int)ShaderType::GEOMETRY].str();
 
 	// Compile shaders
 	unsigned int vs = CompileShader(GL_VERTEX_SHADER, vertexShader, shaderPath);
 	unsigned int fs = CompileShader(GL_FRAGMENT_SHADER, fragmentShader, shaderPath);
-	unsigned int gs;
+	unsigned int gs = 0;
 
+#ifdef __EMSCRIPTEN__
+	// GLES 3.0 / WebGL2 has no geometry stage. No shader uses one today; fail loudly
+	// if one is added instead of rendering garbage.
+	if (isGeometryShaderPresent)
+	{
+		std::cerr << "[OpenGL Error] geometry shaders unsupported on web: " << shaderPath << std::endl;
+		isGeometryShaderPresent = false;
+	}
+#else
 	if (isGeometryShaderPresent)
 		gs = CompileShader(GL_GEOMETRY_SHADER, geometryShader, shaderPath);
+#endif
 
 	// Link shaders
 	m_id = glCreateProgram();
@@ -236,8 +252,10 @@ unsigned int Shader::CompileShader(unsigned int type, const std::string& source,
 			std::cerr << "vertex";
 		else if (type == GL_FRAGMENT_SHADER)
 			std::cerr << "fragment";
+#ifndef __EMSCRIPTEN__
 		else if (type == GL_GEOMETRY_SHADER)
 			std::cerr << "geometry";
+#endif
 
 		std::cerr << " shader in \'" << shaderPath << "\'" << std::endl;
 		std::cerr << "Log: " << message << std::endl;
