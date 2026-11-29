@@ -693,7 +693,7 @@ void World::SyncRenderer()
     // now due to different mesh workers. Here a partial sort is enough as we need the nearest chunks to upload per frame. 
     
     // Amortized GPU vertex upload
-    const int MAX_UPLOADS_PER_FRAME = 4;
+    const int MAX_UPLOADS_PER_FRAME = INT_MAX;      // Considering to remove, removes massive lag spikes and no more bloated staged array
 
     // Drain the nearest chunks to player
     auto drainNearest = [&](auto& staging, auto& out) {
