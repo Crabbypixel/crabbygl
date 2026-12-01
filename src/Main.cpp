@@ -133,8 +133,10 @@ private:
 public:
 	bool Setup() override
 	{
-		player.SetPos(glm::vec3(35.0f, 250.0f, 77.0f));
-		camera.Init(player.GetPos(), glm::vec3(0.0f, 0.0f, -1.0f), ScreenWidth(), ScreenHeight());
+		glm::vec3 playerSpawnPos(35.0f, 200.0f, 77.0f);
+		glm::vec3 playerSpawnViewDir(0.0f, 0.0f, -1.0f);
+		player.SetPos(playerSpawnPos);
+		camera.Init(player.GetPos(), playerSpawnViewDir, ScreenWidth(), ScreenHeight());
 
 		// Axes
 		axesVAO.generate();
@@ -972,4 +974,5 @@ int main()
 * https://0fps.net/2013/07/03/ambient-occlusion-for-minecraft-like-worlds/
 * https://learnopengl.com/
 * https://www.youtube.com/watch?v=ob3VwY4JyzE
+* https://www.youtube.com/watch?v=qnGoGq7DWMc
 */
