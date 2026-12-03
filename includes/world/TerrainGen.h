@@ -6,6 +6,8 @@
 
 class Chunk;
 
+enum class BlockType : uint8_t;
+
 // One per world, owned by World. Immutable after construction: every member is const and every
 // method is const, so the gen workers call it concurrently with zero locking. Construction happens
 // in World's ctor, before StartChunkLoadWorkers, so thread start publishes it (happens-before).
@@ -36,6 +38,7 @@ public:
     // Stage-2 height
     [[nodiscard]] int        SurfaceHeight(int wx, int wz) const;
     [[nodiscard]] ColumnInfo SampleColumn(int wx, int wz) const;
+    [[nodiscard]] BlockType  GroundCover(int wx, int wz) const;         // Cross blocks that generate at this coord
     [[nodiscard]] uint32_t   Seed() const noexcept { return m_seed; }
 
 private:
@@ -65,6 +68,9 @@ private:
     const Noise2D m_peaksValleysNoise;
     const Noise2D m_detailNoise;
     const Noise2D m_jaggedNoise;
+    const Noise2D m_grassNoise;
+    const Noise2D m_flowerNoise;
+    const Noise2D m_forestNoise;
     const Noise3D m_densityNoise;
 
     // Piecewise monotone cubic through the points (x ascending) to define various noise values
@@ -84,4 +90,6 @@ private:
     const Spline m_relief;          // erosion -> relief amplitude in blocks (low erosion = mountains)
     const Spline m_peaksValleys;    // PV -> -1..1 multiplier on relief (valley floor .. summit)
     const Spline m_squash;          // erosion -> density squashed (blended to calm toward the sea)
+    const Spline m_grassChance;     // grass noise -> chance that a grass block grows a glass plant
+    const Spline m_treeChance;      // forest vs open land
 };
