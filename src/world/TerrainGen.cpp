@@ -74,27 +74,15 @@ namespace
     constexpr float FLOWER_DENSITY = 0.3f;          // chance a column inside a patch has flower
 
     // Trees
-    constexpr int   TREE_CELL = 5;                  // one tree candidate per 5x5 cell: max density, even spacing
+    constexpr int   TREE_CELL   = 5;                // one tree candidate per 5x5 cell: max density, even spacing
     constexpr int   TREE_JITTER = TREE_CELL - 1;    // trunk lands at 0..3 in its cell: trunks never touch, still no visible grid
     constexpr float FOREST_FREQ = 1.0f / 256.0f;    // forest size: a few hundred blocks
-    constexpr int   FOREST_OCT = 3;                 // ragged forest edges
-    constexpr int   TREE_LINE = 130;                // no trees on ground at or above this
-    constexpr int   TRUNK_MIN = 4;                  // logs: TRUNK_MIN .. TRUNK_MIN + 2
+    constexpr int   FOREST_OCT  = 3;                // ragged forest edges
+    constexpr int   TREE_LINE   = 130;              // no trees on ground at or above this
+    constexpr int   TRUNK_MIN   = 4;                // logs: TRUNK_MIN .. TRUNK_MIN + 2
     constexpr int   LEAF_RADIUS = 2;                // widest canopy layer reaches this far from the trunk
     static_assert(TREE_LINE <= STONE_LINE, "tree rule assumes ground below the tree line is grass");
 
-    // Salts: one per noise layer so layers never share a field
-    constexpr uint32_t SALT_HEIGHT        = 1;
-    constexpr uint32_t SALT_CONTINENTAL   = 2;
-    constexpr uint32_t SALT_EROSION       = 3;
-    constexpr uint32_t SALT_PEAKS_VALLEYS = 4;
-    constexpr uint32_t SALT_JAGGED        = 5;
-    constexpr uint32_t SALT_DENSITY       = 6;
-    constexpr uint32_t SALT_GRASS         = 7;
-    constexpr uint32_t SALT_FLOWER        = 8;
-    constexpr uint32_t SALT_PLANT_DICE    = 9;
-    constexpr uint32_t SALT_FOREST        = 10;
-    constexpr uint32_t SALT_TREE          = 11;
 
     // lowbias32 (Wellons): cheap integer hash with full avalanche
     constexpr uint32_t Hash(uint32_t x)
@@ -109,9 +97,9 @@ namespace
      * one lattice cell in x, and different layers would be correlated. Instead, offset the sample point.
      * stb noise repeats every 256 lattice units, so an offset in [0, 256) reaches every distinct field
      * while keeping coordinates small (float precision stays good far from origin) */
-    float SeedOffset(uint32_t seed, uint32_t salt, uint32_t axis)
+    float SeedOffset(uint32_t seed, TerrainGen::Salt salt, uint32_t axis)
     {
-        const uint32_t h = Hash(seed ^ Hash(salt * 3U + axis));
+        const uint32_t h = Hash(seed ^ Hash(static_cast<uint32_t>(salt) * 3U + axis));
         return float(h & 0xFFFFFFU) * (256.0f / 16777216.0f);
     }
 
@@ -126,7 +114,7 @@ namespace
     float ToUnit(uint32_t h) { return float(h >> 8) * (1.0f / 16777216.0f); }
 
     // Per-column dice in [0, 1)
-    float Random01(uint32_t seed, uint32_t salt, int x, int z) { return ToUnit(ColumnHash(seed, salt, x, z)); }
+    float Random01(uint32_t seed, TerrainGen::Salt salt, int x, int z) { return ToUnit(ColumnHash(seed, static_cast<uint32_t>(salt), x, z)); }
 
     // Spread and clamp
     float Stretch(float n) { return std::clamp(n * SPREAD, -1.0f, 1.0f); }
@@ -180,7 +168,7 @@ namespace
 }
 
 // ----- Noise2D -----
-TerrainGen::Noise2D::Noise2D(uint32_t seed, uint32_t salt)
+TerrainGen::Noise2D::Noise2D(uint32_t seed, TerrainGen::Salt salt)
     : ox(SeedOffset(seed, salt, 0)), oy(SeedOffset(seed, salt, 1)), oz(SeedOffset(seed, salt, 2)) {
 }
 
@@ -220,8 +208,8 @@ float TerrainGen::Noise2D::RidgedFbm(float x, float z, int octaves) const
     return sum / norm;
 }
 
-TerrainGen::Noise3D::Noise3D(uint32_t seed, uint32_t salt)
-    : ox(SeedOffset(seed, salt, 0)), oy(SeedOffset(seed, salt, 1)), oz(SeedOffset(seed, salt, 2)) {
+TerrainGen::Noise3D::Noise3D(uint32_t seed, Salt salt)
+    : ox(SeedOffset(seed, static_cast<Salt>(salt), 0)), oy(SeedOffset(seed, static_cast<Salt>(salt), 1)), oz(SeedOffset(seed, static_cast<Salt>(salt), 2)) {
 }
 
 float TerrainGen::Noise3D::Fbm(float x, float y, float z, int octaves) const
@@ -288,11 +276,11 @@ float TerrainGen::Spline::Eval(float x) const
 // x = noise value (-1..1). y = see member comment in TerrainGen.h
 TerrainGen::TerrainGen(uint32_t seed)
     : m_seed(seed),
-    m_continentalNoise(seed, SALT_CONTINENTAL), m_erosionNoise(seed, SALT_EROSION),
-    m_peaksValleysNoise(seed, SALT_PEAKS_VALLEYS) , m_detailNoise(seed, SALT_HEIGHT),
-    m_jaggedNoise(seed, SALT_JAGGED), m_grassNoise(seed, SALT_GRASS),
-    m_flowerNoise(seed, SALT_FLOWER), m_forestNoise(seed, SALT_FOREST),
-    m_densityNoise(seed, SALT_DENSITY),
+    m_continentalNoise(seed, Salt::Continental), m_erosionNoise(seed, Salt::Erosion),
+    m_peaksValleysNoise(seed, Salt::PeaksValleys) , m_detailNoise(seed, Salt::Height),
+    m_jaggedNoise(seed, Salt::Jagged), m_grassNoise(seed, Salt::Grass),
+    m_flowerNoise(seed, Salt::Flower), m_forestNoise(seed, Salt::Forest),
+    m_densityNoise(seed, Salt::Density),
     m_baseHeight({            // continentalness -> blocks
         {-1.00f,  6.0f },       // deep ocean trench
         {-0.60f,  20.0f },      // deep ocean
@@ -390,7 +378,7 @@ int TerrainGen::SurfaceHeight(int wx, int wz) const
 BlockType TerrainGen::GroundCover(int wx, int wz) const
 {
     const float fwx = float(wx), fwz = float(wz);
-    const float dice = Random01(m_seed, SALT_PLANT_DICE, wx, wz);
+    const float dice = Random01(m_seed, TerrainGen::Salt::PlantDice, wx, wz);
 
     // One field, two kinds -> high spots are dandelions, low spots are roses
     if (dice < FLOWER_DENSITY)
@@ -576,7 +564,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
         for (int tcz = tcz0; tcz <= tcz1; ++tcz)
         {
             // One hash per cell: bits 0-1 and 4-5 jitter, bits 8-31 the dice
-            const uint32_t h = ColumnHash(m_seed, SALT_TREE, tcx, tcz);
+            const uint32_t h = ColumnHash(m_seed, static_cast<uint32_t>(Salt::Tree), tcx, tcz);
             const int lx = tcx * TREE_CELL + int(h % TREE_JITTER) - baseX;
             const int lz = tcz * TREE_CELL + int((h >> 4) % TREE_JITTER) - baseZ;
             if (lx < -LEAF_RADIUS || lx >= CX + LEAF_RADIUS || lz < -LEAF_RADIUS || lz >= CZ + LEAF_RADIUS)
