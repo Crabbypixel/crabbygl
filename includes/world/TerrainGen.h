@@ -21,6 +21,7 @@ public:
         float continentalness;
         float erosion;
         float peaksValleys;
+        float offset;       // stage-2 height before 3D density: where density polynomial crosses zero
         int   height;
     };
 
@@ -31,6 +32,7 @@ public:
 
     void GenerateChunk(Chunk& chunk, glm::ivec2 coord) const;
 
+    // Stage-2 height
     [[nodiscard]] int        SurfaceHeight(int wx, int wz) const;
     [[nodiscard]] ColumnInfo SampleColumn(int wx, int wz) const;
     [[nodiscard]] uint32_t   Seed() const noexcept { return m_seed; }
@@ -47,6 +49,14 @@ private:
         [[nodiscard]] float RidgedFbm(float x, float z, int octaves) const;
     };
 
+    struct Noise3D
+    {
+        float ox, oy, oz;
+
+        Noise3D(uint32_t seed, uint32_t salt);
+        [[nodiscard]] float Fbm(float x, float y, float z, int octaves) const;
+    };
+
     const uint32_t m_seed;
 
     const Noise2D m_continentalNoise;
@@ -54,6 +64,7 @@ private:
     const Noise2D m_peaksValleysNoise;
     const Noise2D m_detailNoise;
     const Noise2D m_jaggedNoise;
+    const Noise3D m_densityNoise;
 
     // Piecewise monotone cubic through the points (x ascending) to define various noise values
     class Spline
