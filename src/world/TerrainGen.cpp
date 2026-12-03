@@ -2,7 +2,7 @@
 #include "world/Chunk.h"
 #include "world/BlockType.h"
 
-#include "stb/stb_perlin.h"
+#include "stb/stb_perlin.h"     // header only: STB_PERLIN_IMPLEMENTATION lives in World.cpp
 
 #include <algorithm>
 #include <cassert>
@@ -22,7 +22,7 @@ namespace
     // Peak and Valleys
     constexpr float PV_FREQ = 1.0f / 256.0f;
     constexpr int   PV_OCT = 4;                     // wiggly ridgelines and valley channels
-    constexpr bool  PV_FOLD = true;                 // false = raw noise as PV: valleys become 
+    constexpr bool  PV_FOLD = true;                 // false = raw noise as PV: valleys become round basins, no channels
 
     // Detailing
     constexpr float DETAIL_FREQ = 1.0f / 64.0f;     // small bumps so splines don't look like clay
@@ -34,12 +34,29 @@ namespace
     constexpr int   JAGGED_OCT = 3;
     constexpr float JAGGED_AMP = 28.0f;             // blocks at full mountainness
 
+    // ----- 3D Density -----
+    /* density = (offset - y) * SQUASH + DENSITY_AMP * noise3D;  solid where density > 0.
+       Same as: surface displaced vertically by up to DENSITY_AMP / SQUASH blocks, but in 3D, so one
+       column can cross zero several times = overhangs, arches, floating bits
+       SQUASH high (>= 2) = stage-2 terrain with a little wobble; 0.5 = overhangs; 0.15 = madness */
+    constexpr float SQUASH = 0.5f;
+    constexpr float DENSITY_AMP = 16.0f;            // blocks of displacement ay SQUASH 1
+    constexpr float DENSITY_FREQ = 1.0f / 96.0f;    // horizontal feature size of 3D noise
+    constexpr float DENSITY_Y_FREQ = 1.0f / 48.0f;  // vertical; higher = more overhangs
+    constexpr int   DENSITY_OCT = 3;
+
+    // Coarse grid: noise sampled every CELL_XZ * CELL_Y * CELL_XZ blocks, trilinear in between
+    // ~1/128 of the samples; fine because the finest octave (1/24) still spans 3+ cells
+    // Grid is aligned to WORLD coords, so two chunks interpolate identical values on their shared face
+    constexpr int   CELL_XZ = 4;
+    constexpr int   CELL_Y = 8;
+
     // Spreads narrow fBm output
     constexpr float SPREAD = 2.5f;
 
     // Surface constants
     constexpr int   DIRT_DEPTH = 3;
-    constexpr int   BEACH_HEIGHT = 2;               // land up to SEA_LEVEL + this is sand
+    constexpr int   BEACH_HEIGHT = 1;               // land up to SEA_LEVEL + this is sand
     constexpr float BEACH_CONT = 0.20f;             // sand only seaward of this C: lakes/rivers sit further inland, keep grass banks
     constexpr float BEACH_EROSION = 0.06f;          // sand only on worn-down (flat) coasts: about half of all coastline
     constexpr int   SHORE_DEPTH = 4;                // shallows this deep copy the shore type (sand/dirt/gravel), deeper = sand
@@ -50,11 +67,12 @@ namespace
     constexpr bool  DEBUG_AXES = true;              // brick line along world x = 0 / z = 0
 
     // Salts: one per noise layer so layers never share a field. Never renumber (changes every world)
-    constexpr uint32_t SALT_HEIGHT = 1;    // stage 1, now the detail layer
-    constexpr uint32_t SALT_CONTINENTAL = 2;
-    constexpr uint32_t SALT_EROSION = 3;
+    constexpr uint32_t SALT_HEIGHT        = 1;      // detail layer
+    constexpr uint32_t SALT_CONTINENTAL   = 2;
+    constexpr uint32_t SALT_EROSION       = 3;
     constexpr uint32_t SALT_PEAKS_VALLEYS = 4;
-    constexpr uint32_t SALT_JAGGED = 5;
+    constexpr uint32_t SALT_JAGGED        = 5;
+    constexpr uint32_t SALT_DENSITY       = 6;
 
     // lowbias32 (Wellons): cheap integer hash with full avalanche
     constexpr uint32_t Hash(uint32_t x)
@@ -162,6 +180,25 @@ float TerrainGen::Noise2D::RidgedFbm(float x, float z, int octaves) const
         amp *= 0.5f;
         freq *= 2.0f;
     }
+
+    return sum / norm;
+}
+
+TerrainGen::Noise3D::Noise3D(uint32_t seed, uint32_t salt)
+    : ox(SeedOffset(seed, salt, 0)), oy(SeedOffset(seed, salt, 1)), oz(SeedOffset(seed, salt, 2)) {
+}
+
+float TerrainGen::Noise3D::Fbm(float x, float y, float z, int octaves) const
+{
+    float sum = 0.0f, amp = 1.0f, freq = 1.0f, norm = 0.0f;
+    for (int i = 0; i < octaves; ++i)
+    {
+        sum += stb_perlin_noise3(x * freq + ox, y * freq + oy, z * freq + oz, 0, 0, 0) * amp;
+        norm += amp;
+        amp *= 0.5f;
+        freq = 2.0f;
+    }
+
     return sum / norm;
 }
 
@@ -246,7 +283,9 @@ TerrainGen::TerrainGen(uint32_t seed)
         { -0.40f, -0.10f },
         { 0.00f,  0.15f },
         { 0.40f,  0.55f },
-        { 1.00f,  1.00f } })    // summit
+        { 1.00f,  1.00f } }),   // summit
+    m_densityNoise(seed, SALT_DENSITY)
+
 {}
 
 TerrainGen::ColumnInfo TerrainGen::SampleColumn(int wx, int wz) const
@@ -279,8 +318,9 @@ TerrainGen::ColumnInfo TerrainGen::SampleColumn(int wx, int wz) const
 
     // Simplification of Minecraft's nested splines (each C point owning an E spline owning a PV spline):
     // here the three act independently and multiply. Enough to get oceans, plains, plateaus, ranges, valleys
-    const int h = int(std::floor(base + relief * pv + detail + jagged));
-    info.height = std::clamp(h, 1, CY - 2);
+    info.offset = base + relief * pv + detail + jagged;
+    info.height = std::clamp(int(std::floor(info.offset)), 1, CY - 2);
+
     return info;
 }
 
@@ -295,49 +335,145 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     // Heightmap with a 1-column border: slope at the chunk edge needs the neighbour chunk's heights.
     // Recomputed, not read from the neighbour, so chunks stay independent (no cross-chunk reads)
     constexpr int W = CX + 2, D = CZ + 2;
-    int heights[W][D];
-    float cont[CX][CZ], erosion[CX][CZ];   // surface rule needs them; border columns only need height
-
     const int baseX = coord.x * CX, baseZ = coord.y * CZ;
+
+    // Noise can move the surface at most this far from offset (|n| <= 1 after Stretch), outside the band the
+    // sign of density is known without sampling: that's what keeps 3D gen cheap at high SQUASH
+    constexpr float BAND = DENSITY_AMP / SQUASH;
+
+    float offset[W][D];
+    float cont[CX][CZ], erosion[CX][CZ];   // surface rule needs them; border columns only need offset
+    float minOffset = 1e9f, maxOffset = -1e9f;
     for (int x = 0; x < W; ++x)
         for (int z = 0; z < D; ++z)
         {
             const ColumnInfo col = SampleColumn(baseX + x - 1, baseZ + z - 1);
-            heights[x][z] = col.height;
+            offset[x][z] = col.offset;
             if (x >= 1 && x <= CX && z >= 1 && z <= CZ)
             {
                 cont[x - 1][z - 1] = col.continentalness;
                 erosion[x - 1][z - 1] = col.erosion;
             }
+            minOffset = std::min(minOffset, offset[x][z]);
+            maxOffset = std::max(maxOffset, offset[x][z]);
         }
+
+
+    // Vertical range that needs noise, snapped outward to grid rows
+    const int yLo = std::clamp(int(std::floor(minOffset - BAND)), 1, CY - 1);
+    const int yHi = std::clamp(int(std::ceil(maxOffset + BAND)), 1, CY - 1);
+    const int gy0 = yLo / CELL_Y;
+    const int gy1 = yHi / CELL_Y + 1;     // always a node row above any queried y
+    const int GY = gy1 - gy0 + 1;
+
+    // Grid nodes covering local x/z = -1 .. 16. floorDiv keeps negative world coords on the same
+    // world-aligned lattice as positive ones (plain / rounds toward zero = seam at x = 0)
+    auto floorDiv = [](int a, int b) { return (a >= 0) ? a / b : -((-a + b - 1) / b); };
+    const int gx0 = floorDiv(baseX - 1, CELL_XZ), gx1 = floorDiv(baseX + CX, CELL_XZ) + 1;
+    const int gz0 = floorDiv(baseZ - 1, CELL_XZ), gz1 = floorDiv(baseZ + CZ, CELL_XZ) + 1;
+    const int GX = gx1 - gx0 + 1, GZ = gz1 - gz0 + 1;
+
+    // Heap, not stack: up to 7*7*33 floats; web pthread stacks are small
+    std::vector<float> nodes(size_t(GX) * GY * GZ);
+    auto node = [&](int ix, int iy, int iz) -> float& { return nodes[(size_t(ix) * GZ + iz) * GY + iy]; };
+
+    for (int ix = 0; ix < GX; ++ix)
+        for (int iz = 0; iz < GZ; ++iz)
+            for (int iy = 0; iy < GY; ++iy)
+            {
+                const float wx = float((gx0 + ix) * CELL_XZ);
+                const float wy = float((gy0 + iy) * CELL_Y);
+                const float wz = float((gz0 + iz) * CELL_XZ);
+                // Stretch to ~+-1 like the 2D fields (raw fBm sits in ~+-0.4); the clamp also guarantees |n| <= 1,
+                // which BAND relies on (trilinear of values in [-1, 1] stays in [-1, 1])
+                node(ix, iy, iz) = Stretch(m_densityNoise.Fbm(wx * DENSITY_FREQ, wy * DENSITY_Y_FREQ, wz * DENSITY_FREQ, DENSITY_OCT));
+            }
+
+
+    // Bias is exact per column (stage-2 detail and jagged crests survive); only the noise is interpolated
+    auto isSolid = [&](int lx, int y, int lz) -> bool   // lx, lz in -1 .. 16
+        {
+            const float off = offset[lx + 1][lz + 1];
+            if (y < off - BAND) return true;
+            if (y > off + BAND) return false;
+
+            const int wx = baseX + lx, wz = baseZ + lz;
+            const int cx = floorDiv(wx, CELL_XZ), cz = floorDiv(wz, CELL_XZ), cy = y / CELL_Y;
+            const float tx = float(wx - cx * CELL_XZ) / CELL_XZ;
+            const float tz = float(wz - cz * CELL_XZ) / CELL_XZ;
+            const float ty = float(y - cy * CELL_Y) / CELL_Y;
+            const int ix = cx - gx0, iz = cz - gz0, iy = cy - gy0;
+
+            auto lerp = [](float a, float b, float t) { return a + (b - a) * t; };
+            const float n00 = lerp(node(ix, iy, iz), node(ix + 1, iy, iz), tx);
+            const float n10 = lerp(node(ix, iy + 1, iz), node(ix + 1, iy + 1, iz), tx);
+            const float n01 = lerp(node(ix, iy, iz + 1), node(ix + 1, iy, iz + 1), tx);
+            const float n11 = lerp(node(ix, iy + 1, iz + 1), node(ix + 1, iy + 1, iz + 1), tx);
+            const float n = lerp(lerp(n00, n10, ty), lerp(n01, n11, ty), tz);
+
+            return (off - float(y)) * SQUASH + DENSITY_AMP * n > 0.0f;
+        };
+
+
+    // Topmost solid y per column, border included (for slope). Starts at the band top: above it is air
+    int top[W][D];
+    for (int x = 0; x < W; ++x)
+        for (int z = 0; z < D; ++z)
+        {
+            int y = std::min(CY - 2, int(std::ceil(offset[x][z] + BAND)));
+            while (y > 1 && !isSolid(x - 1, y, z - 1))
+                --y;
+            top[x][z] = y;
+        }
+
 
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
         {
-            const int height = heights[x + 1][z + 1];
-            const int slope = std::max({ std::abs(height - heights[x][z + 1]), std::abs(height - heights[x + 2][z + 1]),
-                                          std::abs(height - heights[x + 1][z]), std::abs(height - heights[x + 1][z + 2]) });
-
-            const BlockType surface = SurfaceBlock(height, slope, cont[x][z], erosion[x][z]);
-            const BlockType subsurface = SubsurfaceBlock(surface);
-            const int dirtBase = std::max(1, height - DIRT_DEPTH);
+            const int wx = baseX + x, wz = baseZ + z;
+            const int height = top[x + 1][z + 1];
+            const int slope = std::max({ std::abs(height - top[x][z + 1]), std::abs(height - top[x + 2][z + 1]),
+                                          std::abs(height - top[x + 1][z]), std::abs(height - top[x + 1][z + 2]) });
 
             chunk.SetUnchecked(x, 0, z, BlockType::BEDROCK);
 
-            for (int y = 1; y < dirtBase; ++y)
-                chunk.SetUnchecked(x, y, z, BlockType::STONE);
+            // Pass 1 + 2 fused, top-down. `depth` = solid blocks since the last air above: 0 = exposed
+            // to air (surface), 1..DIRT_DEPTH = subsurface, deeper = stone. Undersides of overhangs have
+            // air BELOW, not above, so they stay stone. Lower surfaces (ground under an arch) get the
+            // same rule with slope 0
+            int depth = -1;               // -1 = nothing solid yet (column starts at its top block)
+            BlockType subsurface = BlockType::STONE;
+            for (int y = height; y >= 1; --y)
+            {
+                if (!isSolid(x, y, z))
+                {
+                    // Kniberg's water step: every air block below sea level is water. Also fills pockets under
+                    // underwater overhangs, so physics doesn't flood them on load. Caves will need a smarter rule
+                    if (y <= SEA_LEVEL)
+                        chunk.SetUnchecked(x, y, z, BlockType::WATER);
+                    depth = 0x7fff;       // re-arm: next solid below is a new exposed surface
+                    continue;
+                }
 
-            for (int y = dirtBase; y < height; ++y)
-                chunk.SetUnchecked(x, y, z, subsurface);
+                if (depth < 0 || depth == 0x7fff)
+                {
+                    const BlockType surface = SurfaceBlock(y, (y == height) ? slope : 0, cont[x][z], erosion[x][z]);
+                    subsurface = SubsurfaceBlock(surface);
+                    chunk.SetUnchecked(x, y, z, surface);
+                    depth = 1;
+                }
+                else
+                {
+                    chunk.SetUnchecked(x, y, z, depth <= DIRT_DEPTH ? subsurface : BlockType::STONE);
+                    ++depth;
+                }
+            }
 
-            chunk.SetUnchecked(x, height, z, surface);
-
-            // Source blocks only: a flat still surface. Physics wakes the border ones on load, they
-            // each evaluate once and settle (unloaded neighbours read as walls) - resolved
+            // Air above the top but under sea level: open water over a deep column
             for (int y = height + 1; y <= SEA_LEVEL; ++y)
                 chunk.SetUnchecked(x, y, z, BlockType::WATER);
 
-            if (DEBUG_AXES && (baseX + x == 0 || baseZ + z == 0) && height >= SEA_LEVEL)
+            if (DEBUG_AXES && (wx == 0 || wz == 0) && height >= SEA_LEVEL)
                 chunk.SetUnchecked(x, height + 1, z, BlockType::BRICK);
         }
 }
