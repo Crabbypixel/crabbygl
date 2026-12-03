@@ -35,12 +35,13 @@ namespace
     constexpr float JAGGED_AMP = 28.0f;             // blocks at full mountainness
 
     // ----- 3D Density -----
-    /* density = (offset - y) * SQUASH + DENSITY_AMP * noise3D;  solid where density > 0.
-       Same as: surface displaced vertically by up to DENSITY_AMP / SQUASH blocks, but in 3D, so one
+    /* density = (offset - y) * squash + DENSITY_AMP * noise3D;  solid where density > 0.
+       Same as: surface displaced vertically by up to DENSITY_AMP / squash blocks, but in 3D, so one
        column can cross zero several times = overhangs, arches, floating bits
-       SQUASH high (>= 2) = stage-2 terrain with a little wobble; 0.5 = overhangs; 0.15 = madness */
-    constexpr float SQUASH = 0.5f;
-    constexpr float DENSITY_AMP = 16.0f;            // blocks of displacement ay SQUASH 1
+       squash >= 2.8 = stage-2 terrain with a little wobble; 0.5 = overhangs; 0.15 = madness
+       3b: squash is per column, from m_squash (erosion), blended to SQUASH_SEA toward the sea */
+    constexpr float SQUASH_SEA = 4.0f;              // ocean + coast: calm, thin band, cheap; keeps the sea floor off bedrock
+    constexpr float DENSITY_AMP = 16.0f;            // blocks of displacement at squash 1
     constexpr float DENSITY_FREQ = 1.0f / 96.0f;    // horizontal feature size of 3D noise
     constexpr float DENSITY_Y_FREQ = 1.0f / 48.0f;  // vertical; higher = more overhangs
     constexpr int   DENSITY_OCT = 3;
@@ -49,7 +50,7 @@ namespace
     // ~1/128 of the samples; fine because the finest octave (1/24) still spans 3+ cells
     // Grid is aligned to WORLD coords, so two chunks interpolate identical values on their shared face
     constexpr int   CELL_XZ = 4;
-    constexpr int   CELL_Y = 8;
+    constexpr int   CELL_Y = 4;
 
     // Spreads narrow fBm output
     constexpr float SPREAD = 2.5f;
@@ -196,7 +197,7 @@ float TerrainGen::Noise3D::Fbm(float x, float y, float z, int octaves) const
         sum += stb_perlin_noise3(x * freq + ox, y * freq + oy, z * freq + oz, 0, 0, 0) * amp;
         norm += amp;
         amp *= 0.5f;
-        freq = 2.0f;
+        freq *= 2.0f;
     }
 
     return sum / norm;
@@ -252,40 +253,44 @@ float TerrainGen::Spline::Eval(float x) const
 // x = noise value (-1..1). y = see member comment in TerrainGen.h
 TerrainGen::TerrainGen(uint32_t seed)
     : m_seed(seed)
-    , m_continentalNoise(seed, SALT_CONTINENTAL), m_erosionNoise(seed, SALT_EROSION), m_peaksValleysNoise(seed, SALT_PEAKS_VALLEYS) , m_detailNoise(seed, SALT_HEIGHT), m_jaggedNoise(seed, SALT_JAGGED)
+    , m_continentalNoise(seed, SALT_CONTINENTAL), m_erosionNoise(seed, SALT_EROSION), m_peaksValleysNoise(seed, SALT_PEAKS_VALLEYS) , m_detailNoise(seed, SALT_HEIGHT), m_jaggedNoise(seed, SALT_JAGGED), m_densityNoise(seed, SALT_DENSITY)
     , m_baseHeight({            // continentalness -> blocks
-        {-1.00f,  6.0f },     // deep ocean trench
-        {-0.60f,  20.0f },     // deep ocean
-        {-0.35f,  30.0f },     // open ocean, ~30 deep
-        {-0.18f,  42.0f },     // continental slope
-        {-0.10f,  54.0f },     // shelf
-        {-0.05f,  60.0f },     // shallows: short, the coast drops off quickly
+        {-1.00f,  6.0f },       // deep ocean trench
+        {-0.60f,  20.0f },      // deep ocean
+        {-0.35f,  30.0f },      // open ocean, ~30 deep
+        {-0.18f,  42.0f },      // continental slope
+        {-0.10f,  54.0f },      // shelf
+        {-0.05f,  60.0f },      // shallows: short, the coast drops off quickly
         { 0.00f,  64.0f },      // coastline (sea = 62)
         { 0.25f,  70.0f },      // lowlands
         { 0.30f,  82.0f },      // Kniberg's step: jump onto a plateau...
         { 0.55f,  86.0f },      // ...that stays flat
         { 1.00f, 100.0f } }),   // far inland
     m_inland({                  // continentalness -> 0..1
-        { -1.00f, 0.0f },
-        { -0.10f, 0.0f },       // no mountains rising out of the sea
+        {-1.00f, 0.0f },
+        {-0.10f, 0.0f },        // no mountains rising out of the sea
         { 0.10f, 0.5f },
         { 0.40f, 1.0f },
         { 1.00f, 1.0f } }),
     m_relief({                  // erosion -> amplitude in blocks
-        { -1.00f, 95.0f },      // low erosion: big mountains
-        { -0.50f, 60.0f },
-        { -0.15f, 28.0f },
+        {-1.00f, 95.0f },       // low erosion: big mountains
+        {-0.50f, 60.0f },
+        {-0.15f, 28.0f },
         { 0.25f, 10.0f },
         { 0.60f,  4.0f },
         { 1.00f,  2.0f } }),    // high erosion: flat no matter what
     m_peaksValleys({            // PV -> multiplier on relief
-        { -1.00f, -0.55f },     // valley floor: cuts below base, under sea level = rivers/lakes
-        { -0.40f, -0.10f },
+        {-1.00f, -0.55f },      // valley floor: cuts below base, under sea level = rivers/lakes
+        {-0.40f, -0.10f },
         { 0.00f,  0.15f },
         { 0.40f,  0.55f },
         { 1.00f,  1.00f } }),   // summit
-    m_densityNoise(seed, SALT_DENSITY)
-
+    m_squash({                  // erosion -> squash (3D density). Below ~2.8 overhangs become possible
+        {-1.00f, 0.30f },       // low erosion: big mountains go mad
+        {-0.50f, 0.45f },
+        {-0.15f, 1.20f },       // hills: an occasional ledge
+        { 0.25f, 3.00f },
+        { 1.00f, 4.00f } })     // flat regions: calm
 {}
 
 TerrainGen::ColumnInfo TerrainGen::SampleColumn(int wx, int wz) const
@@ -308,6 +313,7 @@ TerrainGen::ColumnInfo TerrainGen::SampleColumn(int wx, int wz) const
 
     const float detail   = m_detailNoise.Fbm(fwx * DETAIL_FREQ, fwz * DETAIL_FREQ, DETAIL_OCT, 2.0f, 0.5f) * SPREAD * DETAIL_AMP * (0.25f + 0.75f * inland);
     const float relief   = erosion * inland;
+    info.squash = SQUASH_SEA + (m_squash.Eval(info.erosion) - SQUASH_SEA) * inland;
 
     // Make jagged peaks
     // 0 on plains/coast, 1 on a low-erosion summit. Valleys (PV < 0) get none: keeps valley floors walkable
@@ -337,13 +343,12 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     constexpr int W = CX + 2, D = CZ + 2;
     const int baseX = coord.x * CX, baseZ = coord.y * CZ;
 
-    // Noise can move the surface at most this far from offset (|n| <= 1 after Stretch), outside the band the
-    // sign of density is known without sampling: that's what keeps 3D gen cheap at high SQUASH
-    constexpr float BAND = DENSITY_AMP / SQUASH;
+    // Noise can move the surface at most band = DENSITY_AMP / squash from offset (|n| <= 1 after Stretch).
+    // Outside it the sign of density is known without sampling: that's what keeps calm columns cheap
+    float offset[W][D], squash[W][D], band[W][D];
+    float cont[CX][CZ], erosion[CX][CZ];            // surface rule needs them; border columns only need offset
+    float minY = 1e9f, maxY = -1e9f;                // lowest band bottom / highest band top in this chunk
 
-    float offset[W][D];
-    float cont[CX][CZ], erosion[CX][CZ];   // surface rule needs them; border columns only need offset
-    float minOffset = 1e9f, maxOffset = -1e9f;
     for (int x = 0; x < W; ++x)
         for (int z = 0; z < D; ++z)
         {
@@ -354,17 +359,20 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
                 cont[x - 1][z - 1] = col.continentalness;
                 erosion[x - 1][z - 1] = col.erosion;
             }
-            minOffset = std::min(minOffset, offset[x][z]);
-            maxOffset = std::max(maxOffset, offset[x][z]);
+
+            minY = std::min(minY, offset[x][z] - band[x][z]);
+            maxY = std::max(maxY, offset[x][z] + band[x][z]);
         }
 
 
     // Vertical range that needs noise, snapped outward to grid rows
-    const int yLo = std::clamp(int(std::floor(minOffset - BAND)), 1, CY - 1);
-    const int yHi = std::clamp(int(std::ceil(maxOffset + BAND)), 1, CY - 1);
+    const int yLo = std::clamp(int(std::floor(minY)), 1, CY - 1);
+    const int yHi = std::clamp(int(std::ceil(maxY)), 1, CY - 1);
     const int gy0 = yLo / CELL_Y;
     const int gy1 = yHi / CELL_Y + 1;     // always a node row above any queried y
     const int GY = gy1 - gy0 + 1;
+
+    assert(yLo <= yHi && "band range empty: minY/maxY not updated?");
 
     // Grid nodes covering local x/z = -1 .. 16. floorDiv keeps negative world coords on the same
     // world-aligned lattice as positive ones (plain / rounds toward zero = seam at x = 0)
@@ -393,9 +401,9 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     // Bias is exact per column (stage-2 detail and jagged crests survive); only the noise is interpolated
     auto isSolid = [&](int lx, int y, int lz) -> bool   // lx, lz in -1 .. 16
         {
-            const float off = offset[lx + 1][lz + 1];
-            if (y < off - BAND) return true;
-            if (y > off + BAND) return false;
+            const float off = offset[lx + 1][lz + 1], b = band[lx + 1][lz + 1];
+            if (y < off - b) return true;
+            if (y > off + b) return false;
 
             const int wx = baseX + lx, wz = baseZ + lz;
             const int cx = floorDiv(wx, CELL_XZ), cz = floorDiv(wz, CELL_XZ), cy = y / CELL_Y;
@@ -411,7 +419,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             const float n11 = lerp(node(ix, iy + 1, iz + 1), node(ix + 1, iy + 1, iz + 1), tx);
             const float n = lerp(lerp(n00, n10, ty), lerp(n01, n11, ty), tz);
 
-            return (off - float(y)) * SQUASH + DENSITY_AMP * n > 0.0f;
+            return (off - float(y)) * squash[lx + 1][lz + 1] + DENSITY_AMP * n > 0.0f;
         };
 
 
@@ -420,7 +428,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     for (int x = 0; x < W; ++x)
         for (int z = 0; z < D; ++z)
         {
-            int y = std::min(CY - 2, int(std::ceil(offset[x][z] + BAND)));
+            int y = std::min(CY - 2, int(std::ceil(offset[x][z] + band[x][z])));
             while (y > 1 && !isSolid(x - 1, y, z - 1))
                 --y;
             top[x][z] = y;

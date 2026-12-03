@@ -117,6 +117,7 @@ public:
 
     [[nodiscard]] WorldPhysics& GetWorldPhysics() noexcept { return m_worldPhysics; }
     [[nodiscard]] LightingSystem& GetLightingSystem() noexcept { return m_lightingSystem; }
+    [[nodiscard]] const TerrainGen& GetTerrainGen() const noexcept { return m_terrainGen; }
 
     // 1) Generate and unload chunks by sending jobs to chunk job threads
     void UpdateChunkStreaming(const glm::vec3& playerPos);

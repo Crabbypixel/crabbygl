@@ -574,12 +574,14 @@ public:
 		glm::ivec2 playerChunk = World::ChunkCoord(player.GetPos().x, player.GetPos().z);
 		glm::ivec3 playerLocalChunk = World::ChunkLocalCoord(player.GetPos().x, player.GetPos().y, player.GetPos().z);
 		BlockType raycastHitBlock = m_currentHit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
+		const TerrainGen::ColumnInfo col = world.GetTerrainGen().SampleColumn((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
 
 		ImGui::Begin("Debug Console");
 		ImGui::Text("Hello World!");
 		ImGui::Text("Player Position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
 		ImGui::Text("Held item: %s", GetDef(inventory.GetHeldBlock()).name);
 		ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
+		ImGui::Text("Terrain C %.2f  E %.2f  PV %.2f  offset %.1f  squash %.2f", col.continentalness, col.erosion, col.peaksValleys, col.offset, col.squash);
 		ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
 		ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "Enabled" : "Disabled");
 		ImGui::Text("Advance time? (L to toggle) %s", dayCycle.paused ? "No" : "Yes");
