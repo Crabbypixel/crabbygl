@@ -7,6 +7,7 @@
 class Chunk;
 
 enum class BlockType : uint8_t;
+enum class Salt : uint32_t;
 
 // One per world, owned by World. Immutable after construction: every member is const and every
 // method is const, so the gen workers call it concurrently with zero locking. Construction happens
@@ -16,6 +17,22 @@ class TerrainGen
 {
 public:
     static constexpr int SEA_LEVEL = 62;
+
+    // Salts: one per noise layer so layers never share a field
+    enum class Salt : uint32_t
+    {
+        Height = 1,
+        Continental,
+        Erosion,
+        PeaksValleys,
+        Jagged,
+        Density,
+        Grass,
+        Flower,
+        PlantDice,
+        Forest,
+        Tree
+    };
 
     // Everything that decided one column's height; for the debug overlay (Kniberg's F3 "C E PV")
     struct ColumnInfo
@@ -47,7 +64,7 @@ private:
     {
         float ox, oy, oz;
 
-        Noise2D(uint32_t seed, uint32_t salt);
+        Noise2D(uint32_t seed, TerrainGen::Salt salt);
         [[nodiscard]] float Sample(float x, float z) const;
         [[nodiscard]] float Fbm(float x, float z, int octaves, float lacunarity, float gain) const;
         [[nodiscard]] float RidgedFbm(float x, float z, int octaves) const;
@@ -57,7 +74,7 @@ private:
     {
         float ox, oy, oz;
 
-        Noise3D(uint32_t seed, uint32_t salt);
+        Noise3D(uint32_t seed, Salt salt);
         [[nodiscard]] float Fbm(float x, float y, float z, int octaves) const;
     };
 
