@@ -22,7 +22,7 @@ public:
         float erosion;
         float peaksValleys;
         float offset;       // stage-2 height before 3D density: where density polynomial crosses zero
-		float squash;       // 3D density squash: low = high overhangs, low = calmer
+        float squash;       // 3D density squash: low = high overhangs, high= calmer
         int   height;
     };
 

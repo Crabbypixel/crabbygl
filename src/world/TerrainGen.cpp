@@ -354,6 +354,9 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
         {
             const ColumnInfo col = SampleColumn(baseX + x - 1, baseZ + z - 1);
             offset[x][z] = col.offset;
+            squash[x][z] = col.squash;
+            band[x][z] = DENSITY_AMP / col.squash;
+
             if (x >= 1 && x <= CX && z >= 1 && z <= CZ)
             {
                 cont[x - 1][z - 1] = col.continentalness;
