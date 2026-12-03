@@ -759,6 +759,13 @@ void ChunkMeshBuilder::Build(
     const int chunkWX = chunk.chunkPos.x * CX;
     const int chunkWZ = chunk.chunkPos.y * CZ;
 
+    // Leaves keep the plane they share with another leaf, so a canopy reads as dense foliage instead of a hollow shell
+    const auto keepLeafInnerFace = [](BlockType self, BlockType neighbor, int face) noexcept
+    {
+        return self == BlockType::TREE_LEAVES && neighbor == BlockType::TREE_LEAVES
+            && (face == TOP || face == POS_X || face == POS_Z);
+    };
+
     // ================================================================================
     // Pass 1: Non-opaque blocks (cross + translucent) - Create vertices normally
     // ================================================================================
@@ -808,6 +815,10 @@ void ChunkMeshBuilder::Build(
                         shouldRenderFace = false;
                     }
 
+                    if (keepLeafInnerFace(blockType, neighborBlock, face))
+                    {
+                        shouldRenderFace = true;
+                    }
                 }
                 else
                 {
@@ -830,6 +841,11 @@ void ChunkMeshBuilder::Build(
                         if (IsWater(blockType) && IsWater(neighborBlock))
                         {
                             shouldRenderFace = false;
+                        }
+
+                        if (keepLeafInnerFace(blockType, neighborBlock, face))
+                        {
+                            shouldRenderFace = true;
                         }
                     }
                     else 
