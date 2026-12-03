@@ -19,22 +19,22 @@ namespace
 
     // Erosion
     constexpr float EROS_FREQ = 1.0f / 512.0f;      // mountainous vs flat regions
-    constexpr int   EROS_OCT  = 4;
+    constexpr int   EROS_OCT = 4;
 
     // Peak and Valleys
     constexpr float PV_FREQ = 1.0f / 256.0f;
-    constexpr int   PV_OCT  = 4;                     // wiggly ridgelines and valley channels
+    constexpr int   PV_OCT = 4;                     // wiggly ridgelines and valley channels
     constexpr bool  PV_FOLD = true;                  // false = raw noise as PV: valleys become round basins, no channels
 
     // Detailing
     constexpr float DETAIL_FREQ = 1.0f / 64.0f;      // small bumps so splines don't look like clay
-    constexpr int   DETAIL_OCT  = 4;
-    constexpr float DETAIL_AMP  = 4.0f;              // blocks, everywhere on land (sea floor gets a quarter)
+    constexpr int   DETAIL_OCT = 4;
+    constexpr float DETAIL_AMP = 4.0f;              // blocks, everywhere on land (sea floor gets a quarter)
 
     // Added only to peaks and mountainous terrain to make it jaggy, not applied to plains and low-lying rolling areas
     constexpr float JAGGED_FREQ = 1.0f / 40.0f;
-    constexpr int   JAGGED_OCT  = 3;
-    constexpr float JAGGED_AMP  = 28.0f;             // blocks at full mountainness
+    constexpr int   JAGGED_OCT = 3;
+    constexpr float JAGGED_AMP = 28.0f;             // blocks at full mountainness
 
     // 3D Density
     /* density = (offset - y) * squash + DENSITY_AMP * noise3D;  solid where density > 0.
@@ -42,69 +42,71 @@ namespace
        column can cross zero several times = overhangs, arches, floating bits
        squash >= 2.8 = stage-2 terrain with a little wobble; 0.5 = overhangs; 0.15 = madness
        3b: squash is per column, from m_squash (erosion), blended to SQUASH_SEA toward the sea */
-    constexpr float SQUASH_SEA     = 4.0f;          // ocean + coast: calm, thin band, cheap; keeps the sea floor off bedrock
-    constexpr float DENSITY_AMP    = 16.0f;         // blocks of displacement at squash 1
-    constexpr float DENSITY_FREQ   = 1.0f / 96.0f;  // horizontal feature size of 3D noise
+    constexpr float SQUASH_SEA = 4.0f;          // ocean + coast: calm, thin band, cheap; keeps the sea floor off bedrock
+    constexpr float DENSITY_AMP = 16.0f;         // blocks of displacement at squash 1
+    constexpr float DENSITY_FREQ = 1.0f / 96.0f;  // horizontal feature size of 3D noise
     constexpr float DENSITY_Y_FREQ = 1.0f / 48.0f;  // vertical; higher = more overhangs
-    constexpr int   DENSITY_OCT    = 3;
+    constexpr int   DENSITY_OCT = 3;
 
     // Coarse grid: noise sampled every CELL_XZ * CELL_Y * CELL_XZ blocks, trilinear in between
     // ~1/128 of the samples; fine because the finest octave (1/24) still spans 3+ cells
     // Grid is aligned to WORLD coords, so two chunks interpolate identical values on their shared face
     constexpr int   CELL_XZ = 4;
-    constexpr int   CELL_Y  = 4;
+    constexpr int   CELL_Y = 4;
 
     // Spreads narrow fBm output
     constexpr float SPREAD = 2.5f;
 
     // Surface constants
-    constexpr int   DIRT_DEPTH    = 3;
-    constexpr int   BEACH_HEIGHT  = 1;              // land up to SEA_LEVEL + this is sand
-    constexpr float BEACH_CONT    = 0.20f;          // sand only seaward of this C: lakes/rivers sit further inland, keep grass banks
+    constexpr int   DIRT_DEPTH = 3;
+    constexpr int   BEACH_HEIGHT = 1;              // land up to SEA_LEVEL + this is sand
+    constexpr float BEACH_CONT = 0.20f;          // sand only seaward of this C: lakes/rivers sit further inland, keep grass banks
     constexpr float BEACH_EROSION = 0.06f;          // sand only on worn-down (flat) coasts: about half of all coastline
-    constexpr int   SHORE_DEPTH   = 4;              // shallows this deep copy the shore type (sand/dirt/gravel), deeper = sand
+    constexpr int   SHORE_DEPTH = 4;              // shallows this deep copy the shore type (sand/dirt/gravel), deeper = sand
     constexpr float STONY_EROSION = -0.4f;          // rugged coasts below this: bare stone shore, gravel shallows
-    constexpr int   STONE_LINE    = 150;            // bare stone above this
-    constexpr int   GRAVEL_DEPTH  = 24;             // sea floor deeper than this below sea level is gravel
-    constexpr int   CLIFF_SLOPE   = 3;              // height step to a neighbour >= this = cliff, bare stone
+    constexpr int   STONE_LINE = 150;            // bare stone above this
+    constexpr int   GRAVEL_DEPTH = 24;             // sea floor deeper than this below sea level is gravel
+    constexpr int   CLIFF_SLOPE = 3;              // height step to a neighbour >= this = cliff, bare stone
 
     // Ground cover
-    constexpr float GRASS_FREQ     = 1.0f / 96.0f;  // meadow size: dense and bare patches roughly 10 blocks across
-    constexpr float FLOWER_FREQ    = 1.0f / 48.0f;  // flower patch size
-    constexpr int   PLANT_OCT      = 2;             // patches only, no fine detail needed
-    constexpr float FLOWER_PATCH   = 0.85f;         // |flower noise| above this = inside a patch; higher = fewer, smaller patches
+    constexpr float GRASS_FREQ = 1.0f / 96.0f;  // meadow size: dense and bare patches roughly 10 blocks across
+    constexpr float FLOWER_FREQ = 1.0f / 48.0f;  // flower patch size
+    constexpr int   PLANT_OCT = 2;             // patches only, no fine detail needed
+    constexpr float FLOWER_PATCH = 0.85f;         // |flower noise| above this = inside a patch; higher = fewer, smaller patches
     constexpr float FLOWER_DENSITY = 0.3f;          // chance a column inside a patch has flower
 
     // Trees
-    constexpr int   TREE_CELL   = 5;                // one tree candidate per 5x5 cell: max density, even spacing
+    constexpr int   TREE_CELL = 5;                // one tree candidate per 5x5 cell: max density, even spacing
     constexpr int   TREE_JITTER = TREE_CELL - 1;    // trunk lands at 0..3 in its cell: trunks never touch, still no visible grid
     constexpr float FOREST_FREQ = 1.0f / 256.0f;    // forest size: a few hundred blocks
-    constexpr int   FOREST_OCT  = 3;                // ragged forest edges
-    constexpr int   TREE_LINE   = 130;              // no trees on ground at or above this
-    constexpr int   TRUNK_MIN   = 4;                // logs: TRUNK_MIN .. TRUNK_MIN + 2
+    constexpr int   FOREST_OCT = 3;                // ragged forest edges
+    constexpr int   TREE_LINE = 130;              // no trees on ground at or above this
+    constexpr int   TRUNK_MIN = 4;                // logs: TRUNK_MIN .. TRUNK_MIN + 2
     constexpr int   LEAF_RADIUS = 2;                // widest canopy layer reaches this far from the trunk
     static_assert(TREE_LINE <= STONE_LINE, "tree rule assumes ground below the tree line is grass");
 
 
     // Caves
-    constexpr int   CAVE_ROOF        = 5;            // solid blocks kept above a column's highest cave: surface, trees, plants never see one
-    constexpr int   CAVE_MIN_Y       = 5;            // nothing carved below this: the bottom stays whole
-    constexpr int   CAVE_FLOOR_FADE  = 10;           // caves close over this many blocks above CAVE_MIN_Y: rounded floors, not a flat cut
-    constexpr int   CAVE_CELL        = 4;            // cave noise on a 4x4x4 world-aligned grid, trilinear between (the density trick)
+    constexpr int   CAVE_ROOF = 5;            // solid blocks kept above caves under tree trunks and beaches; elsewhere caves may open
+    constexpr int   CAVE_MIN_Y = 5;            // nothing carved below this: the bottom stays whole
+    constexpr int   CAVE_FLOOR_FADE = 10;           // caves close over this many blocks above CAVE_MIN_Y: rounded floors, not a flat cut
+    constexpr int   CAVE_CELL = 4;            // cave noise on a 4x4x4 world-aligned grid, trilinear between (the density trick)
 
-    constexpr float CHEESE_FREQ      = 1.0f / 80.0f; // cavern size across
-    constexpr float CHEESE_Y_FREQ    = 1.0f / 40.0f; // half as tall as wide
-    constexpr int   CHEESE_OCT       = 2;
+    constexpr float CHEESE_FREQ = 1.0f / 80.0f; // cavern size across
+    constexpr float CHEESE_Y_FREQ = 1.0f / 40.0f; // half as tall as wide
+    constexpr int   CHEESE_OCT = 2;
     constexpr float CHEESE_T_SURFACE = -1.0f;        // carve where cheese < threshold; -1 = never (Stretch clamps at -1)
-    constexpr float CHEESE_T_DEEP    = -0.85f;       // threshold CHEESE_DEPTH blocks below sea level: caverns grow downward
-    constexpr float CHEESE_DEPTH     = 40.0f;
+    constexpr float CHEESE_T_DEEP = -0.9f;        // threshold CHEESE_DEPTH blocks below sea level: caverns grow downward
+    constexpr float CHEESE_DEPTH = 40.0f;
 
-    constexpr float SPAGHETTI_FREQ   = 1.0f / 96.0f; // tunnel bends this far apart
-    constexpr float SPAGHETTI_Y_FREQ = 1.0f / 64.0f;
-    constexpr float SPAGHETTI_W      = 0.045f;       // tunnel where |n1| < W and |n2| < W: wider = fatter and more tunnels
-    constexpr float NOODLE_FREQ      = 1.0f / 64.0f; // noodles: the same, tighter bends and thinner
-    constexpr float NOODLE_Y_FREQ    = 1.0f / 48.0f;
-    constexpr float NOODLE_W         = 0.025f;
+    constexpr float SPAGHETTI_FREQ = 1.0f / 128.0f;// tunnel bends this far apart; lower = tunnels further apart
+    constexpr float SPAGHETTI_Y_FREQ = 1.0f / 80.0f;
+    constexpr float SPAGHETTI_W = 0.04f;        // tunnel where |n1| < W and |n2| < W: wider = fatter and more tunnels
+    constexpr float ENTRANCE_FREQ = 1.0f / 96.0f; // entrances: spaghetti again, but only in the top ENTRANCE_DEPTH blocks
+    constexpr float ENTRANCE_Y_FREQ = 1.0f / 192.0f;// stretched in y: steep tunnels that dive from the surface
+    constexpr float ENTRANCE_W = 0.05f;        // wider = more entrances
+    constexpr int   ENTRANCE_DEPTH = 40;           // how far under its column's top an entrance reaches (to meet the tunnels)
+    constexpr int   ENTRANCE_FADE = 8;            // it narrows to nothing over its last this-many blocks: no flat cut
 
 
 
@@ -311,82 +313,83 @@ float TerrainGen::Spline::Eval(float x) const
 TerrainGen::TerrainGen(uint32_t seed)
     : m_seed(seed),
     m_continentalNoise(seed, Salt::Continental), m_erosionNoise(seed, Salt::Erosion),
-    m_peaksValleysNoise(seed, Salt::PeaksValleys) , m_detailNoise(seed, Salt::Height),
+    m_peaksValleysNoise(seed, Salt::PeaksValleys), m_detailNoise(seed, Salt::Height),
     m_jaggedNoise(seed, Salt::Jagged), m_grassNoise(seed, Salt::Grass),
     m_flowerNoise(seed, Salt::Flower), m_forestNoise(seed, Salt::Forest),
     m_densityNoise(seed, Salt::Density), m_cheeseNoise(seed, Salt::Cheese),
     m_spaghettiNoise1(seed, Salt::Spaghetti1), m_spaghettiNoise2(seed, Salt::Spaghetti2),
-    m_noodleNoise1(seed, Salt::Noodle1), m_noodleNoise2(seed, Salt::Noodle2),
+    m_entranceNoise1(seed, Salt::Entrance1), m_entranceNoise2(seed, Salt::Entrance2),
     m_baseHeight({            // continentalness -> blocks
-        {-1.00f,  6.0f },       // deep ocean trench
-        {-0.60f,  20.0f },      // deep ocean
-        {-0.35f,  30.0f },      // open ocean, ~30 deep
-        {-0.18f,  42.0f },      // continental slope
-        {-0.10f,  54.0f },      // shelf
-        {-0.05f,  60.0f },      // shallows: short, the coast drops off quickly
+        { -1.00f,  6.0f },       // deep ocean trench
+        { -0.60f,  20.0f },      // deep ocean
+        { -0.35f,  30.0f },      // open ocean, ~30 deep
+        { -0.18f,  42.0f },      // continental slope
+        { -0.10f,  54.0f },      // shelf
+        { -0.05f,  60.0f },      // shallows: short, the coast drops off quickly
         { 0.00f,  64.0f },      // coastline (sea = 62)
         { 0.25f,  70.0f },      // lowlands
         { 0.30f,  82.0f },      // Kniberg's step: jump onto a plateau...
         { 0.55f,  86.0f },      // ...that stays flat
         { 1.00f, 100.0f } }),   // far inland
-    m_inland({                  // continentalness -> 0..1
-        {-1.00f, 0.0f },
-        {-0.10f, 0.0f },        // no mountains rising out of the sea
-        { 0.10f, 0.5f },
-        { 0.40f, 1.0f },
-        { 1.00f, 1.0f } }),
-    m_relief({                  // erosion -> amplitude in blocks
-        {-1.00f, 95.0f },       // low erosion: big mountains
-        {-0.50f, 60.0f },
-        {-0.15f, 28.0f },
-        { 0.25f, 10.0f },
-        { 0.60f,  4.0f },
-        { 1.00f,  2.0f } }),    // high erosion: flat no matter what
-    m_peaksValleys({            // PV -> multiplier on relief
-        {-1.00f, -0.55f },      // valley floor: cuts below base, under sea level = rivers/lakes
-        {-0.40f, -0.10f },
-        { 0.00f,  0.15f },
-        { 0.40f,  0.55f },
-        { 1.00f,  1.00f } }),   // summit
-    m_squash({                  // erosion -> squash (3D density). Below ~2.8 overhangs become possible
-        {-1.00f, 0.30f },       // low erosion: big mountains go mad
-        {-0.50f, 0.45f },
-        {-0.15f, 1.20f },       // hills: an occasional ledge
-        { 0.25f, 3.00f },
-        { 1.00f, 4.00f } }),    // flat regions: calm
-    m_grassChance({             // grass noise -> chance of a grass plant per grass block
-        {-1.00f, 0.00f },       // bare patches
-        {-0.30f, 0.05f },
-        { 0.30f, 0.30f },
-        { 1.00f, 0.60f } }),    // lush meadow
-    m_treeChance({              // forest noise -> chance per 5x5 cell
-        {-1.00f, 0.00f },
-        {-0.20f, 0.02f },       // open land: the odd lone tree
-        { 0.20f, 0.25f },       // forest edge
-        { 0.60f, 0.70f },
-        { 1.00f, 0.90f } })     // dense forest
-{}
+        m_inland({                  // continentalness -> 0..1
+            { -1.00f, 0.0f },
+            { -0.10f, 0.0f },        // no mountains rising out of the sea
+            { 0.10f, 0.5f },
+            { 0.40f, 1.0f },
+            { 1.00f, 1.0f } }),
+            m_relief({                  // erosion -> amplitude in blocks
+                { -1.00f, 95.0f },       // low erosion: big mountains
+                { -0.50f, 60.0f },
+                { -0.15f, 28.0f },
+                { 0.25f, 10.0f },
+                { 0.60f,  4.0f },
+                { 1.00f,  2.0f } }),    // high erosion: flat no matter what
+                m_peaksValleys({            // PV -> multiplier on relief
+                    { -1.00f, -0.55f },      // valley floor: cuts below base, under sea level = rivers/lakes
+                    { -0.40f, -0.10f },
+                    { 0.00f,  0.15f },
+                    { 0.40f,  0.55f },
+                    { 1.00f,  1.00f } }),   // summit
+                    m_squash({                  // erosion -> squash (3D density). Below ~2.8 overhangs become possible
+                        { -1.00f, 0.30f },       // low erosion: big mountains go mad
+                        { -0.50f, 0.45f },
+                        { -0.15f, 1.20f },       // hills: an occasional ledge
+                        { 0.25f, 3.00f },
+                        { 1.00f, 4.00f } }),    // flat regions: calm
+                        m_grassChance({             // grass noise -> chance of a grass plant per grass block
+                            { -1.00f, 0.00f },       // bare patches
+                            { -0.30f, 0.05f },
+                            { 0.30f, 0.30f },
+                            { 1.00f, 0.60f } }),    // lush meadow
+                            m_treeChance({              // forest noise -> chance per 5x5 cell
+                                { -1.00f, 0.00f },
+                                { -0.20f, 0.02f },       // open land: the odd lone tree
+                                { 0.20f, 0.25f },       // forest edge
+                                { 0.60f, 0.70f },
+                                { 1.00f, 0.90f } })     // dense forest
+{
+}
 
 TerrainGen::ColumnInfo TerrainGen::SampleColumn(int wx, int wz) const
 {
     const float fwx = float(wx), fwz = float(wz);
 
     ColumnInfo info{};
-    const float continentalNoise = Stretch(m_continentalNoise .Fbm(fwx * CONT_FREQ, fwz * CONT_FREQ, CONT_OCT, 2.0f, 0.5f));
-    const float erosionNoise     = Stretch(m_erosionNoise     .Fbm(fwx * EROS_FREQ, fwz * EROS_FREQ, EROS_OCT, 2.0f, 0.5f));
-    const float pvNoise          = Stretch(m_peaksValleysNoise.Fbm(fwx * PV_FREQ,   fwz * PV_FREQ,   PV_OCT,   2.0f, 0.5f));
+    const float continentalNoise = Stretch(m_continentalNoise.Fbm(fwx * CONT_FREQ, fwz * CONT_FREQ, CONT_OCT, 2.0f, 0.5f));
+    const float erosionNoise = Stretch(m_erosionNoise.Fbm(fwx * EROS_FREQ, fwz * EROS_FREQ, EROS_OCT, 2.0f, 0.5f));
+    const float pvNoise = Stretch(m_peaksValleysNoise.Fbm(fwx * PV_FREQ, fwz * PV_FREQ, PV_OCT, 2.0f, 0.5f));
 
     info.continentalness = continentalNoise;
-    info.erosion         = erosionNoise;
-    info.peaksValleys    = PV_FOLD ? FoldPeaksValleys(pvNoise) : pvNoise;
+    info.erosion = erosionNoise;
+    info.peaksValleys = PV_FOLD ? FoldPeaksValleys(pvNoise) : pvNoise;
 
-    const float base     = m_baseHeight  .Eval(info.continentalness);
-    const float inland   = m_inland      .Eval(info.continentalness);
-    const float erosion  = m_relief      .Eval(info.erosion);
-    const float pv       = m_peaksValleys.Eval(info.peaksValleys);
+    const float base = m_baseHeight.Eval(info.continentalness);
+    const float inland = m_inland.Eval(info.continentalness);
+    const float erosion = m_relief.Eval(info.erosion);
+    const float pv = m_peaksValleys.Eval(info.peaksValleys);
 
-    const float detail   = m_detailNoise.Fbm(fwx * DETAIL_FREQ, fwz * DETAIL_FREQ, DETAIL_OCT, 2.0f, 0.5f) * SPREAD * DETAIL_AMP * (0.25f + 0.75f * inland);
-    const float relief   = erosion * inland;
+    const float detail = m_detailNoise.Fbm(fwx * DETAIL_FREQ, fwz * DETAIL_FREQ, DETAIL_OCT, 2.0f, 0.5f) * SPREAD * DETAIL_AMP * (0.25f + 0.75f * inland);
+    const float relief = erosion * inland;
     info.squash = SQUASH_SEA + (m_squash.Eval(info.erosion) - SQUASH_SEA) * inland;
 
     // Make jagged peaks
@@ -425,7 +428,7 @@ BlockType TerrainGen::GroundCover(int wx, int wz) const
     }
 
     const float grass = Stretch(m_grassNoise.Fbm(fwx * GRASS_FREQ, fwz * GRASS_FREQ, PLANT_OCT, 2.0f, 0.5f));
-    return dice < m_grassChance.Eval(grass) ? BlockType::GRASS : BlockType::AIR;            
+    return dice < m_grassChance.Eval(grass) ? BlockType::GRASS : BlockType::AIR;
 }
 
 // Runs on a gen worker; chunk is private until staged, so unchecked writes are race-free
@@ -468,7 +471,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     const int yHi = std::clamp(int(std::ceil(maxY)), 1, CY - 1);
     const int gy0 = yLo / CELL_Y;
     const int gy1 = yHi / CELL_Y + 1;     // always a node row above any queried y
-    const int GY  = gy1 - gy0 + 1;
+    const int GY = gy1 - gy0 + 1;
 
     assert(yLo <= yHi && "band range empty: minY/maxY not updated?");
 
@@ -477,7 +480,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     auto floorDiv = [](int a, int b) { return (a >= 0) ? a / b : -((-a + b - 1) / b); };
     const int gx0 = floorDiv(baseX - B, CELL_XZ), gx1 = floorDiv(baseX + CX - 1 + B, CELL_XZ) + 1;
     const int gz0 = floorDiv(baseZ - B, CELL_XZ), gz1 = floorDiv(baseZ + CZ - 1 + B, CELL_XZ) + 1;
-    const int GX  = gx1 - gx0 + 1, GZ = gz1 - gz0 + 1;
+    const int GX = gx1 - gx0 + 1, GZ = gz1 - gz0 + 1;
 
     // Heap, not stack: up to 7*7*33 floats; web pthread stacks are small
     std::vector<float> nodes(size_t(GX) * GY * GZ);
@@ -517,7 +520,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             const float n10 = lerp(node(ix, iy + 1, iz), node(ix + 1, iy + 1, iz), tx);
             const float n01 = lerp(node(ix, iy, iz + 1), node(ix + 1, iy, iz + 1), tx);
             const float n11 = lerp(node(ix, iy + 1, iz + 1), node(ix + 1, iy + 1, iz + 1), tx);
-            const float n   = lerp(lerp(n00, n10, ty), lerp(n01, n11, ty), tz);
+            const float n = lerp(lerp(n00, n10, ty), lerp(n01, n11, ty), tz);
 
             return (off - float(y)) * squash[lx + B][lz + B] + DENSITY_AMP * n > 0.0f;
         };
@@ -537,11 +540,58 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     // Local coords (-B .. CX - 1 + B) -> heightmap. Slope = biggest height step to a 4-neighbour
     auto topAt = [&](int lx, int lz) { return top[lx + B][lz + B]; };
     auto slopeAt = [&](int lx, int lz)
-    {
-        const int h = topAt(lx, lz);
-        return std::max({ std::abs(h - topAt(lx - 1, lz)), std::abs(h - topAt(lx + 1, lz)),
-                          std::abs(h - topAt(lx, lz - 1)), std::abs(h - topAt(lx, lz + 1)) });
-    };
+        {
+            const int h = topAt(lx, lz);
+            return std::max({ std::abs(h - topAt(lx - 1, lz)), std::abs(h - topAt(lx + 1, lz)),
+                              std::abs(h - topAt(lx, lz - 1)), std::abs(h - topAt(lx, lz + 1)) });
+        };
+
+    // Trees, part 1: find them. Every tree whose canopy can reach this chunk, also those with the trunk up
+    // to LEAF_RADIUS into a neighbour. Heightmap and hashes only, no block reads, so it can run before the
+    // fill, and it must: the caves need to know where the trunks stand
+    struct Tree { int lx, lz, ground; uint32_t hash; };
+    std::vector<Tree> trees;
+    bool trunkAt[CX][CZ] = {};      // own columns with a trunk: the caves leave their ground alone
+
+    const int tcx0 = floorDiv(baseX - LEAF_RADIUS, TREE_CELL), tcx1 = floorDiv(baseX + CX - 1 + LEAF_RADIUS, TREE_CELL);
+    const int tcz0 = floorDiv(baseZ - LEAF_RADIUS, TREE_CELL), tcz1 = floorDiv(baseZ + CZ - 1 + LEAF_RADIUS, TREE_CELL);
+
+    for (int tcx = tcx0; tcx <= tcx1; ++tcx)
+        for (int tcz = tcz0; tcz <= tcz1; ++tcz)
+        {
+            // One hash per cell: bits 0-1 and 4-5 jitter, bits 8-31 the dice
+            const uint32_t h = ColumnHash(m_seed, static_cast<uint32_t>(Salt::Tree), tcx, tcz);
+            const int lx = tcx * TREE_CELL + int(h % TREE_JITTER) - baseX;
+            const int lz = tcz * TREE_CELL + int((h >> 4) % TREE_JITTER) - baseZ;
+            if (lx < -LEAF_RADIUS || lx >= CX + LEAF_RADIUS || lz < -LEAF_RADIUS || lz >= CZ + LEAF_RADIUS)
+                continue;                   // canopy can't reach this chunk (cells snap outward)
+
+            const float forest = Stretch(m_forestNoise.Fbm(float(baseX + lx) * FOREST_FREQ, float(baseZ + lz) * FOREST_FREQ, FOREST_OCT, 2.0f, 0.5f));
+
+            if (ToUnit(h) >= m_treeChance.Eval(forest))
+                continue;
+
+            // Ground from the heightmap alone, no block reads: also asked about neighbour columns.
+            // Above the beach, below the tree line, slope <= 1: SurfaceBlock gives GRASS_BLOCK for exactly those
+            const int ground = topAt(lx, lz);
+            if (ground <= SEA_LEVEL + BEACH_HEIGHT || ground >= TREE_LINE || slopeAt(lx, lz) > 1)
+                continue;
+
+            trees.push_back({ lx, lz, ground, h });
+            if (lx >= 0 && lx < CX && lz >= 0 && lz < CZ)
+                trunkAt[lx][lz] = true;
+        }
+
+    // Cave entrances: a cave may cut through the surface, except where that would undermine something.
+    // A trunk needs its ground. Beach and sea-floor columns (height <= SEA_LEVEL + BEACH_HEIGHT) have sand
+    // that would hang, and water next door. Those keep CAVE_ROOF solid blocks; every other column may lose its
+    // top. Cheese can't reach up here (its threshold is -1 above sea level), so the openings are tunnels
+    auto caveTopAt = [&](int x, int z)
+        {
+            const int height = topAt(x, z);
+            const bool mayOpen = height > SEA_LEVEL + BEACH_HEIGHT && !trunkAt[x][z];
+            return mayOpen ? height : height - CAVE_ROOF;
+        };
 
     // Caves
     // Own world-aligned grid (CAVE_CELL^3), over this chunk's own columns only, from y 0 up to the highest
@@ -550,14 +600,22 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     int caveTopMax = 0;
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
-            caveTopMax = std::max(caveTopMax, topAt(x, z) - CAVE_ROOF);
+            caveTopMax = std::max(caveTopMax, caveTopAt(x, z));
 
     const int cgx0 = floorDiv(baseX, CAVE_CELL), cgz0 = floorDiv(baseZ, CAVE_CELL);
     const int CGX = floorDiv(baseX + CX - 1, CAVE_CELL) - cgx0 + 2;    // cells + 1 nodes
     const int CGZ = floorDiv(baseZ + CZ - 1, CAVE_CELL) - cgz0 + 2;
     const int CGY = std::max(caveTopMax, 0) / CAVE_CELL + 2;
 
-    struct CaveNode { float cheese, spag1, spag2, noodle1, noodle2; };
+    // Entrance fields only matter in the top ENTRANCE_DEPTH blocks: sample them only from there up (one cell
+    // of slack, so every node an in-band block interpolates from is real). Below: 1 = far from zero = never cave
+    int lowestTop = CY;
+    for (int x = 0; x < CX; ++x)
+        for (int z = 0; z < CZ; ++z)
+            lowestTop = std::min(lowestTop, topAt(x, z));
+    const int entranceMinY = lowestTop - ENTRANCE_DEPTH - CAVE_CELL;
+
+    struct CaveNode { float cheese, spag1, spag2, ent1, ent2; };
     std::vector<CaveNode> caveNodes(size_t(CGX) * CGY * CGZ);              // heap: up to 5*5*65 nodes
     auto caveNode = [&](int ix, int iy, int iz) -> CaveNode& { return caveNodes[(size_t(ix) * CGZ + iz) * CGY + iy]; };
 
@@ -570,13 +628,14 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
                 n.cheese = Stretch(m_cheeseNoise.Fbm(wx * CHEESE_FREQ, wy * CHEESE_Y_FREQ, wz * CHEESE_FREQ, CHEESE_OCT));
                 n.spag1 = m_spaghettiNoise1.Fbm(wx * SPAGHETTI_FREQ, wy * SPAGHETTI_Y_FREQ, wz * SPAGHETTI_FREQ, 1);
                 n.spag2 = m_spaghettiNoise2.Fbm(wx * SPAGHETTI_FREQ, wy * SPAGHETTI_Y_FREQ, wz * SPAGHETTI_FREQ, 1);
-                n.noodle1 = m_noodleNoise1.Fbm(wx * NOODLE_FREQ, wy * NOODLE_Y_FREQ, wz * NOODLE_FREQ, 1);
-                n.noodle2 = m_noodleNoise2.Fbm(wx * NOODLE_FREQ, wy * NOODLE_Y_FREQ, wz * NOODLE_FREQ, 1);
+                const bool inBand = iy * CAVE_CELL >= entranceMinY;
+                n.ent1 = inBand ? m_entranceNoise1.Fbm(wx * ENTRANCE_FREQ, wy * ENTRANCE_Y_FREQ, wz * ENTRANCE_FREQ, 1) : 1.0f;
+                n.ent2 = inBand ? m_entranceNoise2.Fbm(wx * ENTRANCE_FREQ, wy * ENTRANCE_Y_FREQ, wz * ENTRANCE_FREQ, 1) : 1.0f;
             }
 
     // Skip test per cell: trilinear never leaves the [min, max] of its 8 corners. If no corner range can reach
     // a threshold, nothing in the cell is cave and isCave returns at once. Conservative: the world is identical
-    std::vector<uint8_t> cellMayCave(size_t(CGX - 1)* (CGY - 1)* (CGZ - 1));
+    std::vector<uint8_t> cellMayCave(size_t(CGX - 1) * (CGY - 1) * (CGZ - 1));
     auto cellIndex = [&](int ix, int iy, int iz) { return (size_t(ix) * (CGZ - 1) + iz) * (CGY - 1) + iy; };
     for (int ix = 0; ix + 1 < CGX; ++ix)
         for (int iz = 0; iz + 1 < CGZ; ++iz)
@@ -586,8 +645,8 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
                 for (int c = 1; c < 8; ++c)
                 {
                     const CaveNode& n = caveNode(ix + (c & 1), iy + (c >> 1 & 1), iz + (c >> 2));
-                    mn = { std::min(mn.cheese, n.cheese), std::min(mn.spag1, n.spag1), std::min(mn.spag2, n.spag2), std::min(mn.noodle1, n.noodle1), std::min(mn.noodle2, n.noodle2) };
-                    mx = { std::max(mx.cheese, n.cheese), std::max(mx.spag1, n.spag1), std::max(mx.spag2, n.spag2), std::max(mx.noodle1, n.noodle1), std::max(mx.noodle2, n.noodle2) };
+                    mn = { std::min(mn.cheese, n.cheese), std::min(mn.spag1, n.spag1), std::min(mn.spag2, n.spag2), std::min(mn.ent1, n.ent1), std::min(mn.ent2, n.ent2) };
+                    mx = { std::max(mx.cheese, n.cheese), std::max(mx.spag1, n.spag1), std::max(mx.spag2, n.spag2), std::max(mx.ent1, n.ent1), std::max(mx.ent2, n.ent2) };
                 }
 
                 float cheeseT = -1e9f;                      // the most generous threshold among the cell's rows
@@ -597,62 +656,66 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
                 auto nearZero = [](float lo, float hi, float w) { return lo < w && hi > -w; };
                 cellMayCave[cellIndex(ix, iy, iz)] = mn.cheese < cheeseT
                     || (nearZero(mn.spag1, mx.spag1, SPAGHETTI_W) && nearZero(mn.spag2, mx.spag2, SPAGHETTI_W))
-                    || (nearZero(mn.noodle1, mx.noodle1, NOODLE_W) && nearZero(mn.noodle2, mx.noodle2, NOODLE_W));
+                    || (nearZero(mn.ent1, mx.ent1, ENTRANCE_W) && nearZero(mn.ent2, mx.ent2, ENTRANCE_W));    // band/fade only narrow W: still exact
             }
 
-    // Kniberg's three cave kinds. Cheese: one field below a threshold = big round caverns.
-    // Spaghetti / noodles: two fields BOTH near zero. Each "near zero" is a thin wavy sheet; two sheets
-    // cross in a line, so the result is a winding tunnel. Noodles: the same at a smaller scale
+    // Kniberg's cave kinds. Cheese: one field below a threshold = big round caverns.
+    // Spaghetti: two fields BOTH near zero. Each "near zero" is a thin wavy sheet; two sheets cross in a
+    // line, so the result is a winding tunnel. Entrances: the same, steep, only near the surface
     auto isCave = [&](int lx, int y, int lz) -> bool    // lx, lz in 0 .. 15
-    {
-        const int wx = baseX + lx, wz = baseZ + lz;
-        const int cx = floorDiv(wx, CAVE_CELL), cz = floorDiv(wz, CAVE_CELL), cy = y / CAVE_CELL;
-        const float tx = float(wx - cx * CAVE_CELL) / CAVE_CELL;
-        const float ty = float(y - cy * CAVE_CELL) / CAVE_CELL;
-        const float tz = float(wz - cz * CAVE_CELL) / CAVE_CELL;
-        const int ix = cx - cgx0, iy = cy, iz = cz - cgz0;
+        {
+            const int wx = baseX + lx, wz = baseZ + lz;
+            const int cx = floorDiv(wx, CAVE_CELL), cz = floorDiv(wz, CAVE_CELL), cy = y / CAVE_CELL;
+            const float tx = float(wx - cx * CAVE_CELL) / CAVE_CELL;
+            const float ty = float(y - cy * CAVE_CELL) / CAVE_CELL;
+            const float tz = float(wz - cz * CAVE_CELL) / CAVE_CELL;
+            const int ix = cx - cgx0, iy = cy, iz = cz - cgz0;
 
-        if (!cellMayCave[cellIndex(ix, iy, iz)])
-            return false;
+            if (!cellMayCave[cellIndex(ix, iy, iz)])
+                return false;
 
-        // Trilinear on all five fields at once
-        auto mix = [](const CaveNode& a, const CaveNode& b, float t) -> CaveNode
-            {
-                return { a.cheese + (b.cheese - a.cheese) * t, a.spag1 + (b.spag1 - a.spag1) * t, a.spag2 + (b.spag2 - a.spag2) * t,
-                         a.noodle1 + (b.noodle1 - a.noodle1) * t, a.noodle2 + (b.noodle2 - a.noodle2) * t };
-            };
-        const CaveNode lo = mix(mix(caveNode(ix, iy, iz), caveNode(ix + 1, iy, iz), tx),
-            mix(caveNode(ix, iy, iz + 1), caveNode(ix + 1, iy, iz + 1), tx), tz);
-        const CaveNode hi = mix(mix(caveNode(ix, iy + 1, iz), caveNode(ix + 1, iy + 1, iz), tx),
-            mix(caveNode(ix, iy + 1, iz + 1), caveNode(ix + 1, iy + 1, iz + 1), tx), tz);
-        const CaveNode n = mix(lo, hi, ty);
+            // Trilinear on all five fields at once
+            auto mix = [](const CaveNode& a, const CaveNode& b, float t) -> CaveNode
+                {
+                    return { a.cheese + (b.cheese - a.cheese) * t, a.spag1 + (b.spag1 - a.spag1) * t, a.spag2 + (b.spag2 - a.spag2) * t,
+                             a.ent1 + (b.ent1 - a.ent1) * t, a.ent2 + (b.ent2 - a.ent2) * t };
+                };
+            const CaveNode lo = mix(mix(caveNode(ix, iy, iz), caveNode(ix + 1, iy, iz), tx),
+                mix(caveNode(ix, iy, iz + 1), caveNode(ix + 1, iy, iz + 1), tx), tz);
+            const CaveNode hi = mix(mix(caveNode(ix, iy + 1, iz), caveNode(ix + 1, iy + 1, iz), tx),
+                mix(caveNode(ix, iy + 1, iz + 1), caveNode(ix + 1, iy + 1, iz + 1), tx), tz);
+            const CaveNode n = mix(lo, hi, ty);
 
-        if (n.cheese < CheeseThreshold(y))
-            return true;
+            if (n.cheese < CheeseThreshold(y))
+                return true;
 
-        const float fade = CaveFloorFade(y);
-        const float ws = SPAGHETTI_W * fade, wn = NOODLE_W * fade;
-        return (std::abs(n.spag1) < ws && std::abs(n.spag2) < ws)
-            || (std::abs(n.noodle1) < wn && std::abs(n.noodle2) < wn);
-    };
+            const float fade = CaveFloorFade(y);
+            const float ws = SPAGHETTI_W * fade;
+
+            // Entrances live in the top ENTRANCE_DEPTH blocks of their column and narrow out at the bottom of that band
+            const float band = std::clamp(float(y - (topAt(lx, lz) - ENTRANCE_DEPTH)) / ENTRANCE_FADE, 0.0f, 1.0f);
+            const float we = ENTRANCE_W * band * fade;
+            return (std::abs(n.spag1) < ws && std::abs(n.spag2) < ws)
+                || (std::abs(n.ent1) < we && std::abs(n.ent2) < we);
+        };
 
     // Generated water = density air at or below sea level. Cave air beside it (or under it) would flood
     // on load, so such blocks stay solid. Uses isSolid only, which works on border columns: both chunks
     // at a border make the same call. Water never flows up, so the block below doesn't matter
     auto touchesWater = [&](int lx, int y, int lz) -> bool
-    {
-        if (y > SEA_LEVEL)
-            return false;
-        auto water = [&](int wx, int wy, int wz) { return wy <= SEA_LEVEL && !isSolid(wx, wy, wz); };
-        return water(lx - 1, y, lz) || water(lx + 1, y, lz) || water(lx, y, lz - 1) || water(lx, y, lz + 1)
-            || water(lx, y + 1, lz);
-    };
+        {
+            if (y > SEA_LEVEL)
+                return false;
+            auto water = [&](int wx, int wy, int wz) { return wy <= SEA_LEVEL && !isSolid(wx, wy, wz); };
+            return water(lx - 1, y, lz) || water(lx + 1, y, lz) || water(lx, y, lz - 1) || water(lx, y, lz + 1)
+                || water(lx, y + 1, lz);
+        };
 
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
         {
             const int height = topAt(x, z);
-            const int slope  = slopeAt(x, z);
+            const int slope = slopeAt(x, z);
 
             chunk.SetUnchecked(x, 0, z, BlockType::BEDROCK);
 
@@ -662,7 +725,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             // same rule with slope 0
             int depth = -1;               // -1 = nothing solid yet (column starts at its top block)
             BlockType subsurface = BlockType::STONE;
-            const int caveTop = height - CAVE_ROOF;
+            const int caveTop = caveTopAt(x, z);
 
             for (int y = height; y >= 1; --y)
             {
@@ -704,75 +767,52 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
                 chunk.SetUnchecked(x, y, z, BlockType::WATER);
         }
 
-    // Trees
-    // Every tree whose canopy can reach this chunk is rebuilt here, also those with the trunk up to
-    // LEAF_RADIUS into a neighbour; only blocks inside this chunk are written. The neighbour rebuilds the
-    // same trees from the same hashes and writes its part: the halves meet without either chunk reading the other
-    const int tcx0 = floorDiv(baseX - LEAF_RADIUS, TREE_CELL), tcx1 = floorDiv(baseX + CX - 1 + LEAF_RADIUS, TREE_CELL);
-    const int tcz0 = floorDiv(baseZ - LEAF_RADIUS, TREE_CELL), tcz1 = floorDiv(baseZ + CZ - 1 + LEAF_RADIUS, TREE_CELL);
+    // Trees, part 2: draw the trees found before the fill. Only blocks inside this chunk are written: the
+    // neighbour finds the same trees from the same hashes and writes its part, so the halves meet without
+    // either chunk reading the other
+    for (const Tree& tree : trees)
+    {
+        const int lx = tree.lx, lz = tree.lz, ground = tree.ground;
+        const bool trunkHere = lx >= 0 && lx < CX && lz >= 0 && lz < CZ;
+        assert((!trunkHere || chunk.GetUnchecked(lx, ground, lz) == BlockType::GRASS_BLOCK) && "tree rule and SurfaceBlock disagree");
 
+        // Oak: trunk of 4-6 logs, canopy: 2 layers of radius 2 below the trunk top, radius 1 level with it,
+        // a plus on top. Each corner dropped or kept by one bit of a second hash: no two trees alike
+        const uint32_t shape = Hash(tree.hash);
+        const int yTop = ground + TRUNK_MIN + int(shape % 3);
 
-    for (int tcx = tcx0; tcx <= tcx1; ++tcx)
-        for (int tcz = tcz0; tcz <= tcz1; ++tcz)
+        for (int dy = -2; dy <= 1; ++dy)
         {
-            // One hash per cell: bits 0-1 and 4-5 jitter, bits 8-31 the dice
-            const uint32_t h = ColumnHash(m_seed, static_cast<uint32_t>(Salt::Tree), tcx, tcz);
-            const int lx = tcx * TREE_CELL + int(h % TREE_JITTER) - baseX;
-            const int lz = tcz * TREE_CELL + int((h >> 4) % TREE_JITTER) - baseZ;
-            if (lx < -LEAF_RADIUS || lx >= CX + LEAF_RADIUS || lz < -LEAF_RADIUS || lz >= CZ + LEAF_RADIUS)
-                continue;                   // canopy can't reach this chunk (cells snap outward)
+            const int r = (dy < 0) ? LEAF_RADIUS : 1;
+            for (int dx = -r; dx <= r; ++dx)
+                for (int dz = -r; dz <= r; ++dz)
+                {
+                    const bool corner = std::abs(dx) == r && std::abs(dz) == r;
+                    const int bit = 8 + (dy + 2) * 4 + (dx > 0) * 2 + (dz > 0);
+                    if (corner && (dy == 1 || (shape >> bit & 1U)))
+                        continue;
 
-            const bool trunkHere = lx >= 0 && lx < CX && lz >= 0 && lz < CZ;
-            const float forest = Stretch(m_forestNoise.Fbm(float(baseX + lx) * FOREST_FREQ, float(baseZ + lz) * FOREST_FREQ, FOREST_OCT, 2.0f, 0.5f));
+                    const int x = lx + dx, z = lz + dz;
+                    if (x < 0 || x >= CX || z < 0 || z >= CZ)
+                        continue;       // the neighbour writes this part of the same tree
 
-            if (ToUnit(h) >= m_treeChance.Eval(forest))
-                continue;
-
-            // Ground from the heightmap alone, no block reads: step 3 asks this about neighbour columns.
-            // Above the beach, below the tree line, slope <= 1: SurfaceBlock gives GRASS_BLOCK for exactly those
-            const int ground = topAt(lx, lz);
-            if (ground <= SEA_LEVEL + BEACH_HEIGHT || ground >= TREE_LINE || slopeAt(lx, lz) > 1)
-                continue;
-
-            assert((!trunkHere || chunk.GetUnchecked(lx, ground, lz) == BlockType::GRASS_BLOCK) && "tree rule and SurfaceBlock disagree");
-
-            // Oak: trunk of 4-6 logs, canopy: 2 layers of radius 2 below the trunk top, radius 1 level with it,
-            // a plus on top. Each corner dropped or kept by one bit of a second hash: no two trees alike
-            const uint32_t shape = Hash(h);
-            const int yTop = ground + TRUNK_MIN + int(shape % 3);
-
-            for (int dy = -2; dy <= 1; ++dy)
-            {
-                const int r = (dy < 0) ? LEAF_RADIUS : 1;
-                for (int dx = -r; dx <= r; ++dx)
-                    for (int dz = -r; dz <= r; ++dz)
-                    {
-                        const bool corner = std::abs(dx) == r && std::abs(dz) == r;
-                        const int bit = 8 + (dy + 2) * 4 + (dx > 0) * 2 + (dz > 0);
-                        if (corner && (dy == 1 || (shape >> bit & 1U)))
-                            continue;
-
-                        const int x = lx + dx, z = lz + dz;
-                        if (x < 0 || x >= CX || z < 0 || z >= CZ)
-                            continue;       // the neighbour writes this part of the same tree
-
-                        // Leaves only fill air: never into terrain, never over another tree's log
-                        if (chunk.GetUnchecked(x, yTop + dy, z) == BlockType::AIR)
-                            chunk.SetUnchecked(x, yTop + dy, z, BlockType::TREE_LEAVES);
-                    }
-            }
-
-            if (!trunkHere)
-                continue;
-
-            // Logs always win (over a neighbour's leaves too): the result doesn't depend on which tree came first
-            for (int y = ground + 1; y <= yTop; ++y)
-                chunk.SetUnchecked(lx, y, lz, BlockType::TREE_LOG_Y);
-            chunk.SetUnchecked(lx, ground, lz, BlockType::DIRT);    // no grass under a trunk
+                    // Leaves only fill air: never into terrain, never over another tree's log
+                    if (chunk.GetUnchecked(x, yTop + dy, z) == BlockType::AIR)
+                        chunk.SetUnchecked(x, yTop + dy, z, BlockType::TREE_LEAVES);
+                }
         }
 
+        if (!trunkHere)
+            continue;
+
+        // Logs always win (over a neighbour's leaves too): the result doesn't depend on which tree came first
+        for (int y = ground + 1; y <= yTop; ++y)
+            chunk.SetUnchecked(lx, y, lz, BlockType::TREE_LOG_Y);
+        chunk.SetUnchecked(lx, ground, lz, BlockType::DIRT);    // no grass under a trunk
+    }
+
     // Decoration
-    for(int x = 0; x < CX; ++x)
+    for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
         {
             const int y = topAt(x, z);

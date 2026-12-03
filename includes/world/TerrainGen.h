@@ -18,22 +18,22 @@ public:
     // Salts: one per noise layer so layers never share a field
     enum class Salt : uint32_t
     {
-        Height       = 1,
-        Continental  = 2,
-        Erosion      = 3,
+        Height = 1,
+        Continental = 2,
+        Erosion = 3,
         PeaksValleys = 4,
-        Jagged       = 5,
-        Density      = 6,
-        Grass        = 7,
-        Flower       = 8,
-        PlantDice    = 9,
-        Forest       = 10,
-        Tree         = 11,
-        Cheese       = 12,
-        Spaghetti1   = 13,
-        Spaghetti2   = 14,
-        Noodle1      = 15,
-        Noodle2      = 16
+        Jagged = 5,
+        Density = 6,
+        Grass = 7,
+        Flower = 8,
+        PlantDice = 9,
+        Forest = 10,
+        Tree = 11,
+        Cheese = 12,
+        Spaghetti1 = 13,
+        Spaghetti2 = 14,
+        Entrance1 = 15,      // were Noodle1/2: same fields, new job (worlds change anyway: delete saves/)
+        Entrance2 = 16
     };
 
     // Everything that decided one column's height; for the debug overlay (Kniberg's F3 "C E PV")
@@ -94,8 +94,8 @@ private:
     const Noise3D m_cheeseNoise;        // caverns: carve where low
     const Noise3D m_spaghettiNoise1;    // tunnels: carve where both are near zero
     const Noise3D m_spaghettiNoise2;
-    const Noise3D m_noodleNoise1;       // thin tunnels: same, smaller and narrower
-    const Noise3D m_noodleNoise2;
+    const Noise3D m_entranceNoise1;     // entrance tunnels: same idea, steep, only near the surface
+    const Noise3D m_entranceNoise2;
 
     // Piecewise monotone cubic through the points (x ascending) to define various noise values
     class Spline
