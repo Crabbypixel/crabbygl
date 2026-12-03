@@ -65,7 +65,6 @@ namespace
     constexpr int   STONE_LINE    = 150;            // bare stone above this
     constexpr int   GRAVEL_DEPTH  = 24;             // sea floor deeper than this below sea level is gravel
     constexpr int   CLIFF_SLOPE   = 3;              // height step to a neighbour >= this = cliff, bare stone
-    constexpr bool  DEBUG_AXES    = true;           // brick line along world x = 0 / z = 0
 
     // Ground cover
     constexpr float GRASS_FREQ     = 1.0f / 96.0f;  // meadow size: dense and bare patches roughly 10 blocks across
@@ -291,9 +290,9 @@ TerrainGen::TerrainGen(uint32_t seed)
     : m_seed(seed),
     m_continentalNoise(seed, SALT_CONTINENTAL), m_erosionNoise(seed, SALT_EROSION),
     m_peaksValleysNoise(seed, SALT_PEAKS_VALLEYS) , m_detailNoise(seed, SALT_HEIGHT),
-    m_jaggedNoise(seed, SALT_JAGGED), m_densityNoise(seed, SALT_DENSITY),
-    m_grassNoise(seed, SALT_GRASS), m_flowerNoise(seed, SALT_FLOWER),
-    m_forestNoise(seed, SALT_FOREST),
+    m_jaggedNoise(seed, SALT_JAGGED), m_grassNoise(seed, SALT_GRASS),
+    m_flowerNoise(seed, SALT_FLOWER), m_forestNoise(seed, SALT_FOREST),
+    m_densityNoise(seed, SALT_DENSITY),
     m_baseHeight({            // continentalness -> blocks
         {-1.00f,  6.0f },       // deep ocean trench
         {-0.60f,  20.0f },      // deep ocean
@@ -408,9 +407,11 @@ BlockType TerrainGen::GroundCover(int wx, int wz) const
 // Runs on a gen worker; chunk is private until staged, so unchecked writes are race-free
 void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 {
-    // Heightmap with a 1-column border: slope at the chunk edge needs the neighbour chunk's heights.
-    // Recomputed, not read from the neighbour, so chunks stay independent (no cross-chunk reads)
-    constexpr int W = CX + 2, D = CZ + 2;
+    // Heightmap with a B-column border, recomputed, not read from the neighbour, so chunks stay
+    // independent (no cross-chunk reads). Slope at the chunk edge needs 1; a neighbour's tree up to
+    // LEAF_RADIUS out needs its ground AND that ground's slope: LEAF_RADIUS + 1
+    constexpr int B = LEAF_RADIUS + 1;
+    constexpr int W = CX + 2 * B, D = CZ + 2 * B;
     const int baseX = coord.x * CX, baseZ = coord.y * CZ;
 
     // Noise can move the surface at most band = DENSITY_AMP / squash from offset (|n| <= 1 after Stretch).
@@ -422,15 +423,15 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     for (int x = 0; x < W; ++x)
         for (int z = 0; z < D; ++z)
         {
-            const ColumnInfo col = SampleColumn(baseX + x - 1, baseZ + z - 1);
+            const ColumnInfo col = SampleColumn(baseX + x - B, baseZ + z - B);
             offset[x][z] = col.offset;
             squash[x][z] = col.squash;
             band[x][z] = DENSITY_AMP / col.squash;
 
-            if (x >= 1 && x <= CX && z >= 1 && z <= CZ)
+            if (x >= B && x < CX + B && z >= B && z < CZ + B)
             {
-                cont[x - 1][z - 1] = col.continentalness;
-                erosion[x - 1][z - 1] = col.erosion;
+                cont[x - B][z - B] = col.continentalness;
+                erosion[x - B][z - B] = col.erosion;
             }
 
             minY = std::min(minY, offset[x][z] - band[x][z]);
@@ -447,11 +448,11 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 
     assert(yLo <= yHi && "band range empty: minY/maxY not updated?");
 
-    // Grid nodes covering local x/z = -1 .. 16. floorDiv keeps negative world coords on the same
+    // Grid nodes covering local x/z = -B to CX - 1 + B (earlier -1 to 16). floorDiv keeps negative world coords on the same
     // world-aligned lattice as positive ones (plain / rounds toward zero = seam at x = 0)
     auto floorDiv = [](int a, int b) { return (a >= 0) ? a / b : -((-a + b - 1) / b); };
-    const int gx0 = floorDiv(baseX - 1, CELL_XZ), gx1 = floorDiv(baseX + CX, CELL_XZ) + 1;
-    const int gz0 = floorDiv(baseZ - 1, CELL_XZ), gz1 = floorDiv(baseZ + CZ, CELL_XZ) + 1;
+    const int gx0 = floorDiv(baseX - B, CELL_XZ), gx1 = floorDiv(baseX + CX - 1 + B, CELL_XZ) + 1;
+    const int gz0 = floorDiv(baseZ - B, CELL_XZ), gz1 = floorDiv(baseZ + CZ - 1 + B, CELL_XZ) + 1;
     const int GX  = gx1 - gx0 + 1, GZ = gz1 - gz0 + 1;
 
     // Heap, not stack: up to 7*7*33 floats; web pthread stacks are small
@@ -472,9 +473,9 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 
 
     // Bias is exact per column (stage-2 detail and jagged crests survive); only the noise is interpolated
-    auto isSolid = [&](int lx, int y, int lz) -> bool   // lx, lz in -1 .. 16
+    auto isSolid = [&](int lx, int y, int lz) -> bool   // lx, lz in -B to CX - 1 + B (earlier -1 to 16)
         {
-            const float off = offset[lx + 1][lz + 1], b = band[lx + 1][lz + 1];
+            const float off = offset[lx + B][lz + B], b = band[lx + B][lz + B];
             if (y < off - b) return true;
             if (y > off + b) return false;
 
@@ -494,7 +495,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             const float n11 = lerp(node(ix, iy + 1, iz + 1), node(ix + 1, iy + 1, iz + 1), tx);
             const float n   = lerp(lerp(n00, n10, ty), lerp(n01, n11, ty), tz);
 
-            return (off - float(y)) * squash[lx + 1][lz + 1] + DENSITY_AMP * n > 0.0f;
+            return (off - float(y)) * squash[lx + B][lz + B] + DENSITY_AMP * n > 0.0f;
         };
 
 
@@ -504,19 +505,25 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
         for (int z = 0; z < D; ++z)
         {
             int y = std::min(CY - 2, int(std::ceil(offset[x][z] + band[x][z])));
-            while (y > 1 && !isSolid(x - 1, y, z - 1))
+            while (y > 1 && !isSolid(x - B, y, z - B))
                 --y;
             top[x][z] = y;
         }
 
+    // Local coords (-B .. CX - 1 + B) -> heightmap. Slope = biggest height step to a 4-neighbour
+    auto topAt = [&](int lx, int lz) { return top[lx + B][lz + B]; };
+    auto slopeAt = [&](int lx, int lz)
+    {
+        const int h = topAt(lx, lz);
+        return std::max({ std::abs(h - topAt(lx - 1, lz)), std::abs(h - topAt(lx + 1, lz)),
+                          std::abs(h - topAt(lx, lz - 1)), std::abs(h - topAt(lx, lz + 1)) });
+    };
 
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
         {
-            const int wx = baseX + x, wz = baseZ + z;
-            const int height = top[x + 1][z + 1];
-            const int slope = std::max({ std::abs(height - top[x][z + 1]), std::abs(height - top[x + 2][z + 1]),
-                                          std::abs(height - top[x + 1][z]), std::abs(height - top[x + 1][z + 2]) });
+            const int height = topAt(x, z);
+            const int slope  = slopeAt(x, z);
 
             chunk.SetUnchecked(x, 0, z, BlockType::BEDROCK);
 
@@ -558,8 +565,12 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
         }
 
     // Trees
-    const int tcx0 = floorDiv(baseX, TREE_CELL), tcx1 = floorDiv(baseX + CX - 1, TREE_CELL);
-    const int tcz0 = floorDiv(baseZ, TREE_CELL), tcz1 = floorDiv(baseZ + CZ - 1, TREE_CELL);
+    // Every tree whose canopy can reach this chunk is rebuilt here, also those with the trunk up to
+    // LEAF_RADIUS into a neighbour; only blocks inside this chunk are written. The neighbour rebuilds the
+    // same trees from the same hashes and writes its part: the halves meet without either chunk reading the other
+    const int tcx0 = floorDiv(baseX - LEAF_RADIUS, TREE_CELL), tcx1 = floorDiv(baseX + CX - 1 + LEAF_RADIUS, TREE_CELL);
+    const int tcz0 = floorDiv(baseZ - LEAF_RADIUS, TREE_CELL), tcz1 = floorDiv(baseZ + CZ - 1 + LEAF_RADIUS, TREE_CELL);
+
 
     for (int tcx = tcx0; tcx <= tcx1; ++tcx)
         for (int tcz = tcz0; tcz <= tcz1; ++tcz)
@@ -568,21 +579,22 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             const uint32_t h = ColumnHash(m_seed, SALT_TREE, tcx, tcz);
             const int lx = tcx * TREE_CELL + int(h % TREE_JITTER) - baseX;
             const int lz = tcz * TREE_CELL + int((h >> 4) % TREE_JITTER) - baseZ;
-            if (lx < 0 || lx >= CX || lz < 0 || lz >= CZ)
-                continue;                   // trunk in a neighbour chunk: step 3
+            if (lx < -LEAF_RADIUS || lx >= CX + LEAF_RADIUS || lz < -LEAF_RADIUS || lz >= CZ + LEAF_RADIUS)
+                continue;                   // canopy can't reach this chunk (cells snap outward)
 
+            const bool trunkHere = lx >= 0 && lx < CX && lz >= 0 && lz < CZ;
             const float forest = Stretch(m_forestNoise.Fbm(float(baseX + lx) * FOREST_FREQ, float(baseZ + lz) * FOREST_FREQ, FOREST_OCT, 2.0f, 0.5f));
+
             if (ToUnit(h) >= m_treeChance.Eval(forest))
                 continue;
 
             // Ground from the heightmap alone, no block reads: step 3 asks this about neighbour columns.
             // Above the beach, below the tree line, slope <= 1: SurfaceBlock gives GRASS_BLOCK for exactly those
-            const int ground = top[lx + 1][lz + 1];
-            const int slope = std::max({ std::abs(ground - top[lx][lz + 1]), std::abs(ground - top[lx + 2][lz + 1]),
-                                         std::abs(ground - top[lx + 1][lz]), std::abs(ground - top[lx + 1][lz + 2]) });
-            if (ground <= SEA_LEVEL + BEACH_HEIGHT || ground >= TREE_LINE || slope > 1)
+            const int ground = topAt(lx, lz);
+            if (ground <= SEA_LEVEL + BEACH_HEIGHT || ground >= TREE_LINE || slopeAt(lx, lz) > 1)
                 continue;
-            assert(chunk.GetUnchecked(lx, ground, lz) == BlockType::GRASS_BLOCK && "tree rule and SurfaceBlock disagree");
+
+            assert((!trunkHere || chunk.GetUnchecked(lx, ground, lz) == BlockType::GRASS_BLOCK) && "tree rule and SurfaceBlock disagree");
 
             // Oak: trunk of 4-6 logs, canopy: 2 layers of radius 2 below the trunk top, radius 1 level with it,
             // a plus on top. Each corner dropped or kept by one bit of a second hash: no two trees alike
@@ -602,13 +614,16 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 
                         const int x = lx + dx, z = lz + dz;
                         if (x < 0 || x >= CX || z < 0 || z >= CZ)
-                            continue;       // outside this chunk: cut (step 3)
+                            continue;       // the neighbour writes this part of the same tree
 
                         // Leaves only fill air: never into terrain, never over another tree's log
                         if (chunk.GetUnchecked(x, yTop + dy, z) == BlockType::AIR)
                             chunk.SetUnchecked(x, yTop + dy, z, BlockType::TREE_LEAVES);
                     }
             }
+
+            if (!trunkHere)
+                continue;
 
             // Logs always win (over a neighbour's leaves too): the result doesn't depend on which tree came first
             for (int y = ground + 1; y <= yTop; ++y)
@@ -620,7 +635,8 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     for(int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
         {
-            const int y = top[x + 1][z + 1];
+            const int y = topAt(x, z);
+
             if (chunk.GetUnchecked(x, y, z) != BlockType::GRASS_BLOCK || chunk.GetUnchecked(x, y + 1, z) != BlockType::AIR)
                 continue;
 
