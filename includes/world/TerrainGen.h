@@ -22,6 +22,7 @@ public:
         float erosion;
         float peaksValleys;
         float offset;       // stage-2 height before 3D density: where density polynomial crosses zero
+		float squash;       // 3D density squash: low = high overhangs, low = calmer
         int   height;
     };
 
@@ -82,4 +83,5 @@ private:
     const Spline m_inland;          // continentalness -> 0..1, how much relief is allowed (0 at sea)
     const Spline m_relief;          // erosion -> relief amplitude in blocks (low erosion = mountains)
     const Spline m_peaksValleys;    // PV -> -1..1 multiplier on relief (valley floor .. summit)
+    const Spline m_squash;          // erosion -> density squashed (blended to calm toward the sea)
 };
