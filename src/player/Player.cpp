@@ -130,7 +130,7 @@ void Player::ResolveY(const World& world)
 }
 
 // ----- main update ------------------------------------------------
-void Player::Update(float dt, const glm::vec3& camFront, bool fwd, bool back, bool left, bool right, bool jump, bool crouch, bool booster, bool shouldUpdateControls, const World& world)
+void Player::Update(float dt, const glm::vec3& camFront, bool fwd, bool back, bool left, bool right, bool jump, bool crouch, bool booster, bool shouldUpdateControls, bool spectatorMode, const World& world)
 {
     // XZ movement — flatten camFront onto horizontal plane
     glm::vec3 flatFront = glm::normalize(glm::vec3(camFront.x, 0.0f, camFront.z));
@@ -176,8 +176,8 @@ void Player::Update(float dt, const glm::vec3& camFront, bool fwd, bool back, bo
     }
 
     // Move + resolve each axis independently
-    m_pos.x += m_vel.x * dt;  ResolveX(world);
+    m_pos.x += m_vel.x * dt;  if(!spectatorMode) ResolveX(world);
     m_onGround = false;        // reset before Y resolve
-    m_pos.y += m_vel.y * dt;  ResolveY(world);   // sets onGround = true if floor hit
-    m_pos.z += m_vel.z * dt;  ResolveZ(world);
+    m_pos.y += m_vel.y * dt;  if (!spectatorMode) ResolveY(world);   // sets onGround = true if floor hit
+    m_pos.z += m_vel.z * dt;  if (!spectatorMode) ResolveZ(world);
 }

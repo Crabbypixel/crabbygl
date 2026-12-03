@@ -94,6 +94,7 @@ private:
 	
 	bool isAOEnabled = true;
 	bool shouldDrawAsWireframe = false;
+	bool spectatorMode = false;
 
 	// Profiler
 	bool openProfiler = false;
@@ -133,6 +134,7 @@ private:
 public:
 	bool Setup() override
 	{
+		// Interesting location, keep here for now: 1589 193 1813
 		glm::vec3 playerSpawnPos(35.0f, 200.0f, 77.0f);
 		glm::vec3 playerSpawnViewDir(0.0f, 0.0f, -1.0f);
 		player.SetPos(playerSpawnPos);
@@ -316,6 +318,7 @@ public:
 				GetKey(GLFW_KEY_LEFT_SHIFT).bHeld,
 				GetKey(GLFW_KEY_LEFT_CONTROL).bHeld,
 				shouldUpdatePlayerMovement,
+				spectatorMode,
 				world
 			);
 
@@ -584,8 +587,9 @@ public:
 		ImGui::Text("Terrain C %.2f  E %.2f  PV %.2f  offset %.1f  squash %.2f", col.continentalness, col.erosion, col.peaksValleys, col.offset, col.squash);
 		ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
 		ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "Enabled" : "Disabled");
-		ImGui::Text("Advance time? (L to toggle) %s", dayCycle.paused ? "No" : "Yes");
+		ImGui::Text("Advance time? (L to toggle): %s", dayCycle.paused ? "No" : "Yes");
 		ImGui::Text("AO (H to toggle): %s", isAOEnabled ? "Enabled" : "Disabled");
+		ImGui::Text("Spectator mode (X to toggle): %s", spectatorMode ? "True" : "False");
 		ImGui::Text("'K' for Profiler Statistics");
 		//ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
 		//ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
@@ -778,6 +782,10 @@ public:
 		// Toggle profiler statistics
 		if (GetKey('K').bPressed)
 			openProfiler = !openProfiler;
+
+		// Toggle spectator mode
+		if (GetKey('X').bPressed)
+			spectatorMode = !spectatorMode;
 
 		RequestCursor(bIsPaused || inventory.IsOpen());
 	}

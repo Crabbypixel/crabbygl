@@ -11,6 +11,8 @@
 namespace
 {
     // Noise fields
+    static constexpr int SEA_LEVEL = 62;
+
     // Continentialness
     constexpr float CONT_FREQ = 1.0f / 1028.0f;     // huge continents/oceans
     constexpr int   CONT_OCT = 5;                   // high octaves = ragged coastlines
@@ -84,6 +86,28 @@ namespace
     static_assert(TREE_LINE <= STONE_LINE, "tree rule assumes ground below the tree line is grass");
 
 
+    // Caves
+    constexpr int   CAVE_ROOF        = 5;            // solid blocks kept above a column's highest cave: surface, trees, plants never see one
+    constexpr int   CAVE_MIN_Y       = 5;            // nothing carved below this: the bottom stays whole
+    constexpr int   CAVE_FLOOR_FADE  = 10;           // caves close over this many blocks above CAVE_MIN_Y: rounded floors, not a flat cut
+    constexpr int   CAVE_CELL        = 4;            // cave noise on a 4x4x4 world-aligned grid, trilinear between (the density trick)
+
+    constexpr float CHEESE_FREQ      = 1.0f / 80.0f; // cavern size across
+    constexpr float CHEESE_Y_FREQ    = 1.0f / 40.0f; // half as tall as wide
+    constexpr int   CHEESE_OCT       = 2;
+    constexpr float CHEESE_T_SURFACE = -1.0f;        // carve where cheese < threshold; -1 = never (Stretch clamps at -1)
+    constexpr float CHEESE_T_DEEP    = -0.85f;       // threshold CHEESE_DEPTH blocks below sea level: caverns grow downward
+    constexpr float CHEESE_DEPTH     = 40.0f;
+
+    constexpr float SPAGHETTI_FREQ   = 1.0f / 96.0f; // tunnel bends this far apart
+    constexpr float SPAGHETTI_Y_FREQ = 1.0f / 64.0f;
+    constexpr float SPAGHETTI_W      = 0.045f;       // tunnel where |n1| < W and |n2| < W: wider = fatter and more tunnels
+    constexpr float NOODLE_FREQ      = 1.0f / 64.0f; // noodles: the same, tighter bends and thinner
+    constexpr float NOODLE_Y_FREQ    = 1.0f / 48.0f;
+    constexpr float NOODLE_W         = 0.025f;
+
+
+
     // lowbias32 (Wellons): cheap integer hash with full avalanche
     constexpr uint32_t Hash(uint32_t x)
     {
@@ -119,6 +143,16 @@ namespace
     // Spread and clamp
     float Stretch(float n) { return std::clamp(n * SPREAD, -1.0f, 1.0f); }
 
+    // 0 at CAVE_MIN_Y .. 1 at CAVE_MIN_Y + CAVE_FLOOR_FADE: everything that carves is scaled down by this near the bottom
+    float CaveFloorFade(int y) { return std::clamp(float(y - CAVE_MIN_Y) / float(CAVE_FLOOR_FADE), 0.0f, 1.0f); }
+
+    // Cheese carves where noise < this. Rare near sea level, wider deep down, closed at the floor
+    float CheeseThreshold(int y)
+    {
+        const float depth = std::clamp(float(SEA_LEVEL - y) / CHEESE_DEPTH, 0.0f, 1.0f);
+        return CHEESE_T_SURFACE + (CHEESE_T_DEEP - CHEESE_T_SURFACE) * depth - (1.0f - CaveFloorFade(y));
+    }
+
     /* Fold: | n | near 2 / 3 -> + 1 (peak), n near 0 -> - 1 (valley).Valleys follow the noise's zero contour,
      * a long winding line, not a blob: that's why valleys read as river channels.
      * (Minecraft calls the unfolded noise "weirdness" and reuses it for biome variants) */
@@ -130,7 +164,7 @@ namespace
     // Biomes will replace this
     BlockType SurfaceBlock(int height, int slope, float cont, float erosion)
     {
-        constexpr int SEA = TerrainGen::SEA_LEVEL;
+        constexpr int SEA = SEA_LEVEL;
         const bool oceanCoast = cont < BEACH_CONT;
 
         if (height < SEA)   // under water
@@ -208,8 +242,8 @@ float TerrainGen::Noise2D::RidgedFbm(float x, float z, int octaves) const
     return sum / norm;
 }
 
-TerrainGen::Noise3D::Noise3D(uint32_t seed, Salt salt)
-    : ox(SeedOffset(seed, static_cast<Salt>(salt), 0)), oy(SeedOffset(seed, static_cast<Salt>(salt), 1)), oz(SeedOffset(seed, static_cast<Salt>(salt), 2)) {
+TerrainGen::Noise3D::Noise3D(uint32_t seed, TerrainGen::Salt salt)
+    : ox(SeedOffset(seed, static_cast<TerrainGen::Salt>(salt), 0)), oy(SeedOffset(seed, static_cast<TerrainGen::Salt>(salt), 1)), oz(SeedOffset(seed, static_cast<TerrainGen::Salt>(salt), 2)) {
 }
 
 float TerrainGen::Noise3D::Fbm(float x, float y, float z, int octaves) const
@@ -280,7 +314,9 @@ TerrainGen::TerrainGen(uint32_t seed)
     m_peaksValleysNoise(seed, Salt::PeaksValleys) , m_detailNoise(seed, Salt::Height),
     m_jaggedNoise(seed, Salt::Jagged), m_grassNoise(seed, Salt::Grass),
     m_flowerNoise(seed, Salt::Flower), m_forestNoise(seed, Salt::Forest),
-    m_densityNoise(seed, Salt::Density),
+    m_densityNoise(seed, Salt::Density), m_cheeseNoise(seed, Salt::Cheese),
+    m_spaghettiNoise1(seed, Salt::Spaghetti1), m_spaghettiNoise2(seed, Salt::Spaghetti2),
+    m_noodleNoise1(seed, Salt::Noodle1), m_noodleNoise2(seed, Salt::Noodle2),
     m_baseHeight({            // continentalness -> blocks
         {-1.00f,  6.0f },       // deep ocean trench
         {-0.60f,  20.0f },      // deep ocean
@@ -507,6 +543,111 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
                           std::abs(h - topAt(lx, lz - 1)), std::abs(h - topAt(lx, lz + 1)) });
     };
 
+    // Caves
+    // Own world-aligned grid (CAVE_CELL^3), over this chunk's own columns only, from y 0 up to the highest
+    // block any of them may carve. Same idea as the density grid: noise at the nodes, trilinear in between,
+    // world-aligned so both chunks at a border interpolate the same values (no seams)
+    int caveTopMax = 0;
+    for (int x = 0; x < CX; ++x)
+        for (int z = 0; z < CZ; ++z)
+            caveTopMax = std::max(caveTopMax, topAt(x, z) - CAVE_ROOF);
+
+    const int cgx0 = floorDiv(baseX, CAVE_CELL), cgz0 = floorDiv(baseZ, CAVE_CELL);
+    const int CGX = floorDiv(baseX + CX - 1, CAVE_CELL) - cgx0 + 2;    // cells + 1 nodes
+    const int CGZ = floorDiv(baseZ + CZ - 1, CAVE_CELL) - cgz0 + 2;
+    const int CGY = std::max(caveTopMax, 0) / CAVE_CELL + 2;
+
+    struct CaveNode { float cheese, spag1, spag2, noodle1, noodle2; };
+    std::vector<CaveNode> caveNodes(size_t(CGX) * CGY * CGZ);              // heap: up to 5*5*65 nodes
+    auto caveNode = [&](int ix, int iy, int iz) -> CaveNode& { return caveNodes[(size_t(ix) * CGZ + iz) * CGY + iy]; };
+
+    for (int ix = 0; ix < CGX; ++ix)
+        for (int iz = 0; iz < CGZ; ++iz)
+            for (int iy = 0; iy < CGY; ++iy)
+            {
+                const float wx = float((cgx0 + ix) * CAVE_CELL), wy = float(iy * CAVE_CELL), wz = float((cgz0 + iz) * CAVE_CELL);
+                CaveNode& n = caveNode(ix, iy, iz);
+                n.cheese = Stretch(m_cheeseNoise.Fbm(wx * CHEESE_FREQ, wy * CHEESE_Y_FREQ, wz * CHEESE_FREQ, CHEESE_OCT));
+                n.spag1 = m_spaghettiNoise1.Fbm(wx * SPAGHETTI_FREQ, wy * SPAGHETTI_Y_FREQ, wz * SPAGHETTI_FREQ, 1);
+                n.spag2 = m_spaghettiNoise2.Fbm(wx * SPAGHETTI_FREQ, wy * SPAGHETTI_Y_FREQ, wz * SPAGHETTI_FREQ, 1);
+                n.noodle1 = m_noodleNoise1.Fbm(wx * NOODLE_FREQ, wy * NOODLE_Y_FREQ, wz * NOODLE_FREQ, 1);
+                n.noodle2 = m_noodleNoise2.Fbm(wx * NOODLE_FREQ, wy * NOODLE_Y_FREQ, wz * NOODLE_FREQ, 1);
+            }
+
+    // Skip test per cell: trilinear never leaves the [min, max] of its 8 corners. If no corner range can reach
+    // a threshold, nothing in the cell is cave and isCave returns at once. Conservative: the world is identical
+    std::vector<uint8_t> cellMayCave(size_t(CGX - 1)* (CGY - 1)* (CGZ - 1));
+    auto cellIndex = [&](int ix, int iy, int iz) { return (size_t(ix) * (CGZ - 1) + iz) * (CGY - 1) + iy; };
+    for (int ix = 0; ix + 1 < CGX; ++ix)
+        for (int iz = 0; iz + 1 < CGZ; ++iz)
+            for (int iy = 0; iy + 1 < CGY; ++iy)
+            {
+                CaveNode mn = caveNode(ix, iy, iz), mx = mn;
+                for (int c = 1; c < 8; ++c)
+                {
+                    const CaveNode& n = caveNode(ix + (c & 1), iy + (c >> 1 & 1), iz + (c >> 2));
+                    mn = { std::min(mn.cheese, n.cheese), std::min(mn.spag1, n.spag1), std::min(mn.spag2, n.spag2), std::min(mn.noodle1, n.noodle1), std::min(mn.noodle2, n.noodle2) };
+                    mx = { std::max(mx.cheese, n.cheese), std::max(mx.spag1, n.spag1), std::max(mx.spag2, n.spag2), std::max(mx.noodle1, n.noodle1), std::max(mx.noodle2, n.noodle2) };
+                }
+
+                float cheeseT = -1e9f;                      // the most generous threshold among the cell's rows
+                for (int y = iy * CAVE_CELL; y < (iy + 1) * CAVE_CELL; ++y)
+                    cheeseT = std::max(cheeseT, CheeseThreshold(y));
+
+                auto nearZero = [](float lo, float hi, float w) { return lo < w && hi > -w; };
+                cellMayCave[cellIndex(ix, iy, iz)] = mn.cheese < cheeseT
+                    || (nearZero(mn.spag1, mx.spag1, SPAGHETTI_W) && nearZero(mn.spag2, mx.spag2, SPAGHETTI_W))
+                    || (nearZero(mn.noodle1, mx.noodle1, NOODLE_W) && nearZero(mn.noodle2, mx.noodle2, NOODLE_W));
+            }
+
+    // Kniberg's three cave kinds. Cheese: one field below a threshold = big round caverns.
+    // Spaghetti / noodles: two fields BOTH near zero. Each "near zero" is a thin wavy sheet; two sheets
+    // cross in a line, so the result is a winding tunnel. Noodles: the same at a smaller scale
+    auto isCave = [&](int lx, int y, int lz) -> bool    // lx, lz in 0 .. 15
+    {
+        const int wx = baseX + lx, wz = baseZ + lz;
+        const int cx = floorDiv(wx, CAVE_CELL), cz = floorDiv(wz, CAVE_CELL), cy = y / CAVE_CELL;
+        const float tx = float(wx - cx * CAVE_CELL) / CAVE_CELL;
+        const float ty = float(y - cy * CAVE_CELL) / CAVE_CELL;
+        const float tz = float(wz - cz * CAVE_CELL) / CAVE_CELL;
+        const int ix = cx - cgx0, iy = cy, iz = cz - cgz0;
+
+        if (!cellMayCave[cellIndex(ix, iy, iz)])
+            return false;
+
+        // Trilinear on all five fields at once
+        auto mix = [](const CaveNode& a, const CaveNode& b, float t) -> CaveNode
+            {
+                return { a.cheese + (b.cheese - a.cheese) * t, a.spag1 + (b.spag1 - a.spag1) * t, a.spag2 + (b.spag2 - a.spag2) * t,
+                         a.noodle1 + (b.noodle1 - a.noodle1) * t, a.noodle2 + (b.noodle2 - a.noodle2) * t };
+            };
+        const CaveNode lo = mix(mix(caveNode(ix, iy, iz), caveNode(ix + 1, iy, iz), tx),
+            mix(caveNode(ix, iy, iz + 1), caveNode(ix + 1, iy, iz + 1), tx), tz);
+        const CaveNode hi = mix(mix(caveNode(ix, iy + 1, iz), caveNode(ix + 1, iy + 1, iz), tx),
+            mix(caveNode(ix, iy + 1, iz + 1), caveNode(ix + 1, iy + 1, iz + 1), tx), tz);
+        const CaveNode n = mix(lo, hi, ty);
+
+        if (n.cheese < CheeseThreshold(y))
+            return true;
+
+        const float fade = CaveFloorFade(y);
+        const float ws = SPAGHETTI_W * fade, wn = NOODLE_W * fade;
+        return (std::abs(n.spag1) < ws && std::abs(n.spag2) < ws)
+            || (std::abs(n.noodle1) < wn && std::abs(n.noodle2) < wn);
+    };
+
+    // Generated water = density air at or below sea level. Cave air beside it (or under it) would flood
+    // on load, so such blocks stay solid. Uses isSolid only, which works on border columns: both chunks
+    // at a border make the same call. Water never flows up, so the block below doesn't matter
+    auto touchesWater = [&](int lx, int y, int lz) -> bool
+    {
+        if (y > SEA_LEVEL)
+            return false;
+        auto water = [&](int wx, int wy, int wz) { return wy <= SEA_LEVEL && !isSolid(wx, wy, wz); };
+        return water(lx - 1, y, lz) || water(lx + 1, y, lz) || water(lx, y, lz - 1) || water(lx, y, lz + 1)
+            || water(lx, y + 1, lz);
+    };
+
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
         {
@@ -521,8 +662,19 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             // same rule with slope 0
             int depth = -1;               // -1 = nothing solid yet (column starts at its top block)
             BlockType subsurface = BlockType::STONE;
+            const int caveTop = height - CAVE_ROOF;
+
             for (int y = height; y >= 1; --y)
             {
+                // Cave: solid terrain the cave fields carve out. Stays AIR, never water. Counted as solid for the
+                // layering, so every block below keeps the material it had without the cave: walls and floors are
+                // stone, not grass. (Carving an exposed lower surface under an arch leaves stone below it, too)
+                if (y >= CAVE_MIN_Y && y <= caveTop && isCave(x, y, z) && !touchesWater(x, y, z))
+                {
+                    depth = (depth < 0 || depth == 0x7fff) ? DIRT_DEPTH + 1 : depth + 1;
+                    continue;
+                }
+
                 if (!isSolid(x, y, z))
                 {
                     // Kniberg's water step: every air block below sea level is water. Also fills pockets under
