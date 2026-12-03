@@ -33,7 +33,13 @@ public:
         Spaghetti1 = 13,
         Spaghetti2 = 14,
         Entrance1 = 15,      // were Noodle1/2: same fields, new job (worlds change anyway: delete saves/)
-        Entrance2 = 16
+        Entrance2 = 16,
+        Gravel = 17,         // ores and gravel: one salt per kind
+        Coal = 18,
+        Iron = 19,
+        Gold = 20,
+        Diamond = 21,
+        BlobEdge = 22        // per-block dice for the ragged blob edge
     };
 
     // Everything that decided one column's height; for the debug overlay (Kniberg's F3 "C E PV")

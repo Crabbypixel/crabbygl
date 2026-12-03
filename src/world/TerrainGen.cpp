@@ -108,6 +108,29 @@ namespace
     constexpr int   ENTRANCE_DEPTH = 40;           // how far under its column's top an entrance reaches (to meet the tunnels)
     constexpr int   ENTRANCE_FADE = 8;            // it narrows to nothing over its last this-many blocks: no flat cut
 
+    // Ores and gravel: blobs on a world-aligned 3D grid of cell x cell x cell cells. Each cell holds at most one
+    // blob: the cell's hash rolls `chance`, puts the centre somewhere in the cell and picks a radius
+    struct Blob
+    {
+        BlockType        block;
+        TerrainGen::Salt salt;
+        int              yMin, yMax;    // blob centres only in this range
+        int              cell;          // grid spacing: one candidate per cell^3 blocks
+        float            chance;        // share of cells that get a blob
+        float            rMin, rMax;    // radius in blocks
+    };
+
+    // Each blob only replaces STONE, so where two overlap the earlier row wins: the order is part of the world
+    constexpr Blob BLOBS[] = {
+        //  block                   salt                    yMin  yMax  cell chance  rMin  rMax
+        { BlockType::GRAVEL,      TerrainGen::Salt::Gravel,   5,  90,  16, 0.50f, 2.0f, 3.2f },
+        { BlockType::COAL_ORE,    TerrainGen::Salt::Coal,     5, 130,   8, 0.30f, 1.5f, 2.2f },
+        { BlockType::IRON_ORE,    TerrainGen::Salt::Iron,     5,  64,   8, 0.25f, 1.3f, 1.8f },
+        { BlockType::GOLD_ORE,    TerrainGen::Salt::Gold,     5,  32,  10, 0.35f, 1.0f, 1.6f },
+        { BlockType::DIAMOND_ORE, TerrainGen::Salt::Diamond,  5,  16,  10, 0.50f, 1.0f, 1.5f },
+    };
+    constexpr float BLOB_EDGE = 0.75f;  // the inner 75% of the radius is solid, the outer ring ragged
+
 
 
     // lowbias32 (Wellons): cheap integer hash with full avalanche
@@ -134,6 +157,12 @@ namespace
     uint32_t ColumnHash(uint32_t seed, uint32_t salt, int x, int z)
     {
         return Hash(seed ^ Hash(salt * 3U + 0x9E3779B9U) ^ Hash(uint32_t(x) ^ Hash(uint32_t(z))));
+    }
+
+    // Per-cell hash in 3D (ore and gravel blobs): the column hash with y mixed in
+    uint32_t CellHash(uint32_t seed, uint32_t salt, int x, int y, int z)
+    {
+        return Hash(ColumnHash(seed, salt, x, z) ^ Hash(uint32_t(y) * 0x85EBCA6BU));
     }
 
     // Top 24 bits as [0, 1): exact in a float
@@ -766,6 +795,61 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             for (int y = height + 1; y <= SEA_LEVEL; ++y)
                 chunk.SetUnchecked(x, y, z, BlockType::WATER);
         }
+
+    // Ores and gravel. Like the trees: every blob that can reach this chunk is rebuilt from its cell's hash, only
+    // blocks inside this chunk are written, and the neighbour writes the rest of the same blob. Runs after the
+    // fill: only STONE is replaced, so dirt, sand, water and cave air stay, and an ore is never left floating
+    for (const Blob& blob : BLOBS)
+    {
+        const int reach = int(std::ceil(blob.rMax));
+        const int cx0 = floorDiv(baseX - reach, blob.cell), cx1 = floorDiv(baseX + CX - 1 + reach, blob.cell);
+        const int cz0 = floorDiv(baseZ - reach, blob.cell), cz1 = floorDiv(baseZ + CZ - 1 + reach, blob.cell);
+        const int cy0 = blob.yMin / blob.cell, cy1 = blob.yMax / blob.cell;
+
+        for (int cx = cx0; cx <= cx1; ++cx)
+            for (int cz = cz0; cz <= cz1; ++cz)
+                for (int cy = cy0; cy <= cy1; ++cy)
+                {
+                    const uint32_t h = CellHash(m_seed, static_cast<uint32_t>(blob.salt), cx, cy, cz);
+                    if (ToUnit(h) >= blob.chance)
+                        continue;
+
+                    // Centre: jitter inside the cell from a second hash (local coords); radius from a third
+                    const uint32_t place = Hash(h);
+                    const int ox = cx * blob.cell + int(place % uint32_t(blob.cell)) - baseX;
+                    const int oy = cy * blob.cell + int((place >> 8) % uint32_t(blob.cell));
+                    const int oz = cz * blob.cell + int((place >> 16) % uint32_t(blob.cell)) - baseZ;
+                    if (oy < blob.yMin || oy > blob.yMax)
+                        continue;
+                    const float r = blob.rMin + (blob.rMax - blob.rMin) * ToUnit(Hash(place));
+                    const float inner = BLOB_EDGE * r;
+
+                    for (int x = std::max(0, ox - reach); x <= std::min(CX - 1, ox + reach); ++x)
+                        for (int z = std::max(0, oz - reach); z <= std::min(CZ - 1, oz + reach); ++z)
+                            for (int y = std::max(1, oy - reach); y <= std::min(CY - 2, oy + reach); ++y)
+                            {
+                                const float d2 = float((x - ox) * (x - ox) + (y - oy) * (y - oy) + (z - oz) * (z - oz));
+                                if (d2 > r * r || chunk.GetUnchecked(x, y, z) != BlockType::STONE)
+                                    continue;
+
+                                // Ragged edge: in the outer ring a per-block dice moves the edge in or out
+                                if (d2 > inner * inner)
+                                {
+                                    const float dice = ToUnit(CellHash(m_seed, static_cast<uint32_t>(Salt::BlobEdge), baseX + x, y, baseZ + z));
+                                    const float edge = r * (BLOB_EDGE + (1.0f - BLOB_EDGE) * dice);
+                                    if (d2 > edge * edge)
+                                        continue;
+                                }
+
+                                // Physics drops gravel only after an edit nearby: over air or water it would hang until then
+                                const BlockType below = chunk.GetUnchecked(x, y - 1, z);
+                                if (blob.block == BlockType::GRAVEL && (below == BlockType::AIR || below == BlockType::WATER))
+                                    continue;
+
+                                chunk.SetUnchecked(x, y, z, blob.block);
+                            }
+                }
+    }
 
     // Trees, part 2: draw the trees found before the fill. Only blocks inside this chunk are written: the
     // neighbour finds the same trees from the same hashes and writes its part, so the halves meet without
