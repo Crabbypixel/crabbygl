@@ -759,10 +759,10 @@ void ChunkMeshBuilder::Build(
     const int chunkWX = chunk.chunkPos.x * CX;
     const int chunkWZ = chunk.chunkPos.y * CZ;
 
-    // Leaves keep the plane they share with another leaf, so a canopy reads as dense foliage instead of a hollow shell
-    const auto keepLeafInnerFace = [](BlockType self, BlockType neighbor, int face) noexcept
-        {
-            return (self == BlockType::OAK_LEAVES || self == BlockType::BIRCH_LEAVES || self == BlockType::SPRUCE_LEAVES) && (neighbor == BlockType::OAK_LEAVES || neighbor == BlockType::BIRCH_LEAVES || neighbor == BlockType::SPRUCE_LEAVES) && (face == TOP || face == POS_X || face == POS_Z);
+    // Any two leaves: exactly one quad per shared plane (the negative-side block's TOP/+X/+Z), whatever the types
+    const auto isLeaves = [](BlockType t) noexcept
+    {
+        return t == BlockType::OAK_LEAVES || t == BlockType::BIRCH_LEAVES || t == BlockType::SPRUCE_LEAVES;
     };
 
     // ================================================================================
@@ -810,14 +810,10 @@ void ChunkMeshBuilder::Build(
                     shouldRenderFace = !((isSolid || isTranslucent) && !(isTranslucent && neighborBlock != blockType));
 
                     if (IsWater(blockType) && IsWater(neighborBlock))
-                    {
                         shouldRenderFace = false;
-                    }
 
-                    if (keepLeafInnerFace(blockType, neighborBlock, face))
-                    {
-                        shouldRenderFace = true;
-                    }
+                    if (isLeaves(blockType) && isLeaves(neighborBlock))
+                        shouldRenderFace = (face == TOP || face == POS_X || face == POS_Z);
                 }
                 else
                 {
@@ -838,14 +834,10 @@ void ChunkMeshBuilder::Build(
                         shouldRenderFace = !((isSolid || isTranslucent) && !(isTranslucent && neighborBlock != blockType));
 
                         if (IsWater(blockType) && IsWater(neighborBlock))
-                        {
                             shouldRenderFace = false;
-                        }
 
-                        if (keepLeafInnerFace(blockType, neighborBlock, face))
-                        {
-                            shouldRenderFace = true;
-                        }
+                        if (isLeaves(blockType) && isLeaves(neighborBlock))
+                            shouldRenderFace = (face == TOP || face == POS_X || face == POS_Z);
                     }
                     else 
                     {

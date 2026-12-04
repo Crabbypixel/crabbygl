@@ -138,6 +138,7 @@ static int GetIconIndex(BlockType t) noexcept
 {
 	switch (t)
 	{
+	// Row 0 (0 - 15)
 	case BlockType::AIR:
 		return 0;
 	case BlockType::GRASS_BLOCK:
@@ -172,6 +173,8 @@ static int GetIconIndex(BlockType t) noexcept
 		return 14;
 	case BlockType::SNOW:
 		return 15;
+
+	// Row 1 (16 - 31)
 	case BlockType::GOLD_ORE:
 		return 16;
 	case BlockType::COAL_ORE:
@@ -211,34 +214,42 @@ static int GetIconIndex(BlockType t) noexcept
 		return 28;
 	case BlockType::CACTUS:
 		return 29;
-
+	
+	// Row 2 (32 - 47)
 	case BlockType::SAPLING:
-		return 48;
+		return 32;
 	case BlockType::ROSE:
-		return 49;
+		return 33;
 	case BlockType::DANDELION:
-		return 50;
+		return 34;
 	case BlockType::OXEYE_DAISY:
-		return 51;
+		return 35;
 	case BlockType::BLUE_ORCHID:
-		return 52;
+		return 36;
 	case BlockType::CORNFLOWER:
-		return 53;
+		return 37;
 
+	// Row 3 (48 - 63)
 	case BlockType::GRASS:
-		return 64;
+		return 48;
 	case BlockType::RED_MUSHROOM:
-		return 65;
+		return 49;
 	case BlockType::BROWN_MUSHROOM:
-		return 66;
+		return 50;
 	case BlockType::RED_TULIP:
-		return 67;
+		return 51;
 	case BlockType::ORANGE_TULIP:
-		return 68;
+		return 52;
 	case BlockType::WHITE_TULIP:
-		return 69;
+		return 53;
 	case BlockType::PINK_TULIP:
-		return 70;
+		return 54;
+
+	// Row 4 (64 - 79)
+	case BlockType::FERN:
+		return 64;
+	case BlockType::DEAD_BUSH:
+		return 65;
 
 	// No mapping exists, return -1
 	default:
