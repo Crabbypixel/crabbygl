@@ -170,8 +170,8 @@ private:
     // Chunk load and unload distance
 
 #ifndef __EMSCRIPTEN__
-    int m_viewDist = 20;
-    int m_unloadDist = 22;
+    int m_viewDist = 16;
+    int m_unloadDist = 18;
 #else
     int m_viewDist = 8;
     int m_unloadDist = 12;

@@ -8,44 +8,44 @@ class Chunk;
 
 enum class BlockType : uint8_t;
 
-// One per world, owned by World. Immutable after construction: every member is const and every
-// method is const, so the gen workers call it concurrently with zero locking. Construction happens
-// in World's ctor, before StartChunkLoadWorkers, so thread start publishes it (happens-before).
-// Never add mutable state (caches, counters) here: that needs per-thread storage or a lock.
+/* One per world, owned by World. Immutable after construction: every member is const and every
+ * method is const, so the gen workers call it concurrently with zero locking. Construction happens
+ * in World's ctor, before StartChunkLoadWorkers, so thread start publishes it.
+ **Never add mutable state (caches, counters) here: that needs per-thread storage or a lock. */
 class TerrainGen
 {
 public:
     // Salts: one per noise layer so layers never share a field
     enum class Salt : uint32_t
     {
-        Height = 1,
-        Continental = 2,
-        Erosion = 3,
+        Height       = 1,
+        Continental  = 2,
+        Erosion      = 3,
         PeaksValleys = 4,
-        Jagged = 5,
-        Density = 6,
-        Grass = 7,
-        Flower = 8,
-        PlantDice = 9,
-        Forest = 10,
-        Tree = 11,
-        Cheese = 12,
-        Spaghetti1 = 13,
-        Spaghetti2 = 14,
-        Entrance1 = 15,      // were Noodle1/2: same fields, new job (worlds change anyway: delete saves/)
-        Entrance2 = 16,
-        Gravel = 17,         // ores and gravel: one salt per kind
-        Coal = 18,
-        Iron = 19,
-        Gold = 20,
-        Diamond = 21,
-        BlobEdge = 22,       // per-block dice for the ragged blob edge
-        Temperature = 23,    // biomes: two slow climate fields
-        Humidity = 24,
-        BiomeJitter = 25     // per-column nudge to both: ragged biome borders
+        Jagged       = 5,
+        Density      = 6,
+        Grass        = 7,
+        Flower       = 8,
+        PlantDice    = 9,
+        Forest       = 10,
+        Tree         = 11,
+        Cheese       = 12,
+        Spaghetti1   = 13,
+        Spaghetti2   = 14,
+        Entrance1    = 15,      // were Noodle1/2: same fields, new job (worlds change anyway: delete saves/)
+        Entrance2    = 16,
+        Gravel       = 17,      // ores and gravel: one salt per kind
+        Coal         = 18,
+        Iron         = 19,
+        Gold         = 20,
+        Diamond      = 21,
+        BlobEdge     = 22,      // per-block dice for the ragged blob edge
+        Temperature  = 23,      // biomes: two slow climate fields
+        Humidity     = 24,
+        BiomeJitter  = 25       // per-column nudge to both: ragged biome borders
     };
 
-    // What grows and what the ground is made of. The terrain shape never depends on it: no seams at borders
+    // What grows and what the ground is made of, the terrain shape never depends on it
     enum class Biome : uint8_t { Plains, Forest, BirchForest, Taiga, Tundra, Desert };
 
     struct Climate
@@ -61,19 +61,17 @@ public:
         float continentalness;
         float erosion;
         float peaksValleys;
-        float offset;       // stage-2 height before 3D density: where density polynomial crosses zero
+        float offset;       // where density polynomial crosses zero
         float squash;       // 3D density squash: low = high overhangs, high= calmer
         int   height;
     };
 
     explicit TerrainGen(uint32_t seed);
-
     TerrainGen(const TerrainGen&) = delete;
     TerrainGen& operator=(const TerrainGen&) = delete;
 
     void GenerateChunk(Chunk& chunk, glm::ivec2 coord) const;
 
-    // Stage-2 height
     [[nodiscard]] int        SurfaceHeight(int wx, int wz) const;
     [[nodiscard]] ColumnInfo SampleColumn(int wx, int wz) const;
     [[nodiscard]] BlockType  GroundCover(int wx, int wz, Biome biome) const;    // Cross blocks that generate at this coord
@@ -97,7 +95,7 @@ private:
     {
         float ox, oy, oz;
 
-        Noise3D(uint32_t seed, Salt salt);
+        Noise3D(uint32_t seed, TerrainGen::Salt salt);
         [[nodiscard]] float Fbm(float x, float y, float z, int octaves) const;
     };
 

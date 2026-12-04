@@ -95,6 +95,7 @@ private:
 	bool isAOEnabled = true;
 	bool shouldDrawAsWireframe = false;
 	bool spectatorMode = false;
+	bool openDebugWindow = true;
 
 	// Profiler
 	bool openProfiler = false;
@@ -628,42 +629,46 @@ public:
 		BlockType raycastHitBlock = m_currentHit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
 		const TerrainGen::ColumnInfo col = world.GetTerrainGen().SampleColumn((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
 
-		ImGui::Begin("Debug Console");
-		ImGui::Text("Hello World!");
-		ImGui::Text("Player Position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
-		ImGui::Text("Held item: %s", GetDef(inventory.GetHeldBlock()).name);
-		ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
-		ImGui::Text("Terrain C %.2f  E %.2f  PV %.2f  offset %.1f  squash %.2f", col.continentalness, col.erosion, col.peaksValleys, col.offset, col.squash);
-		ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
-		ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "Enabled" : "Disabled");
-		ImGui::Text("Advance time? (L to toggle): %s", dayCycle.paused ? "No" : "Yes");
-		ImGui::Text("AO (H to toggle): %s", isAOEnabled ? "Enabled" : "Disabled");
-		ImGui::Text("Spectator mode (X to toggle): %s", spectatorMode ? "True" : "False");
-		ImGui::Text("'K' for Profiler Statistics");
-		//ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
-		//ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
-		//ImGui::Text("Raycast place position: %d %d %d", raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
+		if (openDebugWindow)
+		{
+			ImGui::Begin("Debug Console");
+			ImGui::Text("Hello World!");
+			ImGui::Text("Player Position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
+			ImGui::Text("Held item: %s", GetDef(inventory.GetHeldBlock()).name);
+			ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
+			ImGui::Text("Terrain C %.2f  E %.2f  PV %.2f  offset %.1f  squash %.2f", col.continentalness, col.erosion, col.peaksValleys, col.offset, col.squash);
+			ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
+			ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "Enabled" : "Disabled");
+			ImGui::Text("Advance time? (L to toggle): %s", dayCycle.paused ? "No" : "Yes");
+			ImGui::Text("AO (H to toggle): %s", isAOEnabled ? "Enabled" : "Disabled");
+			ImGui::Text("Spectator mode (X to toggle): %s", spectatorMode ? "True" : "False");
+			ImGui::Text("'K' for Profiler Statistics");
+			//ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
+			//ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
+			//ImGui::Text("Raycast place position: %d %d %d", raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
 
-		float solarAngle = dayCycle.CelestialAngle() * 180.0f / PI;
-		if (solarAngle >= 90.0f && solarAngle <= 270.0f)
-			solarAngle = 180.0f - solarAngle;
-		ImGui::Text("Solar angle: %.2f degrees", solarAngle);
+			float solarAngle = dayCycle.CelestialAngle() * 180.0f / PI;
+			if (solarAngle >= 90.0f && solarAngle <= 270.0f)
+				solarAngle = 180.0f - solarAngle;
+			ImGui::Text("Solar angle: %.2f degrees", solarAngle);
 
-		static int teleportX = 0;
-		static int teleportY = 0;
-		static int teleportZ = 0;
+			static int teleportX = 0;
+			static int teleportY = 0;
+			static int teleportZ = 0;
 
-		ImGui::InputInt("X", &teleportX);
-		ImGui::InputInt("Y", &teleportY);
-		ImGui::InputInt("Z", &teleportZ);
+			ImGui::InputInt("X", &teleportX);
+			ImGui::InputInt("Y", &teleportY);
+			ImGui::InputInt("Z", &teleportZ);
 
-		if (ImGui::Button("Teleport"))
-			player.SetPos(glm::vec3(playerPos.x + teleportX, playerPos.y + teleportY, playerPos.z + teleportZ));
+			if (ImGui::Button("Teleport"))
+				player.SetPos(glm::vec3(playerPos.x + teleportX, playerPos.y + teleportY, playerPos.z + teleportZ));
 
-		ImGui::SliderFloat("Time of day", &dayCycle.time, 0.0f, 0.999f);
-		ImGui::SliderFloat("Min light", &minLight, 0.05f, 1.0f);
+			ImGui::SliderFloat("Time of day", &dayCycle.time, 0.0f, 0.999f);
+			ImGui::SliderFloat("Min light", &minLight, 0.05f, 1.0f);
 
-		ImGui::End();
+			ImGui::End();
+		}
+
 		if(openProfiler)
 			DrawProfilerWindow();
 		ImGui::Render();
@@ -835,6 +840,9 @@ public:
 		// Toggle spectator mode
 		if (GetKey('X').bPressed)
 			spectatorMode = !spectatorMode;
+
+		if (GetKey(GLFW_KEY_F3).bPressed)
+			openDebugWindow = !openDebugWindow;
 
 		RequestCursor(bIsPaused || inventory.IsOpen());
 	}
@@ -1029,9 +1037,13 @@ int main()
 
 /*
 * To be added in Github:
-* https://www.reddit.com/r/gamedev/comments/2iru8i/fast_flood_fill_lighting_in_a_blocky_voxel_game/
-* https://0fps.net/2013/07/03/ambient-occlusion-for-minecraft-like-worlds/
-* https://learnopengl.com/
-* https://www.youtube.com/watch?v=ob3VwY4JyzE
-* https://www.youtube.com/watch?v=qnGoGq7DWMc
+* Lighting: https://www.reddit.com/r/gamedev/comments/2iru8i/fast_flood_fill_lighting_in_a_blocky_voxel_game/
+* Ambient Occlusion: https://0fps.net/2013/07/03/ambient-occlusion-for-minecraft-like-worlds/
+* OpenGL: https://learnopengl.com/
+* 
+* Binary Greedy Meshing: https://www.youtube.com/watch?v=qnGoGq7DWMc
+* 
+* Terrain:
+* https://www.youtube.com/watch?v=ob3VwY4JyzE (Mojang developer Henrik Kniberg explaining how Minecraft terrain works in a high-level)
+* https://www.redblobgames.com/maps/terrain-from-noise/ (Perlin noise and world generation)
 */

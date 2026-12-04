@@ -59,17 +59,17 @@ namespace
 
     // Surface constants
     constexpr int   DIRT_DEPTH = 3;
-    constexpr int   BEACH_HEIGHT = 1;              // land up to SEA_LEVEL + this is sand
-    constexpr float BEACH_CONT = 0.20f;          // sand only seaward of this C: lakes/rivers sit further inland, keep grass banks
-    constexpr float BEACH_EROSION = 0.06f;          // sand only on worn-down (flat) coasts: about half of all coastline
-    constexpr int   SHORE_DEPTH = 4;              // shallows this deep copy the shore type (sand/dirt/gravel), deeper = sand
-    constexpr float STONY_EROSION = -0.4f;          // rugged coasts below this: bare stone shore, gravel shallows
-    constexpr int   STONE_LINE = 150;            // bare stone above this
-    constexpr int   GRAVEL_DEPTH = 24;             // sea floor deeper than this below sea level is gravel
-    constexpr int   CLIFF_SLOPE = 3;              // height step to a neighbour >= this = cliff, bare stone
+    constexpr int   BEACH_HEIGHT = 1;          // land up to SEA_LEVEL + this is sand
+    constexpr float BEACH_CONT = 0.20f;        // sand only seaward of this C: lakes/rivers sit further inland, keep grass banks
+    constexpr float BEACH_EROSION = 0.06f;     // sand only on worn-down (flat) coasts: about half of all coastline
+    constexpr int   SHORE_DEPTH = 4;           // shallows this deep copy the shore type (sand/dirt/gravel), deeper = sand
+    constexpr float STONY_EROSION = -0.4f;     // rugged coasts below this: bare stone shore, gravel seabeds
+    constexpr int   STONE_LINE = 150;          // bare stone above this
+    constexpr int   GRAVEL_DEPTH = 24;         // sea floor deeper than this below sea level is gravel
+    constexpr int   CLIFF_SLOPE = 3;           // height step to a neighbour >= this = cliff, bare stone
     constexpr int   SNOW_LINE = 155;           // snow caps on ground above this at temperature 0 ...
-    constexpr int   SNOW_LINE_TEMP = 25;            // ... this much lower at -1 (cold), higher at +1 (hot)
-    constexpr int   CLAY_DEPTH = 2;             // lake and river beds deeper than this are clay
+    constexpr int   SNOWLINE_TEMP_FACTOR = 25; // ... this much lower at -1 (cold), higher at +1 (hot)
+    constexpr int   CLAY_DEPTH = 2;            // lake and river beds deeper than this are clay
 
     // Ground cover
     constexpr float GRASS_FREQ = 1.0f / 96.0f;  // meadow size: dense and bare patches roughly 10 blocks across
@@ -141,18 +141,18 @@ namespace
 
     // Each blob only replaces STONE, so where two overlap the earlier row wins: the order is part of the world
     constexpr Blob BLOBS[] = {
-        //  block                   salt                    yMin  yMax  cell chance  rMin  rMax
-        { BlockType::GRAVEL,      TerrainGen::Salt::Gravel,   5,  90,  16, 0.50f, 2.0f, 3.2f },
-        { BlockType::COAL_ORE,    TerrainGen::Salt::Coal,     5, 130,   8, 0.30f, 1.5f, 2.2f },
-        { BlockType::IRON_ORE,    TerrainGen::Salt::Iron,     5,  64,   8, 0.25f, 1.3f, 1.8f },
-        { BlockType::GOLD_ORE,    TerrainGen::Salt::Gold,     5,  32,  10, 0.35f, 1.0f, 1.6f },
-        { BlockType::DIAMOND_ORE, TerrainGen::Salt::Diamond,  5,  16,  10, 0.50f, 1.0f, 1.5f },
+        //      block                      salt             yMin  yMax  cell chance  rMin  rMax
+        { BlockType::GRAVEL,      TerrainGen::Salt::Gravel,   5,   90,   16,  0.50f, 2.0f, 3.2f },
+        { BlockType::COAL_ORE,    TerrainGen::Salt::Coal,     5,  130,    8,  0.30f, 1.5f, 2.2f },
+        { BlockType::IRON_ORE,    TerrainGen::Salt::Iron,     5,   64,    8,  0.25f, 1.3f, 1.8f },
+        { BlockType::GOLD_ORE,    TerrainGen::Salt::Gold,     5,   32,   10,  0.35f, 1.0f, 1.6f },
+        { BlockType::DIAMOND_ORE, TerrainGen::Salt::Diamond,  5,   16,   10,  0.50f, 1.0f, 1.5f },
     };
     constexpr float BLOB_EDGE = 0.75f;  // the inner 75% of the radius is solid, the outer ring ragged
 
 
 
-    // lowbias32 (Wellons): cheap integer hash with full avalanche
+    // lowbias32 (Wellons): cheap integer hash with almost full avalanche
     constexpr uint32_t Hash(uint32_t x)
     {
         x ^= x >> 16; x *= 0x7feb352dU;
@@ -184,7 +184,7 @@ namespace
         return Hash(ColumnHash(seed, salt, x, z) ^ Hash(uint32_t(y) * 0x85EBCA6BU));
     }
 
-    // Top 24 bits as [0, 1): exact in a float
+    // Turns a 32-bit hash into a random float between 0 and 1
     float ToUnit(uint32_t h) { return float(h >> 8) * (1.0f / 16777216.0f); }
 
     // Per-column dice in [0, 1)
@@ -208,7 +208,7 @@ namespace
      * (Minecraft calls the unfolded noise "weirdness" and reuses it for biome variants) */
     float FoldPeaksValleys(float n) { return 1.0f - std::abs(3.0f * std::abs(n) - 2.0f); }
 
-    // A tiny Whittaker diagram: cold first, then hot and dry, then by humidity
+    // Cold first, then hot and dry, then by humidity
     TerrainGen::Biome PickBiome(float t, float h)
     {
         using Biome = TerrainGen::Biome;
@@ -222,11 +222,11 @@ namespace
 
     // Surface material from height, local steepness, continentalness, erosion and climate
     // Beaches need all three of: ocean coast (low C), near sea level, flat worn-down land (high E)
-    // Erosion varies over ~500 blocks, so coasts alternate: long beaches, grass banks, stony shores
+    // Erosion varies over 500 blocks, so coasts alternate: long beaches, grass banks, stony shores
     BlockType SurfaceBlock(int height, int slope, float cont, float erosion, const TerrainGen::Climate& climate)
     {
         constexpr int SEA = SEA_LEVEL;
-        const bool oceanCoast = cont < BEACH_CONT;
+        const bool oceanCoast = cont < BEACH_CONT;      // if C here is below this threshold, then this is definitely an ocean coast
 
         if (height < SEA)   // under water
         {
@@ -238,23 +238,35 @@ namespace
             return erosion > BEACH_EROSION ? BlockType::SAND : BlockType::DIRT;
         }
 
+        // ----- Above sea level -----
+        // Decide whether a coastal surface block is either sand or stone
         if (oceanCoast && height <= SEA + BEACH_HEIGHT)
         {
-            if (erosion < STONY_EROSION)                return BlockType::STONE;    // stony shore
+            if (erosion < STONY_EROSION)                return BlockType::STONE;    // stony shore (rocky coastline)
             if (erosion > BEACH_EROSION && slope <= 1)  return BlockType::SAND;     // beach
         }
 
+        // ----- Inland surface blocks -----
         const bool cliff = slope >= CLIFF_SLOPE;
-        const int  snowLine = SNOW_LINE + int(std::lround(SNOW_LINE_TEMP * climate.temperature));
-        if (height >= snowLine && !cliff)       return BlockType::SNOW;         // snow caps, any biome
+        const int  snowLine = SNOW_LINE + int(std::lround(SNOWLINE_TEMP_FACTOR * climate.temperature));
+
+        if (height >= snowLine && !cliff) 
+            return BlockType::SNOW;         // snow caps, any biome due to high height
+
+        // Desert: sand and sandstone just like grass and stone
         if (climate.biome == TerrainGen::Biome::Desert && height < STONE_LINE)
             return cliff ? BlockType::SANDSTONE : BlockType::SAND;
-        if (height >= STONE_LINE || cliff)      return BlockType::STONE;
-        if (climate.biome == TerrainGen::Biome::Tundra) return BlockType::SNOW;
+
+        if (height >= STONE_LINE || cliff)
+            return BlockType::STONE;
+
+        if (climate.biome == TerrainGen::Biome::Tundra)
+            return BlockType::SNOW;
+        
         return BlockType::GRASS_BLOCK;
     }
 
-    // What SurfaceBlock gives on flat land below the tree line: the tree rule's ground
+    // Default ground cover for a biome
     BlockType GroundOf(TerrainGen::Biome biome)
     {
         switch (biome)
@@ -265,33 +277,33 @@ namespace
         }
     }
 
-    // Tree species per biome: how forested (added to the forest noise) and the birch share of the trees
-    struct TreeMix { float forestBias; float birchShare; bool spruce; };
-    TreeMix TreeMixOf(TerrainGen::Biome biome)
-    {
-        switch (biome)
-        {
-        case TerrainGen::Biome::Plains:      return { -0.35f, 0.1f, false };   // the odd lone oak
-        case TerrainGen::Biome::Forest:      return { 0.10f, 0.3f, false };   // oak with some birch
-        case TerrainGen::Biome::BirchForest: return { 0.10f, 1.0f, false };
-        case TerrainGen::Biome::Taiga:       return { 0.00f, 0.0f, true };
-        case TerrainGen::Biome::Tundra:      return { -0.45f, 0.0f, true };   // sparse spruce on snow
-        default:                             return { -9.0f,  0.0f, false };   // desert: none
-        }
-    }
-
-    // Block below surface: DIRT_DEPTH of these, then stone (sand gets DIRT_DEPTH of sandstone first, see the fill)
+    // Returns the block type that goes under the surface block, for a few blocks down
     BlockType SubsurfaceBlock(BlockType surface, int height)
     {
         switch (surface)
         {
-        case BlockType::GRASS_BLOCK: return BlockType::DIRT;
-        case BlockType::SNOW:        return height >= STONE_LINE ? BlockType::STONE : BlockType::DIRT;   // caps sit on rock
-        case BlockType::DIRT:
-        case BlockType::CLAY:
-        case BlockType::SAND:
-        case BlockType::GRAVEL:      return surface;
-        default:                     return BlockType::STONE;
+            case BlockType::GRASS_BLOCK: return BlockType::DIRT;
+            case BlockType::SNOW:        return height >= STONE_LINE ? BlockType::STONE : BlockType::DIRT;   // snow caps sit on rock
+            case BlockType::DIRT:
+            case BlockType::CLAY:
+            case BlockType::SAND:
+            case BlockType::GRAVEL:      return surface;            // sand, gravel, clay and dirt are their own subsurface
+            default:                     return BlockType::STONE;
+        }
+    }
+
+    // Tree species per biome: how forested (added to the forest noise) and the birch share of the trees
+    struct TreeMix { float forestNoiseOffset; float birchShare; bool hasSpruce; };
+    TreeMix TreeMixOf(TerrainGen::Biome biome)
+    {
+        switch (biome)
+        {
+            case TerrainGen::Biome::Plains:      return {-0.35f, 0.1f, false };   // the odd lone oak
+            case TerrainGen::Biome::Forest:      return { 0.10f, 0.3f, false };   // oak with some birch
+            case TerrainGen::Biome::BirchForest: return { 0.10f, 1.0f, false };
+            case TerrainGen::Biome::Taiga:       return { 0.00f, 0.0f,  true };
+            case TerrainGen::Biome::Tundra:      return {-0.45f, 0.0f,  true };   // sparse spruce on snow
+            default:                             return {-9.0f,  0.0f, false };   // desert: none
         }
     }
 }
@@ -321,7 +333,7 @@ float TerrainGen::Noise2D::Fbm(float x, float z, int octaves, float lacunarity, 
     return sum / norm;
 }
 
-// Ridged multifractal-lite: 1 - |n| per octave, squared to sharpen crests, outputs 0..1
+// Combines multiple octaves of noise to create sharp, ridge-like terrain features (refer: https://www.redblobgames.com/maps/terrain-from-noise/)
 float TerrainGen::Noise2D::RidgedFbm(float x, float z, int octaves) const
 {
     float sum = 0.0f, amp = 1.0f, freq = 1.0f, norm = 0.0f;
@@ -381,6 +393,7 @@ TerrainGen::Spline::Spline(std::initializer_list<glm::vec2> points) : m_points(p
     }
 }
 
+// Returns the interpolated Y-value of the spline for a given X-value
 float TerrainGen::Spline::Eval(float x) const
 {
     if (x <= m_points.front().x) return m_points.front().y;
@@ -401,8 +414,6 @@ float TerrainGen::Spline::Eval(float x) const
 }
 
 // ----- TerrainGen -----
-// The splines ARE the knobs: move the dots, rebuild, delete saves/, fly.
-// x = noise value (-1..1). y = see member comment in TerrainGen.h
 TerrainGen::TerrainGen(uint32_t seed)
     : m_seed(seed),
     m_continentalNoise(seed, Salt::Continental), m_erosionNoise(seed, Salt::Erosion),
@@ -420,47 +431,47 @@ TerrainGen::TerrainGen(uint32_t seed)
         { -0.18f,  42.0f },      // continental slope
         { -0.10f,  54.0f },      // shelf
         { -0.05f,  60.0f },      // shallows: short, the coast drops off quickly
-        { 0.00f,  64.0f },      // coastline (sea = 62)
-        { 0.25f,  70.0f },      // lowlands
-        { 0.30f,  82.0f },      // Kniberg's step: jump onto a plateau...
-        { 0.55f,  86.0f },      // ...that stays flat
-        { 1.00f, 100.0f } }),   // far inland
-        m_inland({                  // continentalness -> 0..1
-            { -1.00f, 0.0f },
-            { -0.10f, 0.0f },        // no mountains rising out of the sea
-            { 0.10f, 0.5f },
-            { 0.40f, 1.0f },
-            { 1.00f, 1.0f } }),
-            m_relief({                  // erosion -> amplitude in blocks
-                { -1.00f, 95.0f },       // low erosion: big mountains
-                { -0.50f, 60.0f },
-                { -0.15f, 28.0f },
-                { 0.25f, 10.0f },
-                { 0.60f,  4.0f },
-                { 1.00f,  2.0f } }),    // high erosion: flat no matter what
-                m_peaksValleys({            // PV -> multiplier on relief
-                    { -1.00f, -0.55f },      // valley floor: cuts below base, under sea level = rivers/lakes
-                    { -0.40f, -0.10f },
-                    { 0.00f,  0.15f },
-                    { 0.40f,  0.55f },
-                    { 1.00f,  1.00f } }),   // summit
-                    m_squash({                  // erosion -> squash (3D density). Below ~2.8 overhangs become possible
-                        { -1.00f, 0.30f },       // low erosion: big mountains go mad
-                        { -0.50f, 0.45f },
-                        { -0.15f, 1.20f },       // hills: an occasional ledge
-                        { 0.25f, 3.00f },
-                        { 1.00f, 4.00f } }),    // flat regions: calm
-                        m_grassChance({             // grass noise -> chance of a grass plant per grass block
-                            { -1.00f, 0.00f },       // bare patches
-                            { -0.30f, 0.05f },
-                            { 0.30f, 0.30f },
-                            { 1.00f, 0.60f } }),    // lush meadow
-                            m_treeChance({              // forest noise -> chance per 5x5 cell
-                                { -1.00f, 0.00f },
-                                { -0.20f, 0.02f },       // open land: the odd lone tree
-                                { 0.20f, 0.25f },       // forest edge
-                                { 0.60f, 0.70f },
-                                { 1.00f, 0.90f } })     // dense forest
+        { 0.00f,  64.0f },       // coastline (sea = 62)
+        { 0.25f,  70.0f },       // lowlands
+        { 0.30f,  82.0f },       // Kniberg's step: jump onto a plateau...
+        { 0.55f,  86.0f },       // ...that stays flat
+        { 1.00f, 100.0f } }),    // far inland
+    m_inland({                   // continentalness -> 0..1
+        { -1.00f, 0.0f },
+        { -0.10f, 0.0f },        // no mountains rising out of the sea
+        { 0.10f, 0.5f },
+        { 0.40f, 1.0f },
+        { 1.00f, 1.0f } }),
+    m_relief({                   // erosion -> amplitude in blocks
+        { -1.00f, 95.0f },       // low erosion: big mountains
+        { -0.50f, 60.0f },
+        { -0.15f, 28.0f },
+        { 0.25f, 10.0f },
+        { 0.60f,  4.0f },
+        { 1.00f,  2.0f } }),     // high erosion: flat no matter what
+    m_peaksValleys({             // PV -> multiplier on relief
+        { -1.00f, -0.55f },      // valley floor: cuts below base, under sea level = rivers/lakes
+        { -0.40f, -0.10f },
+        { 0.00f,  0.15f },
+        { 0.40f,  0.55f },
+        { 1.00f,  1.00f } }),    // summit
+    m_squash({                   // erosion -> squash (3D density). Below ~2.8 overhangs become possible
+        { -1.00f, 0.30f },       // low erosion: big mountains go mad
+        { -0.50f, 0.45f },
+        { -0.15f, 1.20f },       // hills: an occasional ledge
+        { 0.25f, 3.00f },
+        { 1.00f, 4.00f } }),     // flat regions: calm
+    m_grassChance({              // grass noise -> chance of a grass plant per grass block
+        { -1.00f, 0.00f },       // bare patches
+        { -0.30f, 0.05f },
+        { 0.30f, 0.30f },
+        { 1.00f, 0.60f } }),     // lush meadow
+    m_treeChance({               // forest noise -> chance per 5x5 cell
+        { -1.00f, 0.00f },
+        { -0.20f, 0.02f },       // open land: the odd lone tree
+        { 0.20f, 0.25f },        // forest edge
+        { 0.60f, 0.70f },
+        { 1.00f, 0.90f } })      // dense forest
 {
 }
 
@@ -719,7 +730,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
             const float forest = Stretch(m_forestNoise.Fbm(float(baseX + lx) * FOREST_FREQ, float(baseZ + lz) * FOREST_FREQ, FOREST_OCT, 2.0f, 0.5f));
             const TreeMix mix = TreeMixOf(climateAt(lx, lz).biome);    // the biome at the trunk decides: both chunks agree
 
-            if (ToUnit(h) >= m_treeChance.Eval(forest + mix.forestBias))
+            if (ToUnit(h) >= m_treeChance.Eval(forest + mix.forestNoiseOffset))
                 continue;
 
             // Ground from the heightmap alone, no block reads: also asked about neighbour columns.
@@ -729,7 +740,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
                 continue;
 
             // Species from a hash of its own, so it doesn't correlate with the jitter or the canopy bits
-            const Species species = mix.spruce ? Species::Spruce
+            const Species species = mix.hasSpruce ? Species::Spruce
                 : ToUnit(Hash(h ^ 0x5BD1E995U)) < mix.birchShare ? Species::Birch : Species::Oak;
             trees.push_back({ lx, lz, ground, h, species });
             if (lx >= 0 && lx < CX && lz >= 0 && lz < CZ)
