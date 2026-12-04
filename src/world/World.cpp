@@ -215,18 +215,18 @@ bool World::PlaceBlock(const RaycastHit& hit, BlockType type)
     if (IsSolid(target.x, target.y, target.z))
         return false;
 
-    // Log blocks have directional variants based on placement face
-    const bool isLog = type == BlockType::TREE_LOG_Y ||
-                       type == BlockType::TREE_LOG_X ||
-                       type == BlockType::TREE_LOG_Z;
+    auto orientLog = [&](BlockType x, BlockType y, BlockType z) -> bool {
+        if (type != x && type != y && type != z)
+            return false;
 
-    if (isLog)
-    {
-        type =
-            hit.normal.x != 0 ? BlockType::TREE_LOG_X :
-            hit.normal.z != 0 ? BlockType::TREE_LOG_Z :
-            BlockType::TREE_LOG_Y;
-    }
+		type = (hit.normal.x != 0) ? x : (hit.normal.z != 0) ? z : y;
+        return true;
+    };
+
+    // Log blocks have directional variants based on placement face
+    orientLog(BlockType::OAK_LOG_X, BlockType::OAK_LOG_Y, BlockType::OAK_LOG_Z) ||
+        orientLog(BlockType::BIRCH_LOG_X, BlockType::BIRCH_LOG_Y, BlockType::BIRCH_LOG_Z) ||
+        orientLog(BlockType::SPRUCE_LOG_X, BlockType::SPRUCE_LOG_Y, BlockType::SPRUCE_LOG_Z);
 
     SetBlock(target.x, target.y, target.z, type);
 

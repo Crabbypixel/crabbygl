@@ -882,7 +882,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 
                     // Leaves only fill air: never into terrain, never over another tree's log
                     if (chunk.GetUnchecked(x, yTop + dy, z) == BlockType::AIR)
-                        chunk.SetUnchecked(x, yTop + dy, z, BlockType::TREE_LEAVES);
+                        chunk.SetUnchecked(x, yTop + dy, z, BlockType::OAK_LEAVES);
                 }
         }
 
@@ -891,7 +891,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 
         // Logs always win (over a neighbour's leaves too): the result doesn't depend on which tree came first
         for (int y = ground + 1; y <= yTop; ++y)
-            chunk.SetUnchecked(lx, y, lz, BlockType::TREE_LOG_Y);
+            chunk.SetUnchecked(lx, y, lz, BlockType::OAK_LOG_Y);
         chunk.SetUnchecked(lx, ground, lz, BlockType::DIRT);    // no grass under a trunk
     }
 

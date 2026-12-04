@@ -152,11 +152,11 @@ static int GetIconIndex(BlockType t) noexcept
 		return 5;
 	case BlockType::BRICK:
 		return 6;
-	case BlockType::TREE_LEAVES:
+	case BlockType::OAK_LEAVES:
 		return 7;
-	case BlockType::TREE_LOG_Y:
-	case BlockType::TREE_LOG_X:
-	case BlockType::TREE_LOG_Z:
+	case BlockType::OAK_LOG_Y:
+	case BlockType::OAK_LOG_X:
+	case BlockType::OAK_LOG_Z:
 		return 8;
 	case BlockType::STONE:
 		return 9;
@@ -170,7 +170,8 @@ static int GetIconIndex(BlockType t) noexcept
 		return 13;
 	case BlockType::GLOWSTONE:
 		return 14;
-
+	case BlockType::SNOW:
+		return 15;
 	case BlockType::GOLD_ORE:
 		return 16;
 	case BlockType::COAL_ORE:
@@ -190,6 +191,26 @@ static int GetIconIndex(BlockType t) noexcept
 		return 20;
 	case BlockType::WATER:
 		return 21;
+	case BlockType::ICE:
+		return 22;
+	case BlockType::CLAY:
+		return 23;
+	case BlockType::SANDSTONE:
+		return 24;
+	case BlockType::SPRUCE_LOG_X:
+	case BlockType::SPRUCE_LOG_Y:
+	case BlockType::SPRUCE_LOG_Z:
+		return 25;
+	case BlockType::SPRUCE_LEAVES:
+		return 26;
+	case BlockType::BIRCH_LOG_X:
+	case BlockType::BIRCH_LOG_Y:
+	case BlockType::BIRCH_LOG_Z:
+		return 27;
+	case BlockType::BIRCH_LEAVES:
+		return 28;
+	case BlockType::CACTUS:
+		return 29;
 
 	case BlockType::SAPLING:
 		return 48;
@@ -197,6 +218,12 @@ static int GetIconIndex(BlockType t) noexcept
 		return 49;
 	case BlockType::DANDELION:
 		return 50;
+	case BlockType::OXEYE_DAISY:
+		return 51;
+	case BlockType::BLUE_ORCHID:
+		return 52;
+	case BlockType::CORNFLOWER:
+		return 53;
 
 	case BlockType::GRASS:
 		return 64;
@@ -204,6 +231,15 @@ static int GetIconIndex(BlockType t) noexcept
 		return 65;
 	case BlockType::BROWN_MUSHROOM:
 		return 66;
+	case BlockType::RED_TULIP:
+		return 67;
+	case BlockType::ORANGE_TULIP:
+		return 68;
+	case BlockType::WHITE_TULIP:
+		return 69;
+	case BlockType::PINK_TULIP:
+		return 70;
+
 	// No mapping exists, return -1
 	default:
 		std::cerr << "Unknown block type: " << (int)t << '\n';

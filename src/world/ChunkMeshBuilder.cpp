@@ -761,9 +761,8 @@ void ChunkMeshBuilder::Build(
 
     // Leaves keep the plane they share with another leaf, so a canopy reads as dense foliage instead of a hollow shell
     const auto keepLeafInnerFace = [](BlockType self, BlockType neighbor, int face) noexcept
-    {
-        return self == BlockType::TREE_LEAVES && neighbor == BlockType::TREE_LEAVES
-            && (face == TOP || face == POS_X || face == POS_Z);
+        {
+            return (self == BlockType::OAK_LEAVES || self == BlockType::BIRCH_LEAVES || self == BlockType::SPRUCE_LEAVES) && (neighbor == BlockType::OAK_LEAVES || neighbor == BlockType::BIRCH_LEAVES || neighbor == BlockType::SPRUCE_LEAVES) && (face == TOP || face == POS_X || face == POS_Z);
     };
 
     // ================================================================================
