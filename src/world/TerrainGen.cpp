@@ -67,6 +67,9 @@ namespace
     constexpr int   STONE_LINE = 150;            // bare stone above this
     constexpr int   GRAVEL_DEPTH = 24;             // sea floor deeper than this below sea level is gravel
     constexpr int   CLIFF_SLOPE = 3;              // height step to a neighbour >= this = cliff, bare stone
+    constexpr int   SNOW_LINE = 155;           // snow caps on ground above this at temperature 0 ...
+    constexpr int   SNOW_LINE_TEMP = 25;            // ... this much lower at -1 (cold), higher at +1 (hot)
+    constexpr int   CLAY_DEPTH = 2;             // lake and river beds deeper than this are clay
 
     // Ground cover
     constexpr float GRASS_FREQ = 1.0f / 96.0f;  // meadow size: dense and bare patches roughly 10 blocks across
@@ -74,6 +77,20 @@ namespace
     constexpr int   PLANT_OCT = 2;             // patches only, no fine detail needed
     constexpr float FLOWER_PATCH = 0.85f;         // |flower noise| above this = inside a patch; higher = fewer, smaller patches
     constexpr float FLOWER_DENSITY = 0.3f;          // chance a column inside a patch has flower
+    constexpr float ORCHID_CHANCE = 0.08f;         // grass right by the water: share with a blue orchid
+    constexpr float CACTUS_CHANCE = 0.006f;        // desert sand: share of columns with a cactus ...
+    constexpr float DEAD_BUSH_CHANCE = 0.012f;     // ... and with a dead bush
+
+    // Biomes: two slow climate fields pick one per column. A biome is a few hundred blocks across
+    constexpr float CLIMATE_FREQ = 1.0f / 1024.0f;
+    constexpr int   CLIMATE_OCT = 2;
+    constexpr float BIOME_JITTER = 0.03f;           // per-column nudge: a border is a ragged band a few blocks wide
+    constexpr float TUNDRA_T = -0.55f;          // colder than this: snowy tundra
+    constexpr float TAIGA_T = -0.25f;          // colder than this: taiga
+    constexpr float DESERT_T = 0.35f;           // hotter than this and drier than DESERT_H: desert
+    constexpr float DESERT_H = -0.1f;
+    constexpr float BIRCH_H = 0.5f;           // temperate and wetter than this: birch forest
+    constexpr float FOREST_H = 0.1f;           // temperate and wetter than this: forest; else plains
 
     // Trees
     constexpr int   TREE_CELL = 5;                // one tree candidate per 5x5 cell: max density, even spacing
@@ -83,7 +100,9 @@ namespace
     constexpr int   TREE_LINE = 130;              // no trees on ground at or above this
     constexpr int   TRUNK_MIN = 4;                // logs: TRUNK_MIN .. TRUNK_MIN + 2
     constexpr int   LEAF_RADIUS = 2;                // widest canopy layer reaches this far from the trunk
+    constexpr int   SPRUCE_MIN = 6;                // spruce trunk: SPRUCE_MIN .. SPRUCE_MIN + 3 logs
     static_assert(TREE_LINE <= STONE_LINE, "tree rule assumes ground below the tree line is grass");
+    static_assert(SNOW_LINE - SNOW_LINE_TEMP >= TREE_LINE, "snow caps must stay above the tree line");
 
 
     // Caves
@@ -189,11 +208,22 @@ namespace
      * (Minecraft calls the unfolded noise "weirdness" and reuses it for biome variants) */
     float FoldPeaksValleys(float n) { return 1.0f - std::abs(3.0f * std::abs(n) - 2.0f); }
 
-    // Surface material from height, local steepness, continentalness and erosion
+    // A tiny Whittaker diagram: cold first, then hot and dry, then by humidity
+    TerrainGen::Biome PickBiome(float t, float h)
+    {
+        using Biome = TerrainGen::Biome;
+        if (t < TUNDRA_T)                   return Biome::Tundra;
+        if (t < TAIGA_T)                    return Biome::Taiga;
+        if (t > DESERT_T && h < DESERT_H)   return Biome::Desert;
+        if (h > BIRCH_H)                    return Biome::BirchForest;
+        if (h > FOREST_H)                   return Biome::Forest;
+        return Biome::Plains;
+    }
+
+    // Surface material from height, local steepness, continentalness, erosion and climate
     // Beaches need all three of: ocean coast (low C), near sea level, flat worn-down land (high E)
     // Erosion varies over ~500 blocks, so coasts alternate: long beaches, grass banks, stony shores
-    // Biomes will replace this
-    BlockType SurfaceBlock(int height, int slope, float cont, float erosion)
+    BlockType SurfaceBlock(int height, int slope, float cont, float erosion, const TerrainGen::Climate& climate)
     {
         constexpr int SEA = SEA_LEVEL;
         const bool oceanCoast = cont < BEACH_CONT;
@@ -202,7 +232,7 @@ namespace
         {
             const int depth = SEA - height;
             if (depth > GRAVEL_DEPTH)   return BlockType::GRAVEL;
-            if (!oceanCoast)            return BlockType::DIRT;         // lake / river bed
+            if (!oceanCoast)            return depth > CLAY_DEPTH ? BlockType::CLAY : BlockType::DIRT;  // lake / river bed
             if (depth > SHORE_DEPTH)    return BlockType::SAND;         // open sea floor
             if (erosion < STONY_EROSION) return BlockType::GRAVEL;      // shallows match the shore above
             return erosion > BEACH_EROSION ? BlockType::SAND : BlockType::DIRT;
@@ -214,17 +244,51 @@ namespace
             if (erosion > BEACH_EROSION && slope <= 1)  return BlockType::SAND;     // beach
         }
 
-        if (height >= STONE_LINE || slope >= CLIFF_SLOPE)   return BlockType::STONE;
+        const bool cliff = slope >= CLIFF_SLOPE;
+        const int  snowLine = SNOW_LINE + int(std::lround(SNOW_LINE_TEMP * climate.temperature));
+        if (height >= snowLine && !cliff)       return BlockType::SNOW;         // snow caps, any biome
+        if (climate.biome == TerrainGen::Biome::Desert && height < STONE_LINE)
+            return cliff ? BlockType::SANDSTONE : BlockType::SAND;
+        if (height >= STONE_LINE || cliff)      return BlockType::STONE;
+        if (climate.biome == TerrainGen::Biome::Tundra) return BlockType::SNOW;
         return BlockType::GRASS_BLOCK;
     }
 
-    // Block below surface
-    BlockType SubsurfaceBlock(BlockType surface)
+    // What SurfaceBlock gives on flat land below the tree line: the tree rule's ground
+    BlockType GroundOf(TerrainGen::Biome biome)
+    {
+        switch (biome)
+        {
+        case TerrainGen::Biome::Tundra: return BlockType::SNOW;
+        case TerrainGen::Biome::Desert: return BlockType::SAND;
+        default:                        return BlockType::GRASS_BLOCK;
+        }
+    }
+
+    // Tree species per biome: how forested (added to the forest noise) and the birch share of the trees
+    struct TreeMix { float forestBias; float birchShare; bool spruce; };
+    TreeMix TreeMixOf(TerrainGen::Biome biome)
+    {
+        switch (biome)
+        {
+        case TerrainGen::Biome::Plains:      return { -0.35f, 0.1f, false };   // the odd lone oak
+        case TerrainGen::Biome::Forest:      return { 0.10f, 0.3f, false };   // oak with some birch
+        case TerrainGen::Biome::BirchForest: return { 0.10f, 1.0f, false };
+        case TerrainGen::Biome::Taiga:       return { 0.00f, 0.0f, true };
+        case TerrainGen::Biome::Tundra:      return { -0.45f, 0.0f, true };   // sparse spruce on snow
+        default:                             return { -9.0f,  0.0f, false };   // desert: none
+        }
+    }
+
+    // Block below surface: DIRT_DEPTH of these, then stone (sand gets DIRT_DEPTH of sandstone first, see the fill)
+    BlockType SubsurfaceBlock(BlockType surface, int height)
     {
         switch (surface)
         {
         case BlockType::GRASS_BLOCK: return BlockType::DIRT;
+        case BlockType::SNOW:        return height >= STONE_LINE ? BlockType::STONE : BlockType::DIRT;   // caps sit on rock
         case BlockType::DIRT:
+        case BlockType::CLAY:
         case BlockType::SAND:
         case BlockType::GRAVEL:      return surface;
         default:                     return BlockType::STONE;
@@ -345,6 +409,7 @@ TerrainGen::TerrainGen(uint32_t seed)
     m_peaksValleysNoise(seed, Salt::PeaksValleys), m_detailNoise(seed, Salt::Height),
     m_jaggedNoise(seed, Salt::Jagged), m_grassNoise(seed, Salt::Grass),
     m_flowerNoise(seed, Salt::Flower), m_forestNoise(seed, Salt::Forest),
+    m_temperatureNoise(seed, Salt::Temperature), m_humidityNoise(seed, Salt::Humidity),
     m_densityNoise(seed, Salt::Density), m_cheeseNoise(seed, Salt::Cheese),
     m_spaghettiNoise1(seed, Salt::Spaghetti1), m_spaghettiNoise2(seed, Salt::Spaghetti2),
     m_entranceNoise1(seed, Salt::Entrance1), m_entranceNoise2(seed, Salt::Entrance2),
@@ -441,23 +506,75 @@ int TerrainGen::SurfaceHeight(int wx, int wz) const
     return SampleColumn(wx, wz).height;
 }
 
-// Two smooth fields pick where, one dice roll per column picks which columns inside them
-// Depends only on (seed, wx, wz), gets the same result evert time
-BlockType TerrainGen::GroundCover(int wx, int wz) const
+// Two smooth fields pick where, one dice roll per column picks which columns inside them, the biome picks what.
+// Depends only on (seed, wx, wz, biome): gets the same result every time
+BlockType TerrainGen::GroundCover(int wx, int wz, Biome biome) const
 {
+    // Per biome: two flowers on the + side of the patch noise, two on the - side (AIR = none), the grass
+    // amount, and the share of ferns among the grass
+    struct Cover { BlockType flowers[4]; float grassScale, fernShare; };
+    static constexpr Cover COVERS[] = {
+        /* Plains */{ { BlockType::DANDELION,  BlockType::OXEYE_DAISY,  BlockType::ROSE,        BlockType::CORNFLOWER }, 1.0f, 0.0f },
+        /* Forest */{ { BlockType::RED_TULIP,  BlockType::ORANGE_TULIP, BlockType::WHITE_TULIP, BlockType::PINK_TULIP }, 0.8f, 0.25f },
+        /* BirchForest */{ { BlockType::OXEYE_DAISY, BlockType::DANDELION,   BlockType::ROSE,        BlockType::OXEYE_DAISY }, 0.8f, 0.1f },
+        /* Taiga */{ { BlockType::CORNFLOWER, BlockType::AIR,          BlockType::AIR,         BlockType::AIR },        0.7f, 0.6f },
+        /* Tundra */{ { BlockType::AIR,        BlockType::AIR,          BlockType::AIR,         BlockType::AIR },        0.0f, 0.0f },
+        /* Desert */{ { BlockType::AIR,        BlockType::AIR,          BlockType::AIR,         BlockType::AIR },        0.0f, 0.0f },
+    };
+    static_assert(std::size(COVERS) == static_cast<size_t>(Biome::Desert) + 1, "one row per biome, in enum order");
+    const Cover& cover = COVERS[static_cast<int>(biome)];
+
     const float fwx = float(wx), fwz = float(wz);
     const float dice = Random01(m_seed, TerrainGen::Salt::PlantDice, wx, wz);
 
-    // One field, two kinds -> high spots are dandelions, low spots are roses
+    // Inside a patch: the noise's sign picks a pair, the dice (rescaled to 0..1) picks one of the two
     if (dice < FLOWER_DENSITY)
     {
         const float flower = Stretch(m_flowerNoise.Fbm(fwx * FLOWER_FREQ, fwz * FLOWER_FREQ, PLANT_OCT, 2.0f, 0.5f));
         if (std::abs(flower) > FLOWER_PATCH)
-            return flower > 0.0f ? BlockType::DANDELION : BlockType::ROSE;
+        {
+            const BlockType pick = cover.flowers[(flower > 0.0f ? 0 : 2) + (dice < 0.5f * FLOWER_DENSITY ? 0 : 1)];
+            if (pick != BlockType::AIR)
+                return pick;
+        }
     }
 
     const float grass = Stretch(m_grassNoise.Fbm(fwx * GRASS_FREQ, fwz * GRASS_FREQ, PLANT_OCT, 2.0f, 0.5f));
-    return dice < m_grassChance.Eval(grass) ? BlockType::GRASS : BlockType::AIR;
+    if (dice >= m_grassChance.Eval(grass) * cover.grassScale)
+        return BlockType::AIR;
+    return ToUnit(Hash(ColumnHash(m_seed, static_cast<uint32_t>(Salt::PlantDice), wx, wz))) < cover.fernShare ? BlockType::FERN : BlockType::GRASS;
+}
+
+// Climate of one column. Pure function of (seed, wx, wz): a neighbour chunk asking about the same column
+// (for a tree trunk in its margin) gets the same biome
+TerrainGen::Climate TerrainGen::ClimateAt(int wx, int wz) const
+{
+    const float fwx = float(wx), fwz = float(wz);
+
+    // One hash, two nudges: top 24 bits for temperature, low 8 bits for humidity
+    const uint32_t h = ColumnHash(m_seed, static_cast<uint32_t>(Salt::BiomeJitter), wx, wz);
+    const float jt = (ToUnit(h) - 0.5f) * 2.0f * BIOME_JITTER;
+    const float jh = (float(h & 0xFFu) / 255.0f - 0.5f) * 2.0f * BIOME_JITTER;
+
+    Climate c{};
+    c.temperature = Stretch(m_temperatureNoise.Fbm(fwx * CLIMATE_FREQ, fwz * CLIMATE_FREQ, CLIMATE_OCT, 2.0f, 0.5f)) + jt;
+    c.humidity = Stretch(m_humidityNoise.Fbm(fwx * CLIMATE_FREQ, fwz * CLIMATE_FREQ, CLIMATE_OCT, 2.0f, 0.5f)) + jh;
+    c.biome = PickBiome(c.temperature, c.humidity);
+    return c;
+}
+
+const char* TerrainGen::BiomeName(Biome biome) noexcept
+{
+    switch (biome)
+    {
+    case Biome::Plains:      return "Plains";
+    case Biome::Forest:      return "Forest";
+    case Biome::BirchForest: return "Birch forest";
+    case Biome::Taiga:       return "Taiga";
+    case Biome::Tundra:      return "Snowy tundra";
+    case Biome::Desert:      return "Desert";
+    }
+    return "?";
 }
 
 // Runs on a gen worker; chunk is private until staged, so unchecked writes are race-free
@@ -473,6 +590,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     // Noise can move the surface at most band = DENSITY_AMP / squash from offset (|n| <= 1 after Stretch).
     // Outside it the sign of density is known without sampling: that's what keeps calm columns cheap
     float offset[W][D], squash[W][D], band[W][D];
+    Climate climate[W][D];                          // biome per column, border too: trees in the margin need theirs
     float cont[CX][CZ], erosion[CX][CZ];            // surface rule needs them; border columns only need offset
     float minY = 1e9f, maxY = -1e9f;                // lowest band bottom / highest band top in this chunk
 
@@ -480,6 +598,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
         for (int z = 0; z < D; ++z)
         {
             const ColumnInfo col = SampleColumn(baseX + x - B, baseZ + z - B);
+            climate[x][z] = ClimateAt(baseX + x - B, baseZ + z - B);
             offset[x][z] = col.offset;
             squash[x][z] = col.squash;
             band[x][z] = DENSITY_AMP / col.squash;
@@ -568,6 +687,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 
     // Local coords (-B .. CX - 1 + B) -> heightmap. Slope = biggest height step to a 4-neighbour
     auto topAt = [&](int lx, int lz) { return top[lx + B][lz + B]; };
+    auto climateAt = [&](int lx, int lz) -> const Climate& { return climate[lx + B][lz + B]; };
     auto slopeAt = [&](int lx, int lz)
         {
             const int h = topAt(lx, lz);
@@ -578,7 +698,8 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     // Trees, part 1: find them. Every tree whose canopy can reach this chunk, also those with the trunk up
     // to LEAF_RADIUS into a neighbour. Heightmap and hashes only, no block reads, so it can run before the
     // fill, and it must: the caves need to know where the trunks stand
-    struct Tree { int lx, lz, ground; uint32_t hash; };
+    enum class Species : uint8_t { Oak, Birch, Spruce };
+    struct Tree { int lx, lz, ground; uint32_t hash; Species species; };
     std::vector<Tree> trees;
     bool trunkAt[CX][CZ] = {};      // own columns with a trunk: the caves leave their ground alone
 
@@ -596,17 +717,21 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
                 continue;                   // canopy can't reach this chunk (cells snap outward)
 
             const float forest = Stretch(m_forestNoise.Fbm(float(baseX + lx) * FOREST_FREQ, float(baseZ + lz) * FOREST_FREQ, FOREST_OCT, 2.0f, 0.5f));
+            const TreeMix mix = TreeMixOf(climateAt(lx, lz).biome);    // the biome at the trunk decides: both chunks agree
 
-            if (ToUnit(h) >= m_treeChance.Eval(forest))
+            if (ToUnit(h) >= m_treeChance.Eval(forest + mix.forestBias))
                 continue;
 
             // Ground from the heightmap alone, no block reads: also asked about neighbour columns.
-            // Above the beach, below the tree line, slope <= 1: SurfaceBlock gives GRASS_BLOCK for exactly those
+            // Above the beach, below the tree line, slope <= 1: SurfaceBlock gives GroundOf(biome) for exactly those
             const int ground = topAt(lx, lz);
             if (ground <= SEA_LEVEL + BEACH_HEIGHT || ground >= TREE_LINE || slopeAt(lx, lz) > 1)
                 continue;
 
-            trees.push_back({ lx, lz, ground, h });
+            // Species from a hash of its own, so it doesn't correlate with the jitter or the canopy bits
+            const Species species = mix.spruce ? Species::Spruce
+                : ToUnit(Hash(h ^ 0x5BD1E995U)) < mix.birchShare ? Species::Birch : Species::Oak;
+            trees.push_back({ lx, lz, ground, h, species });
             if (lx >= 0 && lx < CX && lz >= 0 && lz < CZ)
                 trunkAt[lx][lz] = true;
         }
@@ -618,7 +743,8 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     auto caveTopAt = [&](int x, int z)
         {
             const int height = topAt(x, z);
-            const bool mayOpen = height > SEA_LEVEL + BEACH_HEIGHT && !trunkAt[x][z];
+            const bool mayOpen = height > SEA_LEVEL + BEACH_HEIGHT && !trunkAt[x][z]
+                && climateAt(x, z).biome != Biome::Desert;     // desert sand would hang over an opening
             return mayOpen ? height : height - CAVE_ROOF;
         };
 
@@ -779,21 +905,25 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 
                 if (depth < 0 || depth == 0x7fff)
                 {
-                    const BlockType surface = SurfaceBlock(y, (y == height) ? slope : 0, cont[x][z], erosion[x][z]);
-                    subsurface = SubsurfaceBlock(surface);
+                    const BlockType surface = SurfaceBlock(y, (y == height) ? slope : 0, cont[x][z], erosion[x][z], climateAt(x, z));
+                    subsurface = SubsurfaceBlock(surface, y);
                     chunk.SetUnchecked(x, y, z, surface);
                     depth = 1;
                 }
                 else
                 {
-                    chunk.SetUnchecked(x, y, z, depth <= DIRT_DEPTH ? subsurface : BlockType::STONE);
+                    // Sand rests on DIRT_DEPTH of sandstone: with the cave roof, sand never sits on air
+                    const bool sandstone = subsurface == BlockType::SAND && depth > DIRT_DEPTH && depth <= 2 * DIRT_DEPTH;
+                    chunk.SetUnchecked(x, y, z, depth <= DIRT_DEPTH ? subsurface : sandstone ? BlockType::SANDSTONE : BlockType::STONE);
                     ++depth;
                 }
             }
 
-            // Air above the top but under sea level: open water over a deep column
+            // Air above the top but under sea level: open water over a deep column. Inland water in the tundra
+            // freezes at the top (not the sea: ice is translucent, a frozen ocean would cost many quads)
+            const bool frozen = climateAt(x, z).biome == Biome::Tundra && cont[x][z] >= BEACH_CONT;
             for (int y = height + 1; y <= SEA_LEVEL; ++y)
-                chunk.SetUnchecked(x, y, z, BlockType::WATER);
+                chunk.SetUnchecked(x, y, z, (frozen && y == SEA_LEVEL) ? BlockType::ICE : BlockType::WATER);
         }
 
     // Ores and gravel. Like the trees: every blob that can reach this chunk is rebuilt from its cell's hash, only
@@ -858,32 +988,62 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
     {
         const int lx = tree.lx, lz = tree.lz, ground = tree.ground;
         const bool trunkHere = lx >= 0 && lx < CX && lz >= 0 && lz < CZ;
-        assert((!trunkHere || chunk.GetUnchecked(lx, ground, lz) == BlockType::GRASS_BLOCK) && "tree rule and SurfaceBlock disagree");
+        assert((!trunkHere || chunk.GetUnchecked(lx, ground, lz) == GroundOf(climateAt(lx, lz).biome)) && "tree rule and SurfaceBlock disagree");
 
-        // Oak: trunk of 4-6 logs, canopy: 2 layers of radius 2 below the trunk top, radius 1 level with it,
-        // a plus on top. Each corner dropped or kept by one bit of a second hash: no two trees alike
         const uint32_t shape = Hash(tree.hash);
-        const int yTop = ground + TRUNK_MIN + int(shape % 3);
+        const BlockType leaves = tree.species == Species::Spruce ? BlockType::SPRUCE_LEAVES
+            : tree.species == Species::Birch ? BlockType::BIRCH_LEAVES : BlockType::OAK_LEAVES;
+        const BlockType log = tree.species == Species::Spruce ? BlockType::SPRUCE_LOG_Y
+            : tree.species == Species::Birch ? BlockType::BIRCH_LOG_Y : BlockType::OAK_LOG_Y;
 
-        for (int dy = -2; dy <= 1; ++dy)
+        // Leaves only fill air: never into terrain, never over another tree's log. Only this chunk's part
+        auto leaf = [&](int x, int y, int z)
+            {
+                if (x >= 0 && x < CX && z >= 0 && z < CZ && y < CY && chunk.GetUnchecked(x, y, z) == BlockType::AIR)
+                    chunk.SetUnchecked(x, y, z, leaves);
+            };
+
+        int yTop;
+        if (tree.species == Species::Spruce)
         {
-            const int r = (dy < 0) ? LEAF_RADIUS : 1;
-            for (int dx = -r; dx <= r; ++dx)
-                for (int dz = -r; dz <= r; ++dz)
-                {
-                    const bool corner = std::abs(dx) == r && std::abs(dz) == r;
-                    const int bit = 8 + (dy + 2) * 4 + (dx > 0) * 2 + (dz > 0);
-                    if (corner && (dy == 1 || (shape >> bit & 1U)))
-                        continue;
-
-                    const int x = lx + dx, z = lz + dz;
-                    if (x < 0 || x >= CX || z < 0 || z >= CZ)
-                        continue;       // the neighbour writes this part of the same tree
-
-                    // Leaves only fill air: never into terrain, never over another tree's log
-                    if (chunk.GetUnchecked(x, yTop + dy, z) == BlockType::AIR)
-                        chunk.SetUnchecked(x, yTop + dy, z, BlockType::OAK_LEAVES);
-                }
+            // Spruce: a tall trunk wrapped in rings from 2 above the ground up. Radius 2 and 1 alternate from the
+            // bottom ring (the skirts), the top two rings are radius 1, one leaf on top. Radius-2 rings drop their
+            // corners (round, not square). Radius stays <= LEAF_RADIUS: the margin B only covers that
+            yTop = ground + SPRUCE_MIN + int(shape % 4);
+            const int bottom = ground + 2;
+            leaf(lx, yTop + 1, lz);
+            for (int y = yTop; y >= bottom; --y)
+            {
+                const int k = yTop - y;                                 // 0 at the trunk top
+                const int r = (k >= 2 && (y - bottom) % 2 == 0) ? 2 : 1;
+                for (int dx = -r; dx <= r; ++dx)
+                    for (int dz = -r; dz <= r; ++dz)
+                    {
+                        const bool corner = std::abs(dx) == r && std::abs(dz) == r;
+                        if (corner && (r == 2 || k == 0))
+                            continue;
+                        leaf(lx + dx, y, lz + dz);
+                    }
+            }
+        }
+        else
+        {
+            // Oak and birch: trunk of 4-6 logs (birch one longer), canopy: 2 layers of radius 2 below the trunk top,
+            // radius 1 level with it, a plus on top. Each corner dropped or kept by one bit of a second hash
+            yTop = ground + TRUNK_MIN + int(shape % 3) + (tree.species == Species::Birch ? 1 : 0);
+            for (int dy = -2; dy <= 1; ++dy)
+            {
+                const int r = (dy < 0) ? LEAF_RADIUS : 1;
+                for (int dx = -r; dx <= r; ++dx)
+                    for (int dz = -r; dz <= r; ++dz)
+                    {
+                        const bool corner = std::abs(dx) == r && std::abs(dz) == r;
+                        const int bit = 8 + (dy + 2) * 4 + (dx > 0) * 2 + (dz > 0);
+                        if (corner && (dy == 1 || (shape >> bit & 1U)))
+                            continue;
+                        leaf(lx + dx, yTop + dy, lz + dz);
+                    }
+            }
         }
 
         if (!trunkHere)
@@ -891,21 +1051,54 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 coord) const
 
         // Logs always win (over a neighbour's leaves too): the result doesn't depend on which tree came first
         for (int y = ground + 1; y <= yTop; ++y)
-            chunk.SetUnchecked(lx, y, lz, BlockType::OAK_LOG_Y);
+            chunk.SetUnchecked(lx, y, lz, log);
         chunk.SetUnchecked(lx, ground, lz, BlockType::DIRT);    // no grass under a trunk
     }
 
-    // Decoration
+    // Decoration: plants on the top block, after the trees (a trunk took its column's grass)
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
         {
             const int y = topAt(x, z);
-
-            if (chunk.GetUnchecked(x, y, z) != BlockType::GRASS_BLOCK || chunk.GetUnchecked(x, y + 1, z) != BlockType::AIR)
+            if (y + 1 >= CY || chunk.GetUnchecked(x, y + 1, z) != BlockType::AIR)
                 continue;
 
-            const BlockType cover = GroundCover(baseX + x, baseZ + z);
-            if (cover != BlockType::AIR)
-                chunk.SetUnchecked(x, y + 1, z, cover);
+            const Biome biome = climateAt(x, z).biome;
+            const BlockType ground = chunk.GetUnchecked(x, y, z);
+            const int wx = baseX + x, wz = baseZ + z;
+
+            if (ground == BlockType::GRASS_BLOCK)
+            {
+                // Blue orchids by the water: a 4-neighbour column under sea level means a lake, river or sea next door
+                const bool byWater = y <= SEA_LEVEL + 2 && std::min({ topAt(x - 1, z), topAt(x + 1, z), topAt(x, z - 1), topAt(x, z + 1) }) < SEA_LEVEL;
+                if (byWater && biome != Biome::Taiga && Random01(m_seed, Salt::PlantDice, wx, wz) < ORCHID_CHANCE)
+                {
+                    chunk.SetUnchecked(x, y + 1, z, BlockType::BLUE_ORCHID);
+                    continue;
+                }
+
+                const BlockType cover = GroundCover(wx, wz, biome);
+                if (cover != BlockType::AIR)
+                    chunk.SetUnchecked(x, y + 1, z, cover);
+            }
+            else if (ground == BlockType::SAND && biome == Biome::Desert && y > SEA_LEVEL + BEACH_HEIGHT)
+            {
+                // Cactus: its 4 neighbours carry no plant (checks their dice, so both chunks agree at a border)
+                // and are no higher, so its sides touch air. Grows up only through air (a desert-edge oak can overhang)
+                const float dice = Random01(m_seed, Salt::PlantDice, wx, wz);
+                auto planted = [&](int ax, int az) { return Random01(m_seed, Salt::PlantDice, ax, az) < CACTUS_CHANCE + DEAD_BUSH_CHANCE; };
+                if (dice < CACTUS_CHANCE)
+                {
+                    const bool clear = !planted(wx - 1, wz) && !planted(wx + 1, wz) && !planted(wx, wz - 1) && !planted(wx, wz + 1)
+                        && std::max({ topAt(x - 1, z), topAt(x + 1, z), topAt(x, z - 1), topAt(x, z + 1) }) <= y;
+                    if (!clear)
+                        continue;
+                    const int tall = 1 + int(Hash(ColumnHash(m_seed, static_cast<uint32_t>(Salt::PlantDice), wx, wz)) % 3);
+                    for (int k = 1; k <= tall && y + k < CY && chunk.GetUnchecked(x, y + k, z) == BlockType::AIR; ++k)
+                        chunk.SetUnchecked(x, y + k, z, BlockType::CACTUS);
+                }
+                else if (dice < CACTUS_CHANCE + DEAD_BUSH_CHANCE)
+                    chunk.SetUnchecked(x, y + 1, z, BlockType::DEAD_BUSH);
+            }
         }
 }

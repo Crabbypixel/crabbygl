@@ -39,7 +39,20 @@ public:
         Iron = 19,
         Gold = 20,
         Diamond = 21,
-        BlobEdge = 22        // per-block dice for the ragged blob edge
+        BlobEdge = 22,       // per-block dice for the ragged blob edge
+        Temperature = 23,    // biomes: two slow climate fields
+        Humidity = 24,
+        BiomeJitter = 25     // per-column nudge to both: ragged biome borders
+    };
+
+    // What grows and what the ground is made of. The terrain shape never depends on it: no seams at borders
+    enum class Biome : uint8_t { Plains, Forest, BirchForest, Taiga, Tundra, Desert };
+
+    struct Climate
+    {
+        float temperature;  // -1 cold .. 1 hot
+        float humidity;     // -1 dry .. 1 wet
+        Biome biome;
     };
 
     // Everything that decided one column's height; for the debug overlay (Kniberg's F3 "C E PV")
@@ -63,7 +76,9 @@ public:
     // Stage-2 height
     [[nodiscard]] int        SurfaceHeight(int wx, int wz) const;
     [[nodiscard]] ColumnInfo SampleColumn(int wx, int wz) const;
-    [[nodiscard]] BlockType  GroundCover(int wx, int wz) const;         // Cross blocks that generate at this coord
+    [[nodiscard]] BlockType  GroundCover(int wx, int wz, Biome biome) const;    // Cross blocks that generate at this coord
+    [[nodiscard]] Climate    ClimateAt(int wx, int wz) const;           // temperature, humidity, biome of a column
+    [[nodiscard]] static const char* BiomeName(Biome biome) noexcept;
     [[nodiscard]] uint32_t   Seed() const noexcept { return m_seed; }
 
 private:
@@ -96,6 +111,8 @@ private:
     const Noise2D m_grassNoise;
     const Noise2D m_flowerNoise;
     const Noise2D m_forestNoise;
+    const Noise2D m_temperatureNoise;
+    const Noise2D m_humidityNoise;
     const Noise3D m_densityNoise;
     const Noise3D m_cheeseNoise;        // caverns: carve where low
     const Noise3D m_spaghettiNoise1;    // tunnels: carve where both are near zero
