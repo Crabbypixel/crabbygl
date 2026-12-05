@@ -101,7 +101,7 @@ const BlockDef BLOCK_DEFS[] =
 	/*53*/ Cube("Spruce Leaves",   SPRUCE_LEAVES,  BLOCK_TRANSLUCENT | BLOCK_SOLID, 10000.0f),
 
 	/*54*/ LogX("Birch Log",       BIRCH_LOG_TOP,  BIRCH_LOG_SIDE_2),
-	/*55*/ LogY("Birch Log",       BIRCH_LOG_TOP,  BIRCH_LOG_SIDE_1),
+	/*55*/ LogY("Birch Log",       BIRCH_LOG_TOP,  BIRCH_LOG_SIDE_2),
 	/*56*/ LogZ("Birch Log",       BIRCH_LOG_TOP,  BIRCH_LOG_SIDE_1,  BIRCH_LOG_SIDE_2),
 	/*57*/ Cube("Birch Leaves",    BIRCH_LEAVES,   BLOCK_TRANSLUCENT | BLOCK_SOLID, 10000.0f),
 };

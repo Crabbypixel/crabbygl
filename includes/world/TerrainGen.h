@@ -50,8 +50,8 @@ public:
 
     struct Climate
     {
-        float temperature;  // -1 cold .. 1 hot
-        float humidity;     // -1 dry .. 1 wet
+        float temperature;
+        float humidity;
         Biome biome;
     };
 
@@ -72,9 +72,8 @@ public:
 
     void GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const;
 
-    [[nodiscard]] int        SurfaceHeight(int wx, int wz) const;
     [[nodiscard]] ColumnInfo SampleColumn(int wx, int wz) const;
-    [[nodiscard]] BlockType  GroundCover(int wx, int wz, Biome biome) const;    // Cross blocks that generate at this coord
+    [[nodiscard]] BlockType  GroundCover(int wx, int wz, Biome biome) const;    // Selects a flower, grass, fern or AIR for a world-space column
     [[nodiscard]] Climate    ClimateAt(int wx, int wz) const;           // temperature, humidity, biome of a column
     [[nodiscard]] static const char* BiomeName(Biome biome) noexcept;
     [[nodiscard]] uint32_t   Seed() const noexcept { return m_seed; }
@@ -135,6 +134,6 @@ private:
     const Spline m_relief;          // erosion -> relief amplitude in blocks (low erosion = mountains)
     const Spline m_peaksValleys;    // PV -> -1..1 multiplier on relief (valley floor .. summit)
     const Spline m_squash;          // erosion -> density squashed (blended to calm toward the sea)
-    const Spline m_grassChance;     // grass noise -> chance that a grass block grows a glass plant
+    const Spline m_grassChance;     // grass noise -> chance that a grass block grows a grass plant
     const Spline m_treeChance;      // forest vs open land
 };
