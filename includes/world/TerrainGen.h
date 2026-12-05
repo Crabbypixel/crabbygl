@@ -55,7 +55,7 @@ public:
         Biome biome;
     };
 
-    // Everything that decided one column's height; for the debug overlay (Kniberg's F3 "C E PV")
+    // Everything that decided one column's height; for the debug overlay
     struct ColumnInfo
     {
         float continentalness;
@@ -70,7 +70,7 @@ public:
     TerrainGen(const TerrainGen&) = delete;
     TerrainGen& operator=(const TerrainGen&) = delete;
 
-    void GenerateChunk(Chunk& chunk, glm::ivec2 coord) const;
+    void GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const;
 
     [[nodiscard]] int        SurfaceHeight(int wx, int wz) const;
     [[nodiscard]] ColumnInfo SampleColumn(int wx, int wz) const;
