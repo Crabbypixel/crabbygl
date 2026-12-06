@@ -175,8 +175,8 @@ private:
     // TODO: Make this dynamic and make user to control - to be done later
     // Chunk load and unload distance
 #ifndef __EMSCRIPTEN__
-    int m_viewDist = 30;
-    int m_unloadDist = 35;
+    int m_viewDist = 16;
+    int m_unloadDist = 18;
 #else
     int m_viewDist = 8;
     int m_unloadDist = 12;
