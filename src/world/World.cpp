@@ -130,61 +130,29 @@ bool World::FillChunk(Chunk& chunk, glm::ivec2 coord)
 }
 
 // ----- File IO ------------------------------------------------
-std::string World::ChunkFilePath(glm::ivec2 coord)
-{
-    return "saves/" + std::to_string(coord.x) + "_" + std::to_string(coord.y) + ".bin";
-}
-
 void World::SaveChunkToDisk(const Chunk& chunk)
 {
-    std::filesystem::create_directories("saves");
-
-    // Heap, not stack, overflow in Emscripten
+    // Heap, not stack: a 64 KiB local overflows Emscripten's default 64 KiB pthread stack
     auto snapshot = std::make_unique<BlockArray>();
     chunk.CopyBlocks(*snapshot);
 
     std::vector<uint8_t> blob;
     ChunkCodec::Encode(*snapshot, blob);
 
-    const auto path = ChunkFilePath(chunk.chunkPos);
-
-    std::ofstream file(path, std::ios::binary);
-    if (!file)
-    {
-        std::cerr << "Failed to open chunk for writing: " << path << '\n';
-        return;
-    }
-
-    file.write(reinterpret_cast<const char*>(blob.data()), static_cast<std::streamsize>(blob.size()));
-
-    // Disk full?
-    if (!file)
-        std::cerr << "Failed to write chunk file: " << path << '\n';
+    // Logs its own errors. On failure the previous version on disk is still intact (copy-on-write)
+    m_regions.Write(chunk.chunkPos, blob);
 }
 
-bool World::LoadChunkFromDisk(Chunk& chunk, glm::ivec2& coord)
+bool World::LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord)
 {
-    const auto path = ChunkFilePath(coord);
+    std::vector<uint8_t> blob;
+    if (!m_regions.Read(coord, blob))
+        return false;                   // never saved: the caller generates it
 
-    // ate = open positioned at the end; so tellg() is the file size
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file)
-        return false;
-
-    const std::streamoff size = file.tellg();
-    if (size <= 0 || static_cast<size_t>(size) > ChunkCodec::MAX_BLOB_SIZE)
+    // DecodeBlocks leaves the chunk untouched on failure, so the caller's GenerateChunk starts from clean air
+    if (!chunk.DecodeBlocks(blob.data(), blob.size()))
     {
-        std::cerr << "Chunk file has impossible size, regenerating: " << path << '\n';
-        return false;
-    }
-
-    std::vector<uint8_t> blob(static_cast<std::size_t>(size));
-    file.seekg(0);
-
-    // DecodeBlocks() leaves the chunk untouched on failure, so the caller's GenerateChunk() starts clean
-    if(!file.read(reinterpret_cast<char*>(blob.data()), size) || !chunk.DecodeBlocks(blob.data(), blob.size()))
-    {
-        std::cerr << "Chunk file corrupted or old format, regenerating: " << path << '\n';
+        std::cerr << "Saved chunk " << coord.x << "," << coord.y << " failed CRC/validation, regenerating\n";
         return false;
     }
 

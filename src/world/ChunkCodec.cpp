@@ -34,7 +34,7 @@ uint32_t ChunkCodec::Crc32(const uint8_t* data, std::size_t size) noexcept
 {
     uint32_t c = 0xFFFFFFFFu;
     for (std::size_t i = 0; i < size; ++i)
-        c = CRC_TABLE[(c ^ data[i] & 0xFF) ^ (c >> 8)] ^ (c >> 8);
+        c = CRC_TABLE[(c ^ data[i]) & 0xFF] ^ (c >> 8);
     return c ^ 0xFFFFFFFFu;
 }
 

@@ -6,6 +6,7 @@
 #include "physics/WorldPhysics.h"
 #include "world/LightingSystem.h"
 #include "world/TerrainGen.h"
+#include "world/RegionStore.h"
 #include "debug/Profiler.h"
 
 #include <cmath>
@@ -170,8 +171,8 @@ private:
     // Chunk load and unload distance
 
 #ifndef __EMSCRIPTEN__
-    int m_viewDist = 16;
-    int m_unloadDist = 18;
+    int m_viewDist = 30;
+    int m_unloadDist = 35;
 #else
     int m_viewDist = 8;
     int m_unloadDist = 12;
@@ -187,10 +188,9 @@ private:
     void MarkAdjacentChunksDirty(int wx, int wy, int wz);
     void MarkAdjacentChunksAODirty(int wx, int wy, int wz);
 
-    // Chunk streaming functions
-    [[nodiscard]] static std::string ChunkFilePath(glm::ivec2 coord);
-    static void SaveChunkToDisk(const Chunk& chunk);
-    static bool LoadChunkFromDisk(Chunk& chunk, glm::ivec2& coord);
+    // Disk IO through m_regions. Encode/decode run outside the store's lock
+    void SaveChunkToDisk(const Chunk& chunk);
+    [[nodiscard]] bool LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord);
 
     // -------- Load workers --------
     // Chunk Job queue: main thread pushes coords to load, workers pop
@@ -232,6 +232,10 @@ private:
     void MeshWorkerLoop();
 
     // -------- Save worker --------
+    // Region files under saves/region. Written by the save worker (and by UnloadChunks at shutdown,
+    // after the workers are joined); read by load workers. Its own mutex makes that safe
+    RegionStore m_regions{ "saves/region" };
+
 	// Queue holds pointers to chunk to be saved to disk
     std::queue<std::unique_ptr<Chunk>> m_chunkSaveQueue;
     std::mutex m_chunkSaveMutex;
