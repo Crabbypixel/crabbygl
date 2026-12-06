@@ -866,7 +866,7 @@ public:
 		const float chunksPerSec = jobsPerSecond[static_cast<size_t>(Job::Terrain)] + jobsPerSecond[static_cast<size_t>(Job::DiskLoad)];
 		ImGui::Text("Gen:  %4.0f chunks/s  util %3.0f%%  queue %d", chunksPerSec, std::min(genUtil, 9.99f) * 100.0f, queues.load);
 		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[static_cast<size_t>(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
-
+		ImGui::Text("Save: %4.0f chunks/s  queue %d", jobsPerSecond[static_cast<std::size_t>(Job::DiskSave)], queues.save);
 		const float yMax = 66.67f; // Keeps 120, 60, 30, and 15 FPS clearly readable
 		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(),
 			nullptr, 0.0f, yMax, ImVec2(-1.0f, 100.0f));
@@ -904,10 +904,10 @@ public:
 
 			static constexpr const char* SEC_NAMES[] = { "Physics", "Lighting", "Streaming", "Commit", "Sync", "Draw" };
 			static_assert(std::size(SEC_NAMES) == SEC_COUNT);
-			for (size_t i = 0; i < SEC_COUNT; ++i)
+			for (std::size_t i = 0; i < SEC_COUNT; ++i)
 				StatRow(SEC_NAMES[i], secStats[i]);
 
-			static constexpr const char* JOB_NAMES[] = { "Terrain gen", "Disk load", "Local light", "Mesh build" };
+			static constexpr const char* JOB_NAMES[] = { "Terrain gen", "Disk load", "Local light", "Mesh build", "Disk Save" };
 			static_assert(std::size(JOB_NAMES) == JOB_COUNT);
 			for (size_t j = 0; j < JOB_COUNT; ++j)
 				StatRow(JOB_NAMES[j], jobStats[j]);

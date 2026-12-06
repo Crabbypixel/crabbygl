@@ -7,7 +7,7 @@
 #include <mutex>
 
 enum class Sec { Physics, Lighting, Streaming, Commit, Sync, Draw, Count };
-enum class Job { Terrain, DiskLoad, Light, Mesh, Count };
+enum class Job { Terrain, DiskLoad, Light, Mesh, DiskSave, Count };
 
 struct Stats
 {

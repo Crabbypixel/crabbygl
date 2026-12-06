@@ -556,8 +556,8 @@ void World::CommitGeneratedChunks()
 		 * more complex worldgen, saving to disk will win out in performance as regenerating complex terrain
          * is more expensive than loading from disk.
         */
-        //chunkPtr->modified = true;
-        chunkPtr->modified = false;
+        chunkPtr->modified = true;
+        //chunkPtr->modified = false;
 
         chunkPtr->dirty = true;
         chunkPtr->aoDirty = true;
@@ -1008,7 +1008,11 @@ void World::SaveWorkerLoop()
         }
 
         // Save the chunk to disk
+        const auto t0 = std::chrono::steady_clock::now();
         SaveChunkToDisk(*chunk);
+        const auto t1 = std::chrono::steady_clock::now();
+
+        JobSink(Job::DiskSave).Push(std::chrono::duration<float, std::milli>(t1 - t0).count());
 
         // Release only once the file is complete
         {
@@ -1024,6 +1028,7 @@ World::QueueDepths World::GetQueueDepths()
     { std::lock_guard<std::mutex> lock(m_chunkLoadJobMutex); d.load = static_cast<int>(m_chunkLoadJobQueue.size()); }
     { std::lock_guard<std::mutex> lock(m_meshJobMutex); d.mesh = static_cast<int>(m_meshJobQueue.size()); }
     { std::lock_guard<std::mutex> lock(m_meshStagingMutex); d.meshStaged = static_cast<int>(m_meshStaging.size()); }
+    { std::lock_guard<std::mutex> lock(m_chunkSaveMutex); d.save = static_cast<int>(m_chunkSaveQueue.size()); }
 
     return d;
 }

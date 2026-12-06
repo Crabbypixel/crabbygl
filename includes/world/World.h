@@ -142,7 +142,7 @@ public:
     SampleSink& JobSink(Job j) { return m_jobSinks[static_cast<size_t>(j)]; }
     
     // Snapshot of work waiting to be done
-    struct QueueDepths { int load = 0, mesh = 0, meshStaged = 0; };
+    struct QueueDepths { int load = 0, mesh = 0, meshStaged = 0, save = 0; };
     [[nodiscard]] QueueDepths GetQueueDepths();
 
 private:
