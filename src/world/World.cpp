@@ -115,6 +115,11 @@ void World::SetBlock(int worldX, int worldY, int worldZ, BlockType type)
 // Invoked by worker
 bool World::FillChunk(Chunk& chunk, glm::ivec2 coord)
 {
+    // Biome per column for the mesher's grass tint. Pure function of (seed, x, z): same for generated and loaded chunks
+    for (int x = 0; x < CX; ++x)
+        for (int z = 0; z < CZ; ++z)
+            chunk.biome[x][z] = static_cast<uint8_t>(m_terrainGen.ClimateAt(coord.x * CX + x, coord.y * CZ + z).biome);
+
     // Try loading from disk first
     if (LoadChunkFromDisk(chunk, coord))
         return true;

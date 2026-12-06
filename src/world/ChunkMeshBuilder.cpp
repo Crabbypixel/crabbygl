@@ -169,12 +169,13 @@ struct alignas(8) FaceCell {
     BlockType type;     // block type at this cell
     uint8_t   ao[4];    // raw AO [0..3] for vertices 0..3
     uint8_t   light[4]; // smoothed (sky << 4 | block) per vertex 0..3
+    uint8_t   biome;    // biome of the column, meaningful for biome-tinted blocks, 0 otherwise
 };
 
 
 [[nodiscard]] static uint64_t MakeKey(
     BlockType type, const uint8_t ao[4],
-    bool useOverlay, bool flip, const uint8_t light[4]) noexcept
+    bool useOverlay, bool flip, const uint8_t light[4], uint8_t biome) noexcept
 {
     const uint32_t aoPacked =  ((uint32_t)ao[0] & 0x3)
                             | (((uint32_t)ao[1] & 0x3) << 2)
@@ -184,12 +185,13 @@ struct alignas(8) FaceCell {
     uint32_t lightPacked;
     memcpy(&lightPacked, light, 4);
 
-    // bits 0-7 type | 8-15 ao | 16 overlay | 17 flip | 18-49 light[4]
+    // bits 0-7 type | 8-15 ao | 16 overlay | 17 flip | 18-49 light[4] | 50-52 biome
     const uint64_t k = (uint64_t)(uint8_t)type
                              | ((uint64_t)aoPacked               <<  8)
                              | ((uint64_t)(useOverlay ? 1u : 0u) << 16)
                              | ((uint64_t)(flip       ? 1u : 0u) << 17)
-                             | ((uint64_t)lightPacked            << 18);
+                             | ((uint64_t)lightPacked            << 18)
+                             | ((uint64_t)(biome & 0x7u          << 50));
 
     return k == 0u ? 1u : k;  // key=0 means invisible; shift non-zero AIR edge case
 }
@@ -198,6 +200,26 @@ struct alignas(8) FaceCell {
 // =========================================================================
 // Helpers
 // =========================================================================
+
+// Blocks whose color depends on the biome
+[[nodiscard]] static bool IsBiomeTinted(BlockType t) noexcept
+{
+    return t == BlockType::GRASS_BLOCK || t == BlockType::GRASS || t == BlockType::FERN;
+}
+
+// Grass color per biome
+[[nodiscard]] static glm::vec4 BiomeTint(BlockType t, uint8_t biome)
+{
+    const glm::vec4 base = GetDef(t).tint;
+
+    switch (static_cast<TerrainGen::Biome>(biome))
+    {
+    case TerrainGen::Biome::BirchForest: return base * glm::vec4(1.10f, 0.97f, 1.15f, 1.0f);  // lighter & slight yellower touch
+    case TerrainGen::Biome::Taiga:       return base * glm::vec4(0.80f, 0.80f, 1.45f, 1.0f);  // darker, blue-green
+    default:                             return base;
+    }
+}
+
 static uint32_t PackRGBA(float r, float g, float b, float a) noexcept
 {
     // Clamp to [0.0, 1.0], multiply, add 0.5f for perfect rounding, then cast
@@ -404,10 +426,11 @@ void ChunkMeshBuilder::EmitCross(
     std::vector<Vertex>& verts,
     const glm::ivec3& worldPos,
     uint8_t lightValue,
-    BlockType type)
+    BlockType type,
+    uint8_t biome)
 {
     const BlockDef& crossItem = GetDef(type);
-    const glm::vec4& tint     = crossItem.tint;
+    const glm::vec4 tint     = IsBiomeTinted(type) ? BiomeTint(type, biome) : crossItem.tint;
 
     const glm::vec2 uvs[4] = {
         {0.0f, 0.0f},
@@ -530,7 +553,8 @@ void ChunkMeshBuilder::EmitGreedyQuad(
     if (ref.type == BlockType::GRASS_BLOCK)
     {
         const glm::vec4& dirtTint = GetDef(BlockType::DIRT).tint;
-        tint = (face == BOTTOM) ? PackRGBA(dirtTint.r, dirtTint.g, dirtTint.b, dirtTint.a) : PackRGBA(def.tint.r, def.tint.g, def.tint.b, def.tint.a);
+        const glm::vec4 grass = BiomeTint(ref.type, ref.biome);
+        tint = (face == BOTTOM) ? PackRGBA(dirtTint.r, dirtTint.g, dirtTint.b, dirtTint.a) : PackRGBA(grass.r, grass.g, grass.b, grass.a);
     }
 
     // Face-plane layer coord: positive normal, one step forward
@@ -650,11 +674,13 @@ void ChunkMeshBuilder::BuildLayer(
                 { localX, localY, localZ }, face, ao, light);
 
             const bool flip = ShouldFlip(ao, light);
+            const uint8_t biome = IsBiomeTinted(blockType);
 
             grid[row][col].type = blockType;
+            grid[row][col].biome = biome;
             memcpy(grid[row][col].ao, ao, 4);
             memcpy(grid[row][col].light, light, 4);
-            grid[row][col].key = MakeKey(blockType, ao, useOverlay, flip, light);
+            grid[row][col].key = MakeKey(blockType, ao, useOverlay, flip, light, biome);
 
             // Mark this cell bit as active and ready for the greedy scan phase
             rowMask[row] |= static_cast<uint16_t>(1u << col);
@@ -760,7 +786,7 @@ void ChunkMeshBuilder::Build(
     const int chunkWZ = chunk.chunkPos.y * CZ;
 
     // Any two leaves: exactly one quad per shared plane (the negative-side block's TOP/+X/+Z), whatever the types
-    const auto isLeaves = [](BlockType t) noexcept
+    const auto isLeaf = [](BlockType t) noexcept
     {
         return t == BlockType::OAK_LEAVES || t == BlockType::BIRCH_LEAVES || t == BlockType::SPRUCE_LEAVES;
     };
@@ -785,7 +811,7 @@ void ChunkMeshBuilder::Build(
         if (IsCross(blockType)) [[unlikely]]
         {
             // Final rendering call for rendering cross items
-            EmitCross(outVertices, {chunkWX + x, y, chunkWZ + z}, chunk.lightMap[x][y][z], blockType);
+            EmitCross(outVertices, {chunkWX + x, y, chunkWZ + z}, chunk.lightMap[x][y][z], blockType, chunk.biome[x][z]);
             continue;
         }
 
@@ -812,7 +838,7 @@ void ChunkMeshBuilder::Build(
                     if (IsWater(blockType) && IsWater(neighborBlock))
                         shouldRenderFace = false;
 
-                    if (isLeaves(blockType) && isLeaves(neighborBlock))
+                    if (isLeaf(blockType) && isLeaf(neighborBlock))
                         shouldRenderFace = (face == TOP || face == POS_X || face == POS_Z);
                 }
                 else
@@ -836,7 +862,7 @@ void ChunkMeshBuilder::Build(
                         if (IsWater(blockType) && IsWater(neighborBlock))
                             shouldRenderFace = false;
 
-                        if (isLeaves(blockType) && isLeaves(neighborBlock))
+                        if (isLeaf(blockType) && isLeaf(neighborBlock))
                             shouldRenderFace = (face == TOP || face == POS_X || face == POS_Z);
                     }
                     else 

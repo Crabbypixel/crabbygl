@@ -55,6 +55,11 @@ public:
 	bool dirty = true;				// Needs mesh rebuild
 	bool modified = false;			// Has unsaved changes (never cleared except after SaveChunkToDisk)
 	bool fromDisk = false;			// Set by the load worker before staging, read-only after commit. Generated water is at rest, disk water may flow
+	
+	// Biome per column, for grass tint - written by load worker before staging, read-only after commit.
+	// Not saved, recomputed on load
+	uint8_t biome[CX][CZ] = {};
+
 	mutable std::atomic<bool> aoDirty = true;			// For computing AO values
 
 	[[nodiscard]] BlockType Get(int x, int y, int z) const noexcept;

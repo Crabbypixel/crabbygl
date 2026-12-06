@@ -61,7 +61,8 @@ private:
         std::vector<Vertex>& verts,
         const glm::ivec3& worldPos,
         uint8_t lightValue,
-        BlockType type
+        BlockType type,
+        uint8_t biome
     );
 
     static void EmitGreedyQuad(
