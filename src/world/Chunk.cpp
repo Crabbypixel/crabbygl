@@ -2,7 +2,8 @@
 
 #include <vector>
 #include <mutex>
-#include <fstream>
+
+#include "world/ChunkCodec.h"
 
 BlockType Chunk::Get(int x, int y, int z) const noexcept
 {
@@ -41,22 +42,20 @@ void Chunk::SetUnchecked(int x, int y, int z, BlockType type)
 
 	dirty = true;
 	modified = true;
+	unsaved = true;
 	aoDirty = true;
 }
 
-void Chunk::Serialize(std::ofstream& outputStream) const
+void Chunk::CopyBlocks(BlockArray& out) const
 {
-	if (!outputStream)
-		return;
-
-	outputStream.write(reinterpret_cast<const char*>(blocks.data()), sizeof(blocks));
+	std::shared_lock lock(chunkMutex);
+	out = blocks;
 }
 
-bool Chunk::Deserialize(std::ifstream& inputSteam)
+bool Chunk::DecodeBlocks(const uint8_t* data, std::size_t size)
 {
-	if (!inputSteam)
-		return false;
-
-	inputSteam.read(reinterpret_cast<char*>(blocks.data()), sizeof(blocks));
-	return inputSteam.gcount() == sizeof(blocks);
+	// Called on load worker's private chunk -> lock is uncontended.
+	// Added anyway if it ever gets called on a committed chunk
+	std::unique_lock lock(chunkMutex);
+	return ChunkCodec::Decode(data, size, blocks);
 }

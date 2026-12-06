@@ -13,6 +13,7 @@
 #include "world/BlockRegistry.h"
 #include "world/ChunkMeshBuilder.h"
 #include "world/LightingSystem.h"
+#include "world/ChunkCodec.h"
 #include "rendering/Shader.h"
 
 static constexpr glm::ivec2 GUARDED_NEIGHBORS[] =
@@ -138,31 +139,52 @@ void World::SaveChunkToDisk(const Chunk& chunk)
 {
     std::filesystem::create_directories("saves");
 
+    // Heap, not stack, overflow in Emscripten
+    auto snapshot = std::make_unique<BlockArray>();
+    chunk.CopyBlocks(*snapshot);
+
+    std::vector<uint8_t> blob;
+    ChunkCodec::Encode(*snapshot, blob);
+
     const auto path = ChunkFilePath(chunk.chunkPos);
 
     std::ofstream file(path, std::ios::binary);
-
     if (!file)
     {
-        std::cerr << "Failed to open chunk file for writing: " << path << '\n';
+        std::cerr << "Failed to open chunk for writing: " << path << '\n';
         return;
     }
 
-	chunk.Serialize(file);
+    file.write(reinterpret_cast<const char*>(blob.data()), static_cast<std::streamsize>(blob.size()));
+
+    // Disk full?
+    if (!file)
+        std::cerr << "Failed to write chunk file: " << path << '\n';
 }
 
 bool World::LoadChunkFromDisk(Chunk& chunk, glm::ivec2& coord)
 {
     const auto path = ChunkFilePath(coord);
 
-    std::ifstream file(path, std::ios::binary);
-
+    // ate = open positioned at the end; so tellg() is the file size
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file)
         return false;
 
-    if (!chunk.Deserialize(file))
+    const std::streamoff size = file.tellg();
+    if (size <= 0 || static_cast<size_t>(size) > ChunkCodec::MAX_BLOB_SIZE)
     {
-        std::cerr << "Chunk file corrupted at: " << path << '\n';
+        std::cerr << "Chunk file has impossible size, regenerating: " << path << '\n';
+        return false;
+    }
+
+    std::vector<uint8_t> blob(static_cast<std::size_t>(size));
+    file.seekg(0);
+
+    // DecodeBlocks() leaves the chunk untouched on failure, so the caller's GenerateChunk() starts clean
+    if(!file.read(reinterpret_cast<char*>(blob.data()), size) || !chunk.DecodeBlocks(blob.data(), blob.size()))
+    {
+        std::cerr << "Chunk file corrupted or old format, regenerating: " << path << '\n';
         return false;
     }
 
@@ -174,10 +196,10 @@ void World::UnloadChunks()
     // Save modified chunks
     for (auto& [_, chunk] : chunks)
     {
-        if (chunk->modified)
+        if (chunk->unsaved)
         {
             SaveChunkToDisk(*chunk);
-            chunk->modified = false;
+            chunk->unsaved = false;
         }
     }
 
@@ -445,7 +467,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
         // Now unload from memory but first save modified chunks to disk
         auto it = chunks.find(chunkCoord);
-        if (it != chunks.end() && it->second->modified)
+        if (it != chunks.end() && it->second->unsaved)
         {
             // Move the chunk to the save queue where the save worker thread will save to disk and unload
             std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
@@ -561,8 +583,9 @@ void World::CommitGeneratedChunks()
 		 * more complex worldgen, saving to disk will win out in performance as regenerating complex terrain
          * is more expensive than loading from disk.
         */
-        chunkPtr->modified = true;
-        //chunkPtr->modified = false;
+        //chunkPtr->modified = true;
+        chunkPtr->modified = false;
+        chunkPtr->unsaved = false;
 
         chunkPtr->dirty = true;
         chunkPtr->aoDirty = true;

@@ -191,7 +191,7 @@ struct alignas(8) FaceCell {
                              | ((uint64_t)(useOverlay ? 1u : 0u) << 16)
                              | ((uint64_t)(flip       ? 1u : 0u) << 17)
                              | ((uint64_t)lightPacked            << 18)
-                             | ((uint64_t)(biome & 0x7u          << 50));
+                             | ((uint64_t)(biome & 0x7u)         << 50);
 
     return k == 0u ? 1u : k;  // key=0 means invisible; shift non-zero AIR edge case
 }
@@ -667,14 +667,14 @@ void ChunkMeshBuilder::BuildLayer(
             const BlockType blockType = chunk.GetUnchecked(localX, localY, localZ);
             const BlockDef& def = GetDef(blockType);
             const bool useOverlay = def.useOverlay && face > 1;
-            
+
             // Light is not cached in aoCache, light changes don't change aoDity, cache would go stale
             uint8_t light[4];
             ComputeSmoothLight(chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ,
                 { localX, localY, localZ }, face, ao, light);
 
             const bool flip = ShouldFlip(ao, light);
-            const uint8_t biome = IsBiomeTinted(blockType);
+            const uint8_t biome = IsBiomeTinted(blockType) ? chunk.biome[localX][localZ] : 0;
 
             grid[row][col].type = blockType;
             grid[row][col].biome = biome;

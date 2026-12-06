@@ -7,12 +7,13 @@
 #include <shared_mutex>
 #include <array>
 #include <cstring>
-#include <iosfwd>
+#include <cstddef>
 
 constexpr int CX = 16;
 constexpr int CY = 256;
 constexpr int CZ = 16;
 constexpr int CHUNK_VOLUME = CX * CY * CZ;
+using BlockArray = std::array<BlockType, CHUNK_VOLUME>;
 
 class Chunk
 {
@@ -20,7 +21,7 @@ private:
 	// Core block data
 	// Linearized access for better cache performance in meshing and serialization
 	// ** Z is the fastest moving axis, then X, then Y (YXZ order) to optimize for horizontal locality during meshing **
-	std::array<BlockType, CHUNK_VOLUME> blocks{};
+	BlockArray blocks{};
 
 	// Index - YXZ ordering
 	[[nodiscard]] static constexpr int GetIndex(int x, int y, int z) noexcept
@@ -54,6 +55,7 @@ public:
 	// CRITICAL: Main thread owns the world state, workers CANNOT modify
 	bool dirty = true;				// Needs mesh rebuild
 	bool modified = false;			// Has unsaved changes (never cleared except after SaveChunkToDisk)
+	bool unsaved = false;			// Has edits not yet handed to the save path, cleared when a save is queued
 	bool fromDisk = false;			// Set by the load worker before staging, read-only after commit. Generated water is at rest, disk water may flow
 	
 	// Biome per column, for grass tint - written by load worker before staging, read-only after commit.
@@ -69,8 +71,11 @@ public:
 
 	[[nodiscard]] uint8_t GetLightMap(int x, int y, int z) const noexcept { return lightMap[x][y][z]; }
 
-	void Serialize(std::ofstream& outputStream) const;
-	[[nodiscard]] bool Deserialize(std::ifstream& inputStream);
+	// Save path: copy under shared lock, so the caller can encode with no chunk lock held
+	void CopyBlocks(BlockArray& out) const;
+
+	// Load path: all-or-nothing. On false the blocks are untouched (still all air on a fresh chunk)
+	[[nodiscard]] bool DecodeBlocks(const uint8_t* data, std::size_t size);
 
 	// Range check
 	[[nodiscard]] static constexpr bool InBounds(int x, int y, int z) noexcept { return (x >= 0 && x < CX) 
