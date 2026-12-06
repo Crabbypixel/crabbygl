@@ -7,6 +7,7 @@
 #include "world/LightingSystem.h"
 #include "world/TerrainGen.h"
 #include "world/RegionStore.h"
+#include "world/Chunk.h"
 #include "debug/Profiler.h"
 
 #include <cmath>
@@ -19,6 +20,7 @@
 #include <fstream>
 #include <mutex>
 #include <thread>
+#include <chrono>
 #include <atomic>
 #include <shared_mutex>
 #include <condition_variable>
@@ -120,6 +122,9 @@ public:
     [[nodiscard]] LightingSystem& GetLightingSystem() noexcept { return m_lightingSystem; }
     [[nodiscard]] const TerrainGen& GetTerrainGen() const noexcept { return m_terrainGen; }
 
+    // Every AUTOSAVE_INTERVAL, queue a save for every chunk with unsaved edits (render thread)
+    void AutosaveTick();
+
     // 1) Generate and unload chunks by sending jobs to chunk job threads
     void UpdateChunkStreaming(const glm::vec3& playerPos);
 
@@ -169,7 +174,6 @@ private:
 	// World-player variables
     // TODO: Make this dynamic and make user to control - to be done later
     // Chunk load and unload distance
-
 #ifndef __EMSCRIPTEN__
     int m_viewDist = 30;
     int m_unloadDist = 35;
@@ -232,18 +236,36 @@ private:
     void MeshWorkerLoop();
 
     // -------- Save worker --------
-    // Region files under saves/region. Written by the save worker (and by UnloadChunks at shutdown,
+    // Region files under saves/region, written by the save worker (and by UnloadChunks at shutdown,
     // after the workers are joined); read by load workers. Its own mutex makes that safe
     RegionStore m_regions{ "saves/region" };
 
-	// Queue holds pointers to chunk to be saved to disk
-    std::queue<std::unique_ptr<Chunk>> m_chunkSaveQueue;
+    // A save job is a snapshot of the blocks, not the chunk: the chunk can stay in the map
+    // (autosave) or be destroyed right away (unload) while the worker encodes the copy
+    struct SaveJob
+    {
+        glm::ivec2 coord;
+        std::unique_ptr<BlockArray> blocks;     // heap: 64 KiB, never on a stack
+    };
+    std::queue<SaveJob> m_chunkSaveQueue;
+
     std::mutex m_chunkSaveMutex;
     std::condition_variable m_chunkSaveCV;
 
-    // Coords with a save queued or being written to disk - loading one now
-    // would read a stale or half-written chunk from disk - this prevents that
-    std::unordered_set<glm::ivec2, IVec2Hash> m_savesInFlight;
+    // Coord -> number of save jobs queued or being written. Loading a coord with a count > 0 would
+    // read the version on disk BEFORE the pending save (stale). A counter, not a set: autosave and
+    // unload can both queue the same chunk, and the first job finishing must not clear the second
+    std::unordered_map<glm::ivec2, int, IVec2Hash> m_savesInFlight;
+
+    // Render thread only: snapshot + clear unsaved + enqueue
+    void QueueSave(Chunk& chunk);
+
+    // Encode + store. Save worker, or the render thread at shutdown after workers are joined
+    void WriteBlocks(glm::ivec2 coord, const BlockArray& blocks);
+
+    // Autosave: renderer thread only
+    static constexpr std::chrono::seconds AUTOSAVE_INTERVAL{ 30 };
+    std::chrono::steady_clock::time_point m_lastAutosave = std::chrono::steady_clock::now();
 
 	// Use a single thread for saving chunks to disk
     std::thread m_chunkSaveWorker;

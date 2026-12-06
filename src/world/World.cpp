@@ -130,17 +130,44 @@ bool World::FillChunk(Chunk& chunk, glm::ivec2 coord)
 }
 
 // ----- File IO ------------------------------------------------
-void World::SaveChunkToDisk(const Chunk& chunk)
+void World::WriteBlocks(glm::ivec2 coord, const BlockArray& blocks)
 {
-    // Heap, not stack: a 64 KiB local overflows Emscripten's default 64 KiB pthread stack
-    auto snapshot = std::make_unique<BlockArray>();
-    chunk.CopyBlocks(*snapshot);
-
     std::vector<uint8_t> blob;
-    ChunkCodec::Encode(*snapshot, blob);
+    ChunkCodec::Encode(blocks, blob);
 
     // Logs its own errors. On failure the previous version on disk is still intact (copy-on-write)
-    m_regions.Write(chunk.chunkPos, blob);
+    m_regions.Write(coord, blob);
+}
+
+void World::QueueSave(Chunk& chunk)
+{
+    // Snapshot on the render thread: the only writer of committed chunks, so the copy is the
+    // chunk exactly as of this frame. Shared lock: mesh workers reading it are not blocked
+    SaveJob job{ chunk.chunkPos, std::make_unique<BlockArray>() };
+    chunk.CopyBlocks(*job.blocks);
+
+    // Cleared here, not when the write lands: an edit after this point must queue a NEW snapshot
+    chunk.unsaved = false;
+
+    {
+        std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
+        ++m_savesInFlight[chunk.chunkPos];
+        m_chunkSaveQueue.push(std::move(job));
+    }
+    m_chunkSaveCV.notify_one();
+}
+
+void World::AutosaveTick()
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (now - m_lastAutosave < AUTOSAVE_INTERVAL)
+        return;
+    m_lastAutosave = now;
+
+    // Only chunks edited since their last snapshot: a few per minute of play, each ~5 us to copy
+    for (auto& [_, chunk] : chunks)
+        if (chunk->unsaved)
+            QueueSave(*chunk);
 }
 
 bool World::LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord)
@@ -166,7 +193,11 @@ void World::UnloadChunks()
     {
         if (chunk->unsaved)
         {
-            SaveChunkToDisk(*chunk);
+            // Workers are already joined (Main calls StopAllWorkers first), so write directly.
+            // Heap snapshot: 64 KiB on the stack is the Emscripten pthread-stack limit
+            auto snapshot = std::make_unique<BlockArray>();
+            chunk->CopyBlocks(*snapshot);
+            WriteBlocks(chunk->chunkPos, *snapshot);
             chunk->unsaved = false;
         }
     }
@@ -435,14 +466,10 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
         // Now unload from memory but first save modified chunks to disk
         auto it = chunks.find(chunkCoord);
+
+        // Snapshot now; the chunk itself is destroyed below on this thread as usual
         if (it != chunks.end() && it->second->unsaved)
-        {
-            // Move the chunk to the save queue where the save worker thread will save to disk and unload
-            std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
-			m_savesInFlight.insert(chunkCoord);  // Mark this chunk as being saved to prevent loading it while saving
-            m_chunkSaveQueue.push(std::move(it->second));
-            m_chunkSaveCV.notify_one();
-        }
+            QueueSave(*it->second);
 
         // Remove chunk from memory
         m_chunkMeshes[chunkCoord].Destroy();
@@ -985,11 +1012,12 @@ void World::MeshWorkerLoop()
 
 void World::SaveWorkerLoop()
 {
+    std::queue<SaveJob> batch;
+
     while (true)
     {
-        std::unique_ptr<Chunk> chunk;
-
-        // Safely get the chunk from the save queue
+        // Take EVERYTHING queued in one lock: an autosave burst or a fast flight costs one
+        // wake-up and one lock, not one per chunk
         {
             std::unique_lock<std::mutex> lock(m_chunkSaveMutex);
             m_chunkSaveCV.wait(lock, [&] {                       // Wakeup when queue is NOT empty or when shutdown triggered
@@ -999,21 +1027,25 @@ void World::SaveWorkerLoop()
             if (m_shutdown && m_chunkSaveQueue.empty())
                 break;
 
-            chunk = std::move(m_chunkSaveQueue.front());
-            m_chunkSaveQueue.pop();
+            batch.swap(m_chunkSaveQueue);                        // m_chunkSaveQueue is now empty
         }
 
-        // Save the chunk to disk
-        const auto t0 = std::chrono::steady_clock::now();
-        SaveChunkToDisk(*chunk);
-        const auto t1 = std::chrono::steady_clock::now();
-
-        JobSink(Job::DiskSave).Push(std::chrono::duration<float, std::milli>(t1 - t0).count());
-
-        // Release only once the file is complete
+        // FIFO within the batch, and batches in order: two snapshots of one chunk land oldest-first
+        while (!batch.empty())
         {
+            SaveJob job = std::move(batch.front());
+            batch.pop();
+
+            const auto t0 = std::chrono::steady_clock::now();
+            WriteBlocks(job.coord, *job.blocks);
+            const auto t1 = std::chrono::steady_clock::now();
+            JobSink(Job::DiskSave).Push(std::chrono::duration<float, std::milli>(t1 - t0).count());
+
+            // Release only once this job is on disk. Per job, not per batch, so a reload of
+            // an early chunk isn't held back by the rest of the batch
             std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
-            m_savesInFlight.erase(chunk->chunkPos);
+            if (auto it = m_savesInFlight.find(job.coord); it != m_savesInFlight.end() && --it->second == 0)
+                m_savesInFlight.erase(it);
         }
     }
 }
@@ -1024,7 +1056,8 @@ World::QueueDepths World::GetQueueDepths()
     { std::lock_guard<std::mutex> lock(m_chunkLoadJobMutex); d.load = static_cast<int>(m_chunkLoadJobQueue.size()); }
     { std::lock_guard<std::mutex> lock(m_meshJobMutex); d.mesh = static_cast<int>(m_meshJobQueue.size()); }
     { std::lock_guard<std::mutex> lock(m_meshStagingMutex); d.meshStaged = static_cast<int>(m_meshStaging.size()); }
-    { std::lock_guard<std::mutex> lock(m_chunkSaveMutex); d.save = static_cast<int>(m_chunkSaveQueue.size()); }
+    { std::lock_guard<std::mutex> lock(m_chunkSaveMutex); d.save = static_cast<int>(m_savesInFlight.size()); }
+
 
     return d;
 }

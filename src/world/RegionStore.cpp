@@ -1,4 +1,4 @@
-#include "World/RegionStore.h"
+#include "world/RegionStore.h"
 #include "world/ChunkCodec.h"
 
 #include <algorithm>

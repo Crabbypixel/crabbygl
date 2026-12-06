@@ -24,7 +24,7 @@ class RegionStore
 public:
 	static constexpr int	  REGION_SHIFT = 5;			// 32 chunks per side
 	static constexpr int	  REGION_SIDE = 1 << REGION_SHIFT;
-	static constexpr int	  ENTRIES = REGION_SIDE * REGION_SHIFT;
+	static constexpr int	  ENTRIES = REGION_SIDE * REGION_SIDE;
 	static constexpr size_t	  SECTOR = 4096;
 	static constexpr uint32_t FIRST_DATA_SECTOR = 3;
 	static constexpr uint16_t VERSION = 1;

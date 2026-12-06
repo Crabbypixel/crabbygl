@@ -73,7 +73,7 @@ private:
 	Sun sun;
 	Sun moon;
 	DayNightCycle dayCycle;
-	float minLight = 0.3f;
+	float minLight = 0.115f;
 
 	// Chunk outlines for debugging
 	ChunkDebug chunkDebug;
@@ -447,7 +447,7 @@ public:
 		// - Enqueue new chunks for generation within view distance
 		// - Identify chunks outside unload distance for removal
 		// - Maintains streaming window around the player
-		{ ScopedTimer t(Acc(Sec::Streaming)); world.UpdateChunkStreaming(player.GetPos()); }
+		{ ScopedTimer t(Acc(Sec::Streaming)); world.UpdateChunkStreaming(player.GetPos()); world.AutosaveTick(); }
 
 		// Promote fully generated chunks from staging into the main world: 
 		// - Transfers ownership into `chunks` map (main thread)
@@ -866,7 +866,7 @@ public:
 		const float chunksPerSec = jobsPerSecond[static_cast<size_t>(Job::Terrain)] + jobsPerSecond[static_cast<size_t>(Job::DiskLoad)];
 		ImGui::Text("Gen:  %4.0f chunks/s  util %3.0f%%  queue %d", chunksPerSec, std::min(genUtil, 9.99f) * 100.0f, queues.load);
 		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[static_cast<size_t>(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
-		ImGui::Text("Save: %4.0f chunks/s  queue %d", jobsPerSecond[static_cast<std::size_t>(Job::DiskSave)], queues.save);
+		ImGui::Text("Save: %4.0f chunks/s  pending %d", jobsPerSecond[static_cast<std::size_t>(Job::DiskSave)], queues.save);
 		const float yMax = 66.67f; // Keeps 120, 60, 30, and 15 FPS clearly readable
 		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(),
 			nullptr, 0.0f, yMax, ImVec2(-1.0f, 100.0f));
