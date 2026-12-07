@@ -49,7 +49,7 @@ void Chunk::SetUnchecked(int x, int y, int z, BlockType type)
 void Chunk::CopyBlocks(BlockArray& out) const
 {
 	std::shared_lock lock(chunkMutex);
-	out = blocks;
+	out = blocks;		// just copy
 }
 
 bool Chunk::DecodeBlocks(const uint8_t* data, std::size_t size)

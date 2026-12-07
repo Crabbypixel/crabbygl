@@ -10,7 +10,7 @@ namespace
     constexpr size_t RUN_SIZE = 3;
     constexpr size_t MAX_RUN = 65536;
 
-    // Table built at compile time; no init-order or thready-safety questions at runtime    
+    // Table built at compile time; no init-order or thread-safety questions at runtime    
     constexpr std::array<uint32_t, 256> CRC_TABLE = []
     {
         std::array<uint32_t, 256> t{};
@@ -24,9 +24,22 @@ namespace
         return t;
     }();
 
+    // Writes a 16-bit integer into 2 consecutive bytes in little-endian
     void Put16(std::vector<uint8_t>& o, uint16_t v) { o.push_back(uint8_t(v)); o.push_back(uint8_t(v >> 8)); }
-    void Put32(uint8_t* p, uint32_t v) { p[0] = uint8_t(v); p[1] = uint8_t(v >> 8); p[2] = uint8_t(v >> 16); p[3] = uint8_t(v >> 24); }
+
+    // Writes a 32-bit integer into four consecutive bytes in little-endian
+    void Put32(uint8_t* p, uint32_t v)
+    { 
+        p[0] = uint8_t(v);
+        p[1] = uint8_t(v >> 8);
+        p[2] = uint8_t(v >> 16);
+        p[3] = uint8_t(v >> 24);
+    }
+
+    // Gets a 16-bit integer from 2 consecutive bytes in little-endian
     uint16_t Get16(const uint8_t* p) { return uint16_t(p[0] | (p[1] << 8)); }
+
+    // Gets a 32-bit integer from 4 consecutive bytes in little-endian
     uint32_t Get32(const uint8_t* p) { return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24); }
 }
 
@@ -38,9 +51,9 @@ uint32_t ChunkCodec::Crc32(const uint8_t* data, std::size_t size) noexcept
     return c ^ 0xFFFFFFFFu;
 }
 
-void ChunkCodec::Encode(const Blocks& blocks, std::vector<uint8_t>& out)
+std::vector<uint8_t> ChunkCodec::Encode(const Blocks& blocks)
 {
-    out.clear();
+    std::vector<uint8_t> out;
     out.reserve(4096);                  // typical chunk is ~2.5 KiB: one allocation
     out.resize(HEADER_SIZE, 0);         // header filled in last, once CRC/length are known
 
@@ -59,10 +72,18 @@ void ChunkCodec::Encode(const Blocks& blocks, std::vector<uint8_t>& out)
         i = j;
     }
 
+    /* First 4 bytes contains the header
+    *  Byte 0: Codec
+    *  Byte 1-3: Reserved, currently zero
+    *  Byte 4-7: CRC32 checksum of payload
+    *  Byte 8-11: Payload length in bytes
+    *  Byte 12 onwards: Payload */
     const size_t payloadLen = out.size() - HEADER_SIZE;
     out[0] = CODEC_RLE;
     Put32(&out[4], Crc32(out.data() + HEADER_SIZE, payloadLen));
     Put32(&out[8], static_cast<uint32_t>(payloadLen));
+
+    return out;     // RVO
 }
 
 bool ChunkCodec::Decode(const uint8_t* data, std::size_t size, Blocks& out)
@@ -75,6 +96,7 @@ bool ChunkCodec::Decode(const uint8_t* data, std::size_t size, Blocks& out)
     if (data[0] != CODEC_RLE || data[1] != 0 || data[2] != 0 || data[3] != 0)
         return false;
 
+    // Check CRC and payload size
     const uint32_t crc = Get32(data + 4);
     const uint32_t payloadLen = Get32(data + 8);
     if (payloadLen != size - HEADER_SIZE || payloadLen % RUN_SIZE != 0)
@@ -103,7 +125,7 @@ bool ChunkCodec::Decode(const uint8_t* data, std::size_t size, Blocks& out)
     if (total != CHUNK_VOLUME)                  // short chunk = junk tail; reject, don't half-fill
         return false;
 
-    // Pass 2: write. Cannot fail now
+    // Pass 2: write, cannot fail now
     size_t i = 0;
     for (size_t p = 0; p < payloadLen; p += RUN_SIZE)
     {

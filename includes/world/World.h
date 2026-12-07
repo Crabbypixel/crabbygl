@@ -192,8 +192,7 @@ private:
     void MarkAdjacentChunksDirty(int wx, int wy, int wz);
     void MarkAdjacentChunksAODirty(int wx, int wy, int wz);
 
-    // Disk IO through m_regions. Encode/decode run outside the store's lock
-    void SaveChunkToDisk(const Chunk& chunk);
+    // Disk IO
     [[nodiscard]] bool LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord);
 
     // -------- Load workers --------
@@ -252,16 +251,16 @@ private:
     std::mutex m_chunkSaveMutex;
     std::condition_variable m_chunkSaveCV;
 
-    // Coord -> number of save jobs queued or being written. Loading a coord with a count > 0 would
-    // read the version on disk BEFORE the pending save (stale). A counter, not a set: autosave and
-    // unload can both queue the same chunk, and the first job finishing must not clear the second
+    // A chunk can have multiple snapshots queued for saving to disk. The first save finishing must not
+    // make the coordinate available when a second snapshot is queued during unloading. Check for 0 if when
+    // loading a chunk because the loaded chunk must have the saves of the two snapshots previously queued.
     std::unordered_map<glm::ivec2, int, IVec2Hash> m_savesInFlight;
 
     // Render thread only: snapshot + clear unsaved + enqueue
     void QueueSave(Chunk& chunk);
 
     // Encode + store. Save worker, or the render thread at shutdown after workers are joined
-    void WriteBlocks(glm::ivec2 coord, const BlockArray& blocks);
+    bool WriteBlocks(glm::ivec2 coord, const BlockArray& blocks);
 
     // Autosave: renderer thread only
     static constexpr std::chrono::seconds AUTOSAVE_INTERVAL{ 30 };

@@ -130,13 +130,12 @@ bool World::FillChunk(Chunk& chunk, glm::ivec2 coord)
 }
 
 // ----- File IO ------------------------------------------------
-void World::WriteBlocks(glm::ivec2 coord, const BlockArray& blocks)
+bool World::WriteBlocks(glm::ivec2 coord, const BlockArray& blocks)
 {
-    std::vector<uint8_t> blob;
-    ChunkCodec::Encode(blocks, blob);
+    std::vector<uint8_t> blob = ChunkCodec::Encode(blocks);
 
-    // Logs its own errors. On failure the previous version on disk is still intact (copy-on-write)
-    m_regions.Write(coord, blob);
+    // Logs its own errors. On failure the previous version on disk is still intact (copy-on-write).
+    return m_regions.Write(coord, blob);
 }
 
 void World::QueueSave(Chunk& chunk)
@@ -162,6 +161,7 @@ void World::AutosaveTick()
     const auto now = std::chrono::steady_clock::now();
     if (now - m_lastAutosave < AUTOSAVE_INTERVAL)
         return;
+
     m_lastAutosave = now;
 
     // Only chunks edited since their last snapshot: a few per minute of play, each ~5 us to copy

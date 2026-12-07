@@ -36,34 +36,51 @@ public:
 	RegionStore(const RegionStore&) = delete;
 	RegionStore& operator=(const RegionStore&) = delete;
 
-	// Copies the stored blob int 'out'. A false return value means not stored or unreadable.
-	[[nodiscard]] bool Read(glm::ivec2 chunk, std::vector<uint8_t>& out);
+	// Retrieves a chunk blob from the chunk coords provided, a false return value means not stored or unreadable
+	[[nodiscard]] bool Read(glm::ivec2 chunkPos, std::vector<uint8_t>& out);
 
-	// Copy-on-write store of one blob. A false return means IO error.
-	bool Write(glm::ivec2 chunk, const std::vector<uint8_t>& blob);
+	// Copy-on-write store of one blob, a false return means IO error
+	bool Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob);
 
 private:
-	struct Entry { uint32_t firstSector = 0; uint32_t byteLength = 0; };
+	// Represents the location of one saved chunk inside a region file
+	struct Entry
+	{
+		uint32_t firstSector = 0;		// sector number of where this encoded blob lies within the region file
+		uint32_t byteLength = 0;		// number of bytes occupied by encoded blob
+	};
 
+	// The in-memory representation of an open region file
 	struct Region
 	{
 		std::fstream file;
 		std::array<Entry, ENTRIES> table{};
-		std::vector<bool> used;				// one per sector in the file; rebuilt from the table on open, never stored
-		uint64_t lastUse = 0;
+		std::vector<bool> used;				// one per sector in the file; rebuilt from the table on open, never stored - 0,1 & 2 are always true (for header and table)
+		uint64_t lastUse = 0;				// for LRU cache
 		bool broken = false;				// bad magic/version: never written, so foreign or newer data is never destroyed
 	};
 
-	Region* Get(glm::ivec2 region, bool create);	// m_mutex held
-	bool	Load(Region& r, const std::filesystem::path& path);
-	void	EvictOldest();
+	/** Return region pointer if open, else open and cache if not loaded into memory previously.
+	  * Or, create a new region if the region doesn't exist in memory or disk (if create is true).
+	  * Return nullptr if the region doesn't exist in memory or disk or it opening/creating fails.
+	  * Ensure m_mutex is held before calling. */
+	Region* Get(glm::ivec2 region, bool create);
 
+	// Load a region file from disk into cache
+	bool Load(Region& r, const std::filesystem::path& path);
+	
+	// Removes the region with oldest timestamp in memory
+	void EvictOldest();
+
+	// Merge 2 32-bit coords into one 64-bit int
 	static uint64_t Key(glm::ivec2 v) noexcept { return (uint64_t(uint32_t(v.x)) << 32) | uint32_t(v.y); }
+	
+	// Return filename string for a given region coord
 	std::filesystem::path PathOf(glm::ivec2 region) const;
 
 	std::mutex m_mutex;
 	const std::filesystem::path m_dir;
-	std::unordered_map<uint64_t, std::unique_ptr<Region>> m_open;
-	std::unordered_set<uint64_t> m_onDisk;			// regions that exist: a generated chunk's lookup costs no syscall
-	uint64_t m_clock = 0;							// LRU stamp
+	std::unordered_map<uint64_t, std::unique_ptr<Region>> m_open;	// region files currently open and cached
+	std::unordered_set<uint64_t> m_onDisk;							// regions that exist on disk: a generated chunk's lookup costs no syscall
+	uint64_t m_clock = 0;											// LRU stamp
 };

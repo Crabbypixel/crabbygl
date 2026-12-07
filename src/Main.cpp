@@ -325,68 +325,6 @@ public:
 
 			// Camera tracks player head
 			camera.position = player.EyePos();
-
-			// Physics test - generate a gravel platform to test physics (in development - prone to bugs)
-			glm::ivec2 startPos = { 0, 0 };
-			int height = 60;
-			int c = 2;
-			if (GetKey(GLFW_KEY_LEFT_CONTROL).bHeld && GetKey('U').bPressed)
-			{
-				for (int x = 0; x < c; ++x)
-				{
-					for (int z = 0; z < c; ++z)
-						world.SetBlock(startPos.x + x, height, startPos.y + z, BlockType::GRAVEL);
-				}
-			}
-
-			// Debug for now
-			if (GetKey(GLFW_KEY_LEFT_CONTROL).bHeld && GetKey('I').bPressed)
-			{
-				const BlockType testBlocks[] = {
-					BlockType::SNOW,
-					BlockType::ICE,
-					BlockType::CLAY,
-					BlockType::SANDSTONE,
-					BlockType::CACTUS,
-					BlockType::DEAD_BUSH,
-					BlockType::FERN,
-					BlockType::OXEYE_DAISY,
-					BlockType::BLUE_ORCHID,
-					BlockType::CORNFLOWER,
-					BlockType::RED_TULIP,
-					BlockType::ORANGE_TULIP,
-					BlockType::WHITE_TULIP,
-					BlockType::PINK_TULIP,
-					BlockType::SPRUCE_LOG_X,
-					BlockType::SPRUCE_LOG_Y,
-					BlockType::SPRUCE_LOG_Z,
-					BlockType::SPRUCE_LEAVES,
-					BlockType::BIRCH_LOG_X,
-					BlockType::BIRCH_LOG_Y,
-					BlockType::BIRCH_LOG_Z,
-					BlockType::BIRCH_LEAVES,
-					BlockType::GRAVEL
-				};
-
-				const int count = sizeof(testBlocks) / sizeof(testBlocks[0]);
-
-				// Grass platform at (0, 100, 0) wide enough for all blocks (with 1-block spacing)
-				for (int x = -1; x < count * 2; ++x)
-				{
-					for (int z = -1; z < 3; ++z)
-					{
-						world.SetBlock(x, 100, z, BlockType::GRASS_BLOCK);
-						world.SetBlock(x, 101, z, BlockType::AIR);
-					}
-				}
-
-				// Place each test block at Y = 101, Z = 1
-				for (int i = 0; i < count; ++i)
-				{
-					world.SetBlock(i * 2, 101, 1, testBlocks[i]);
-				}
-			}
-
 		}
 
 		// Raycast

@@ -54,7 +54,7 @@ public:
 
 	// CRITICAL: Main thread owns the world state, workers CANNOT modify
 	bool dirty = true;				// Needs mesh rebuild
-	bool modified = false;			// Has unsaved changes (never cleared except after SaveChunkToDisk)
+	bool modified = false;			// Differs from the generator. Sticky: physics reads it, saving never clears it
 	bool unsaved = false;			// Has edits not yet handed to the save path, cleared when a save is queued
 	bool fromDisk = false;			// Set by the load worker before staging, read-only after commit. Generated water is at rest, disk water may flow
 	
