@@ -6,6 +6,7 @@
 #include <cstring>
 #include <iostream>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -29,8 +30,10 @@ namespace
 		return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 	}
 
-	// `>>` and `&` on negatives are floor-division and modulo in C++20 two's complement; `/ 32` would put chunk -1 into region 0
     // Convert chunk coords to region coords
+    // Arithmetic right shift maps negative chunk coordinates to the correct
+    // floor-divided region. Bitwise AND extracts the local coordinate in [0, 31].
+    // For example, chunk coordinate -1 belongs to region -1, not region 0.
 	glm::ivec2 RegionOf(glm::ivec2 c)
 	{
 		return { c.x >> RegionStore::REGION_SHIFT, c.y >> RegionStore::REGION_SHIFT };
@@ -130,7 +133,7 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
         return false;
     }
 
-    const size_t fileSectors = size_t(r.file.tellg()) / SECTOR;    // a torn tail (partial sector) is ignored
+    const size_t fileSectors = static_cast<std::size_t>(r.file.tellg()) / SECTOR;    // a torn tail (partial sector) is ignored
 
     // Mark first 3 sectors as reserved
     r.used.assign(std::max<size_t>(fileSectors, FIRST_DATA_SECTOR), false);
@@ -338,8 +341,9 @@ bool RegionStore::Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob)
 
     if (!r->file)
     {
-        // Disk full etc. Whether or not the entry landed, the file is consistent; the in-memory view
-        // may not be, so drop it: the next access reloads and re-validates from disk
+        // Disk full or another I/O error. The table entry may have been partially written,
+        // so the cached state can no longer be trusted. Drop the region; the next access
+        // reloads and validates its metadata from disk.
         std::cerr << "Region write failed for chunk " << chunkPos.x << "," << chunkPos.y << '\n';
         m_open.erase(Key(RegionOf(chunkPos)));
         return false;
