@@ -15,14 +15,17 @@ BlockType Chunk::Get(int x, int y, int z) const noexcept
 	return GetUnchecked(x, y, z);
 }
 
-void Chunk::Set(int x, int y, int z, BlockType type)
+BlockType Chunk::Set(int x, int y, int z, BlockType type)
 {
 	if (!InBounds(x, y, z))
-		return;
+		return BlockType::AIR;
 	
 	std::unique_lock lock(chunkMutex);
 
+	// Read under the same lock as the write: World::SetBlock decides the lighting update from it
+	const BlockType old = GetUnchecked(x, y, z);
 	SetUnchecked(x, y, z, type);
+	return old;
 }
 
 BlockType Chunk::GetUnchecked(int x, int y, int z) const

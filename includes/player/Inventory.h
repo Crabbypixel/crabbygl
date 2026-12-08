@@ -14,6 +14,9 @@ struct ItemStack
 	[[nodiscard]] bool IsEmpty() const noexcept { return count == 0 || type == BlockType::AIR; }
 };
 
+// Inventory::Save / Load write the slots as raw bytes : the file format is exactly this layout
+static_assert(sizeof(ItemStack) == 2, "ItemStack layout changed: old inventory files no longer load");
+
 class Inventory
 {
 public:

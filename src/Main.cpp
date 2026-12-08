@@ -340,11 +340,9 @@ public:
 		{
 			bool isBlockBreakValid = world.BreakBlock(hit);
 
+			// Lighting is notified inside World::SetBlock
 			if (isBlockBreakValid)
-			{
 				world.GetWorldPhysics().NotifyBlockChanged(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
-				world.GetLightingSystem().NotifyBlockRemoved(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
-			}
 		}
 
 		// Place block
@@ -352,11 +350,9 @@ public:
 		{
 			bool isBlockPlaceValid = world.PlaceBlock(hit, inventory.GetHeldBlock());
 
+			// Lighting is notified inside World::SetBlock(with the oriented log type, not the held one)
 			if (isBlockPlaceValid)
-			{
 				world.GetWorldPhysics().NotifyBlockChanged(raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
-				world.GetLightingSystem().NotifyBlockPlaced(raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z, inventory.GetHeldBlock());
-			}
 		}
 
 		// Update world physics & world lighting
@@ -920,7 +916,7 @@ public:
 int main()
 {
 	Window window;
-	window.ConstructWindow(1600, 900, "OpenGL");
+	window.ConstructWindow(1600, 900, "CrabbyGL");
 	window.Start();
 
 	std::cout << "Goodbye!" << std::endl;

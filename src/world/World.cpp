@@ -104,7 +104,20 @@ void World::SetBlock(int worldX, int worldY, int worldZ, BlockType type)
         return;
 
     auto l = ChunkLocalCoord(worldX, worldY, worldZ);
-    chunk->Set(l.x, l.y, l.z, type);                // Locks before accessing
+    const BlockType old = chunk->Set(l.x, l.y, l.z, type);
+
+    // Every block write (player, falling sand, water) goes through here, so lighting is told here.
+    // Light only depends on opacity and emission: a change that keeps both (air <-> water, flower -> air)
+    // needs no BFS. Called after Set() returned, so the chunk lock is already released
+    const bool lightChanged = IsOpaque(old) != IsOpaque(type) || GetDef(old).lightEmission != GetDef(type).lightEmission;
+
+    if (lightChanged)
+    {
+        if (IsOpaque(type) || GetDef(type).lightEmission > 0)
+            m_lightingSystem.NotifyBlockPlaced(worldX, worldY, worldZ, type);
+        else
+            m_lightingSystem.NotifyBlockRemoved(worldX, worldY, worldZ);
+    }
 
     // TODO: Mark this & neighboring chunks dirty - this is the reason for seam issue in world physics, to be done later
     // NOTE: This still has a visual bug
@@ -535,11 +548,8 @@ void World::CommitGeneratedChunks()
         // Neighbors must NOT be re-initialized
         m_worldPhysics.OnChunkLoaded(*chunks.find(coord)->second);
 
-        // Re-dirty all 8 neighbors NOW (after chunks have been loaded) that
-        // this chunk is actually in the live map, UpdateChunkStreaming
-        // already marked them dirty when chunk was *queued*, but the
-        // neighbors may have been re-meshed with null neighbor pointers before we committed
-        // This guarantees they rebuild with the correct neighbor data
+        // Dirty all 8 neighbors now that this chunk is in the live map: they may have been
+        // meshed with a null pointer for it, so they rebuild with real neighbor data
 
         for (auto& off : NEIGHBORING_CHUNK_OFFSET)
         {

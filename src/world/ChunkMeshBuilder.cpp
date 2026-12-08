@@ -899,7 +899,7 @@ void ChunkMeshBuilder::Build(
     // Inner loop (inside BuildLayer): row -> greedy col/height expansion
     //
     // Total layers processed: 2 × CY + 2 × CX + 2 × CZ = 2 × 256 + 2 × 16 + 2 × 16
-    // = 576 layer passes: Y layers are 16 × 16 grids, X/Z layers are 256 × 16 = worst case 1920 layer passes, each on a 16× (16 or 256) grid
+    // = 576 layer passes: Y layers are 16 × 16 grids, X/Z layers are 256 × 16
 
     for (int face = 0; face < 6; ++face)
     {

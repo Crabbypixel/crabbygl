@@ -1,11 +1,11 @@
 /* World: owns every loaded chunk and the worker pools that fill and mesh them.
  *
- * Threads(names used in comments across world/) :
- *      -main thread : GLFW events only(OpenGL_3D).Constructs World, then never touches it
- *      -renderer thread : owns World.The only thread that changes the chunk map, and the only writer to committed chunks
- *      -load workers : build a private Chunk(disk or TerrainGen + local light), hand it over via m_generatedChunkStaging
- *      -mesh workers : shared - lock a chunk + its 8 neighbors, build vertices, hand them over via m_meshStaging
- *      -save worker : writes block snapshots to region files, never sees a Chunk
+ * Threads (names used in comments across world/):
+ *   -main thread : GLFW events only(OpenGL_3D).Constructs World, then never touches it
+ *   -renderer thread : owns World.The only thread that changes the chunk map, and the only writer to committed chunks
+ *   -load workers : build a private Chunk(disk or TerrainGen + local light), hand it over via m_generatedChunkStaging
+ *   -mesh workers : shared - lock a chunk + its 8 neighbors, build vertices, hand them over via m_meshStaging
+ *   -save worker : writes block snapshots to region files, never sees a Chunk
  * In older comments "main thread" means the renderer thread.
  */
 #pragma once
@@ -88,9 +88,6 @@ struct MeshJob
 class World
 {
 public:
-    // Core chunk data. Renderer thread only
-    std::unordered_map<glm::ivec2, std::unique_ptr<Chunk>, IVec2Hash> chunks;
-
     World(); // Constructor
     ~World(); // Destructor
 
@@ -159,6 +156,9 @@ public:
     [[nodiscard]] QueueDepths GetQueueDepths();
 
 private:
+    // Core chunk data. Renderer thread only
+    std::unordered_map<glm::ivec2, std::unique_ptr<Chunk>, IVec2Hash> chunks;
+
     // Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index
 	// Each chunk (chunk coord) has a corresponding chunk mesh
     std::unordered_map<glm::ivec2, ChunkMesh, IVec2Hash> m_chunkMeshes;

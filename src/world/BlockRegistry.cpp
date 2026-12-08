@@ -1,6 +1,8 @@
 #include "world/BlockRegistry.h"
 #include "world/Chunk.h"
 
+#include <cassert>
+
 using namespace Tiles;
 
 constexpr glm::vec4 kNoTint{ 1.0f, 1.0f, 1.0f, 1.0f };
@@ -42,7 +44,7 @@ const BlockDef BLOCK_DEFS[] =
 {
 	/* 0*/ Cube("Air",             0,            BLOCK_TRANSPARENT,               0.0f),
 	/* 1*/ Cube("Dirt",            DIRT),
-	/* 2*/ { "Grass block", { GRASS_TOP, DIRT, DIRT, DIRT, DIRT, DIRT }, GRASS_OVERLAY,{ 0.55f, 0.90f, 0.28f, 1.0f }, BLOCK_OPAQUE | BLOCK_SOLID, 0.6f, true, 0 },
+	/* 2*/ { "Grass Block", { GRASS_TOP, DIRT, DIRT, DIRT, DIRT, DIRT }, GRASS_OVERLAY,{ 0.55f, 0.90f, 0.28f, 1.0f }, BLOCK_OPAQUE | BLOCK_SOLID, 0.6f, true, 0 },
 	/* 3*/ Cube("Stone",           STONE),
 	/* 4*/ Cube("Bedrock",         BEDROCK,      BLOCK_OPAQUE | BLOCK_SOLID,      10000.0f),
 	/* 5*/ Cube("Brick",           BRICK),
@@ -53,31 +55,31 @@ const BlockDef BLOCK_DEFS[] =
 	/*10*/ Cube("Sand",            SAND),
 	/*11*/ Cube("Gravel",          GRAVEL),
 	/*12*/ Cube("Glass",           GLASS,        BLOCK_TRANSLUCENT | BLOCK_SOLID, 10000.0f),
-	/*13*/ Cube("Gold ore",        ORE_GOLD),
-	/*14*/ Cube("Iron ore",        ORE_IRON),
-	/*15*/ Cube("Coal ore",        ORE_COAL),
-	/*16*/ Cube("Diamond ore",     ORE_DIAMOND),
-	/*17*/ Cube("Smooth stone",    SMOOTH_STONE),
+	/*13*/ Cube("Gold Ore",        ORE_GOLD),
+	/*14*/ Cube("Iron Ore",        ORE_IRON),
+	/*15*/ Cube("Coal Ore",        ORE_COAL),
+	/*16*/ Cube("Diamond Ore",     ORE_DIAMOND),
+	/*17*/ Cube("Smooth Stone",    SMOOTH_STONE),
 
 	/*18*/ Cross("Sapling",        SAPLING),
 	/*19*/ Cross("Rose",           ROSE),
 	/*20*/ Cross("Dandelion",      DANDELION),
-	/*21*/ Cross("Brown mushroom", BROWN_MUSHROOM),
-	/*22*/ Cross("Red mushroom",   RED_MUSHROOM),
+	/*21*/ Cross("Brown Mushroom", BROWN_MUSHROOM),
+	/*22*/ Cross("Red Mushroom",   RED_MUSHROOM),
 	/*23*/ Cross("Grass",          GRASS,{ 0.592f, 0.902f, 0.239f, 1.0f }),
 
 	/*24*/ LogX("Oak Log",         OAK_LOG_TOP,  OAK_LOG_SIDE_2),
 	/*25*/ LogZ("Oak Log",         OAK_LOG_TOP,  OAK_LOG_SIDE_1, OAK_LOG_SIDE_2),
 	/*26*/ Cube("Glowstone",       GLOWSTONE,    BLOCK_OPAQUE | BLOCK_SOLID,      1.5f, 15),
 	/*27*/ Cube("Water",           WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
-	/*28*/ Cube("Flowing water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
-	/*29*/ Cube("Flowing water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
-	/*30*/ Cube("Flowing water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
-	/*31*/ Cube("Flowing water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
-	/*32*/ Cube("Flowing water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
-	/*33*/ Cube("Flowing water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
-	/*34*/ Cube("Flowing water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
-	/*35*/ Cube("Falling water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
+	/*28*/ Cube("Flowing Water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
+	/*29*/ Cube("Flowing Water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
+	/*30*/ Cube("Flowing Water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
+	/*31*/ Cube("Flowing Water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
+	/*32*/ Cube("Flowing Water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
+	/*33*/ Cube("Flowing Water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
+	/*34*/ Cube("Flowing Water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
+	/*35*/ Cube("Falling Water",   WATER,        BLOCK_WATER | BLOCK_TRANSLUCENT, 0.0f),
 
 	/*36*/ Cube("Snow",            SNOW),
 	/*37*/ Cube("Ice",             ICE,          BLOCK_TRANSLUCENT | BLOCK_SOLID, 0.5f),
@@ -110,6 +112,7 @@ static_assert(std::size(BLOCK_DEFS) == (size_t)BlockType::MAX_VALUE, "BlockType 
 
 const BlockDef& GetDef(BlockType t) noexcept
 {
+	assert(static_cast<uint8_t>(t) < static_cast<uint8_t>(BlockType::MAX_VALUE));
 	return BLOCK_DEFS[(uint8_t)t];
 }
 

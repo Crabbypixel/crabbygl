@@ -7,6 +7,7 @@ class VertexBuffer
 {
 private:
 	unsigned int m_VertexBufferID = 0;
+	size_t m_BufferBytes = 0;
 	size_t m_VertexCount = 0;
 public:
 	static constexpr size_t typeSize = sizeof(T);
@@ -27,9 +28,9 @@ public:
 
 	void setBuffer(size_t bytes, const void* data) noexcept;
 
-	[[nodiscard]] size_t getBufferBytes() const noexcept;
-
 	[[nodiscard]] size_t getVertexCount() const noexcept;
+
+	size_t getBufferBytes() const noexcept;
 
 	[[nodiscard]] unsigned int getID() const noexcept;
 
@@ -60,7 +61,14 @@ void VertexBuffer<T>::unbind() const noexcept
 template<typename T>
 void VertexBuffer<T>::setBuffer(size_t bytes, const void* data) noexcept
 {
+	m_BufferBytes = bytes;
 	glBufferData(GL_ARRAY_BUFFER, bytes, data, GL_STATIC_DRAW);
+}
+
+template<typename T>
+size_t VertexBuffer<T>::getBufferBytes() const noexcept
+{
+	return m_BufferBytes;
 }
 
 template<typename T>

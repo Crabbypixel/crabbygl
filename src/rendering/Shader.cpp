@@ -1,5 +1,7 @@
 #include "rendering/Shader.h"
 
+#include <iterator>
+
 #ifdef __EMSCRIPTEN__
 static const std::string GLSL_HEADER = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
 #else
@@ -8,7 +10,6 @@ static const std::string GLSL_HEADER = "#version 330 core\n";
 
 void Shader::load(const std::string& shaderPath)
 {
-	bool isGeometryShaderPresent = false;
 	std::ifstream stream(shaderPath);
 
 	if (!stream.is_open())
@@ -18,44 +19,19 @@ void Shader::load(const std::string& shaderPath)
 		exit(0);
 	}
 
-	enum class ShaderType
-	{
-		NONE = -1,
-		VERTEX = 0,
-		FRAGMENT = 1,
-		GEOMETRY = 2
-	};
+	// Each .glsl holds every stage in its own #ifdef SHADER_<STAGE> ... #endif block. Compile the whole
+	// file once per stage with that macro defined, and let the GLSL preprocessor pick the block.
+	// (The old line-by-line splitter wrote text above the first marker into ss[-1]: out-of-bounds UB)
+	const std::string source((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+	bool isGeometryShaderPresent = source.find("#ifdef SHADER_GEOMETRY") != std::string::npos;
 
-	std::string line;
-	ShaderType type = ShaderType::NONE;
-	std::stringstream ss[3];
-
-	while (getline(stream, line))
-	{
-		if (line.find("SHADER") != std::string::npos)
-		{
-			if (line.find("VERTEX") != std::string::npos)
-				type = ShaderType::VERTEX;
-			else if (line.find("FRAGMENT") != std::string::npos)
-				type = ShaderType::FRAGMENT;
-			else if (line.find("GEOMETRY") != std::string::npos)
-			{
-				type = ShaderType::GEOMETRY;
-				isGeometryShaderPresent = true;
-			}
-		}
-		else
-		{
-			ss[(int)type] << line << '\n';
-		}
-	}
-
-	std::string vertexShader = GLSL_HEADER + "#define SHADER_VERTEX\n #ifdef SHADER_VERTEX\n" + ss[(int)ShaderType::VERTEX].str();
-	std::string fragmentShader = GLSL_HEADER + "#define SHADER_FRAGMENT\n #ifdef SHADER_FRAGMENT\n" + ss[(int)ShaderType::FRAGMENT].str();
+	// #version must stay the first line, so the stage macro goes right after the header
+	const std::string vertexShader = GLSL_HEADER + "#define SHADER_VERTEX\n" + source;
+	const std::string fragmentShader = GLSL_HEADER + "#define SHADER_FRAGMENT\n" + source;
 	std::string geometryShader;
 
 	if (isGeometryShaderPresent)
-		geometryShader = GLSL_HEADER + "#define SHADER_GEOMETRY\n #ifdef SHADER_GEOMETRY\n" + ss[(int)ShaderType::GEOMETRY].str();
+		geometryShader = GLSL_HEADER + "#define SHADER_GEOMETRY\n" + source;
 
 	// Compile shaders
 	unsigned int vs = CompileShader(GL_VERTEX_SHADER, vertexShader, shaderPath);

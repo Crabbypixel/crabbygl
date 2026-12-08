@@ -62,7 +62,7 @@ public:
 
 	[[nodiscard]] BlockType Get(int x, int y, int z) const noexcept;
 	[[nodiscard]] BlockType GetUnchecked(int x, int y, int z) const;
-	void Set(int x, int y, int z, BlockType type);
+	BlockType Set(int x, int y, int z, BlockType type);		// Returns the block it replaced
 	void SetUnchecked(int x, int y, int z, BlockType type);
 
 	[[nodiscard]] uint8_t GetLightMap(int x, int y, int z) const noexcept { return lightMap[x][y][z]; }

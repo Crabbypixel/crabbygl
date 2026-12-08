@@ -109,12 +109,6 @@ private:
 
 	// Renderer thread only:
 	std::chrono::steady_clock::time_point m_frameLast{};
-	float m_fpsAccumulatedTime = 0.0f;
-	int m_fpsFrameCount = 0;
-
-	// For title string
-	std::atomic<bool> m_titleDirty{ false };
-	char m_titleBuf[64] = {};
 
 protected:
 	// GLFW window pointer
@@ -144,10 +138,10 @@ private:
 	// Main renderer thread which constantly renders to the screen
 	void RendererThread();
 
-	/* One renderer iteration: input snapshot -> Update() -> camera -> FPS -> swap.
+	/* One renderer iteration: input snapshot -> Update() -> camera -> swap.
 	 * Desktop: RendererThread loops it.
- 	 * Web: WebTick calls it once per browser frame on the browser main thread
- 	 * (no separate renderer thread exists there).
+	 * Web: WebTick calls it once per browser frame on the browser main thread
+	 * (no separate renderer thread exists there).
 	 * Returns m_bIsRunning; false once Update() asked to stop. */
 	bool Frame();
 
@@ -194,7 +188,7 @@ public:
 	// in VRAM allows multiple shaders to access this matrix directly, 
 	// eliminating the need for repeated CPU - GPU calls each time
 	// Created in Setup() by the derived class (Main.cpp)
-	unsigned int uboMatrices;
+	unsigned int uboMatrices = 0;	// 0 until Setup() creates it: glDeleteBuffers ignores 0, so a failed Setup() cleans up safely
 
 	[[nodiscard]] int ScreenWidth() const noexcept { return m_width; }
 	[[nodiscard]] int ScreenHeight() const noexcept { return m_height; }

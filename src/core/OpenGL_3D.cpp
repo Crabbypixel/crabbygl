@@ -4,6 +4,7 @@
 #include <thread>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -151,25 +152,6 @@ bool OpenGL_3D::Frame()
 	// Control inputs - Change Projection and View matrices & handle keyboard inputs
 	UpdateCameraControls(fElapsedTime);
 
-	// FPS calculation
-	++m_fpsFrameCount;
-	m_fpsAccumulatedTime += fElapsedTime;
-
-	// Update FPS every 0.5 seconds
-	if (m_fpsAccumulatedTime >= 0.5f)
-	{
-		int fps = (int)(m_fpsFrameCount / m_fpsAccumulatedTime);
-
-		if (window)
-		{
-			snprintf(m_titleBuf, 32, "%s : %d FPS", m_sAppName.c_str(), fps);
-			m_titleDirty.store(true, std::memory_order_release);
-		}
-
-		m_fpsAccumulatedTime = 0.0f;
-		m_fpsFrameCount = 0;
-	}
-
 	// Swap buffers, this GLFW function is thread-safe to call from renderer thread
 	// web: no-op, the browser presents when the rAF callback returns
 	glfwSwapBuffers(window);
@@ -247,7 +229,6 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 
 	// Make the window non-resizable
 	glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);
-	glfwWindowHint(GLFW_SAMPLES, 4);			// MSAA
 
 	// Create a window
 	window = glfwCreateWindow(m_width, m_height, m_sAppName.c_str(), NULL, NULL);
@@ -280,13 +261,6 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 	// Enable z-buffer
 	glEnable(GL_DEPTH_TEST);          // Enable depth testing
 	glDepthFunc(GL_LESS);
-
-	// Enable multi-sampling (usually enabled, good to enable it ourselves anyways)
-#ifndef __EMSCRIPTEN__
-	// Not a GLES/WebGL2 enum (GL_INVALID_ENUM). On web MSAA is the canvas `antialias`
-	// attribute, which GLFW_SAMPLES above already requests.
-	glEnable(GL_MULTISAMPLE);
-#endif
 
 	// Make the image loading library flip textures on load by default since 
 	// OpenGL's texture coordinate system has the y-axis going 
@@ -407,9 +381,6 @@ void OpenGL_3D::WebTick(void* p)
 
 void OpenGL_3D::MainThreadTick()
 {
-	if (m_titleDirty.exchange(false, std::memory_order_acquire))
-		glfwSetWindowTitle(window, m_titleBuf);
-
 #ifndef __EMSCRIPTEN__
 	// ESC = quit on desktop, web: ESC belongs to the browser (releases pointer lock)
 	// and a tab has no "quit", so it must not stop the engine there.
@@ -597,6 +568,13 @@ void OpenGL_3D::DisplayGPU()
 	const char* version = (const char*)glGetString(GL_VERSION);
 	const char* glslVersion = (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION);
 
+	// Check before printing: streaming a null const char* is UB
+	if (!renderer || !vendor || !version || !glslVersion)
+	{ 
+		std::cout << "[ERROR] OpenGL not initialized!\n";
+		return;
+	}
+
 	std::cout << "========== GPU INFORMATION ==========\n\n";
 
 	// Basic Info
@@ -605,13 +583,6 @@ void OpenGL_3D::DisplayGPU()
 	std::cout << "Vendor          : " << vendor << '\n';
 	std::cout << "OpenGL Version  : " << version << '\n';
 	std::cout << "GLSL Version    : " << glslVersion << "\n\n";
-
-	// Check if OpenGL context exists
-	if (!renderer)
-	{
-		std::cout << "[ERROR] OpenGL not initialized!\n";
-		return;
-	}
 
 	// Limits
 	GLint maxTextureSize;
@@ -639,31 +610,49 @@ void OpenGL_3D::DisplayGPU()
 
 	std::cout << "[Features]\n";
 	std::cout << "Compute Shader Support : " << (computeSupported ? "YES" : "NO") << '\n';
-
-	// VRAM (NVIDIA)
-#ifdef GL_NVX_gpu_memory_info
-	GLint totalMemKB = 0;
-	GLint availMemKB = 0;
-
-	glGetIntegerv(GL_GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX, &totalMemKB);
-	glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, &availMemKB);
-
-	std::cout << "[Memory - NVIDIA]\n";
-	std::cout << "Total VRAM (MB)        : " << totalMemKB / 1024 << '\n';
-	std::cout << "Available VRAM (MB)    : " << availMemKB / 1024 << "\n\n";
-#endif
-
-#ifdef GL_ATI_meminfo
-	GLint memInfo[4];
-	glGetIntegerv(GL_TEXTURE_FREE_MEMORY_ATI, memInfo);
-
-	std::cout << "[Memory - AMD]\n";
-	std::cout << "Free Texture Memory MB : " << memInfo[0] / 1024 << "\n\n";
-#endif
-
-	// Extensions count
+	
+	// Extensions count (also used by the vendor memory queries below)
 	GLint numExtensions = 0;
 	glGetIntegerv(GL_NUM_EXTENSIONS, &numExtensions);
+
+#ifndef __EMSCRIPTEN__
+	auto hasExtension = [&](const char* name)
+	{
+		for (GLint i = 0; i < numExtensions; ++i)
+			if (std::strcmp((const char*)glGetStringi(GL_EXTENSIONS, i), name) == 0)
+				return true;
+		return false;
+	};
+
+	 // glad was generated with no extensions, so the vendor enums are defined here.
+	 // Values come from the extension specs; querying them without the extension is a GL error, hence the check
+	constexpr GLenum GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX = 0x9048;
+	constexpr GLenum GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX = 0x9049;
+	constexpr GLenum TEXTURE_FREE_MEMORY_ATI = 0x87FC;
+
+	// VRAM (NVIDIA)
+	if (hasExtension("GL_NVX_gpu_memory_info"))
+	{
+		GLint totalMemKB = 0;
+		GLint availMemKB = 0;
+
+		glGetIntegerv(GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX, &totalMemKB);
+		glGetIntegerv(GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, &availMemKB);
+
+		std::cout << "[Memory - NVIDIA]\n";
+		std::cout << "Total VRAM (MB)        : " << totalMemKB / 1024 << '\n';
+		std::cout << "Available VRAM (MB)    : " << availMemKB / 1024 << "\n\n";
+	}
+
+	// Free texture memory(AMD)
+	if (hasExtension("GL_ATI_meminfo"))
+	{
+		GLint memInfo[4] = {};
+		glGetIntegerv(TEXTURE_FREE_MEMORY_ATI, memInfo);
+		std::cout << "[Memory - AMD]\n";
+		std::cout << "Free Texture Memory MB : " << memInfo[0] / 1024 << "\n\n";
+	}
+#endif
 
 	std::cout << "[Extensions]\n";
 	std::cout << "Total Extensions       : " << numExtensions << '\n';

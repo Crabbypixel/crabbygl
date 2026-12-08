@@ -98,18 +98,40 @@ bool Inventory::Load(const std::string& filepath)
 	if (!f)
 		return false;
 
-	f.read(reinterpret_cast<char*>(m_slots.data()), INVENTORY_SIZE * sizeof(ItemStack));
-	return f.good();
+	// Read into a scratch copy: a short or corrupt file must not leave m_slots half-overwritten
+	std::array<ItemStack, INVENTORY_SIZE> loaded{};
+	f.read(reinterpret_cast<char*>(loaded.data()), INVENTORY_SIZE * sizeof(ItemStack));
+
+	if (f.gcount() != static_cast<std::streamsize>(INVENTORY_SIZE * sizeof(ItemStack)))
+		return false;
+
+	// The file is raw bytes: a type past the registry would index BLOCK_DEFS out of bounds (UB)
+	for (ItemStack& slot : loaded)
+	{
+		if (static_cast<uint8_t>(slot.type) >= static_cast<uint8_t>(BlockType::MAX_VALUE) || slot.count > MAX_STACK)
+			return false;
+
+		if (slot.IsEmpty())
+			slot = {};
+	}
+
+	m_slots = loaded;
+	return true;
 }
 
 bool Inventory::Save()
 {
-	std::filesystem::create_directories("saves");
-	std::ofstream f(inventorySaveFilePath, std::ios::binary);
+	// Create whatever folder the save path names, not a hard-coded one
+	const std::filesystem::path path(inventorySaveFilePath);
+
+	if (path.has_parent_path())
+		std::filesystem::create_directories(path.parent_path());
+
+	std::ofstream f(path, std::ios::binary);
 
 	if (!f)
 		return false;
 
-	f.write(reinterpret_cast<char*>(m_slots.data()), INVENTORY_SIZE * sizeof(ItemStack));
+	f.write(reinterpret_cast<const char*>(m_slots.data()), INVENTORY_SIZE * sizeof(ItemStack));
 	return f.good();
 }
