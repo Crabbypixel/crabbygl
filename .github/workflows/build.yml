@@ -1,0 +1,61 @@
+name: build
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch cancels the older, still-running build.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-gcc:
+    runs-on: ubuntu-24.04
+    # Runner images ship GCC 14; the official gcc image gives the project's GCC 16 floor.
+    container: gcc:16
+    steps:
+      - uses: actions/checkout@v7
+
+      # GLFW is built from source (FetchContent): it needs X11 headers and GL headers.
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
+
+      # Wayland off: no runtime value here, and it needs wayland-scanner + more packages.
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+
+      - name: Build
+        run: cmake --build build
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: 7.0.3
+          actions-cache-folder: emsdk-cache
+
+      - name: Configure
+        run: emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build-web -j
+
+      # Keeps the playable build for 7 days: download it from the run page and serve with web/server.py.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-build
+          path: |
+            build-web/index.html
+            build-web/index.js
+            build-web/index.wasm
+            build-web/index.data
+          retention-days: 7
