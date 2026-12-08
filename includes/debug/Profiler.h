@@ -21,6 +21,10 @@ struct Stats
 };
 Stats ComputeStats(std::vector<float>& v);	// Reorders v
 
+// Memory the OS charges this process
+// A syscall on desktop: sample it with the other stats, not every frame. 0 if unavailable
+[[nodiscard]] size_t ProcessMemoryBytes();
+
 template<size_t N>
 class Ring
 {

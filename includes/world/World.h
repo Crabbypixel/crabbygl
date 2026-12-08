@@ -145,6 +145,11 @@ public:
     // Fog radius must be equal to view radius, this is because the renderer reads it every frame
     [[nodiscard]] int GetViewDist() const noexcept { return m_viewDist; }
 
+    // Renderer thread only (debug slider)
+    void SetViewDistance(int chunks);
+    static constexpr int MIN_VIEW_DIST = 2;
+    [[nodiscard]] static constexpr int MaxViewDist() noexcept { return MAX_VIEW_DIST; }
+
     // Worker thread loops
     void StartChunkLoadWorkers(int count);
     void StartMeshWorkers(int count = 2);
@@ -155,6 +160,15 @@ public:
     // Snapshot of work waiting to be done
     struct QueueDepths { int load = 0, mesh = 0, meshStaged = 0, save = 0; };
     [[nodiscard]] QueueDepths GetQueueDepths();
+
+    // Memory held by engine, to tell chunk growth from mesh growth from a leak. Renderer thread only
+    struct MemoryStats
+    { 
+        size_t chunks = 0;
+        size_t chunkBytes = 0;
+        size_t meshBytes = 0;
+    };
+    [[nodiscard]] MemoryStats GetMemoryStats() const;
 
 private:
     // Core chunk data. Renderer thread only
@@ -179,11 +193,15 @@ private:
 	// World-player variables
     // Chunk load and unload distance
 #ifndef __EMSCRIPTEN__
-    int m_viewDist = 5;
-    int m_unloadDist = 6;
+    int m_viewDist = 16;
+    int m_unloadDist = 18;
+    static constexpr int UNLOAD_GAP = 2;            // Hystersis: a chunk at edge doesn't unload/reload on every step
+    static constexpr int MAX_VIEW_DIST = 64;
 #else
     int m_viewDist = 8;
     int m_unloadDist = 12;
+    static constexpr int UNLOAD_GAP = 4;
+    static constexpr int MAX_VIEW_DIST = 12;
 #endif
     glm::vec3 m_playerPos;
     glm::ivec2 m_playerChunk;

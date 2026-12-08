@@ -130,6 +130,8 @@ private:
 	std::array<float, JOB_COUNT> busyMs{};					// Sum of job ms this window
 	float genUtil = 0.0f, meshUtil = 0.0f;
 	World::QueueDepths queues;
+	World::MemoryStats memStats;
+	size_t processBytes = 0;
 
 public:
 	bool Setup() override
@@ -548,17 +550,19 @@ public:
 		// ----- ImGui ------------------------------------------------
 		BlockType raycastHitBlock = hit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
 		const TerrainGen::ColumnInfo col = world.GetTerrainGen().SampleColumn((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
+		const TerrainGen::Climate climate = world.GetTerrainGen().ClimateAt((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
 		glm::vec3 playerVelocity = player.GetVelocity();
 		float playerSpeed = std::sqrtf(playerVelocity.x * playerVelocity.x + playerVelocity.y * playerVelocity.y + playerVelocity.z * playerVelocity.z);
 
 		if (openDebugWindow)
 		{
 			ImGui::Begin("Debug Console");
-			ImGui::Text("Player Position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
+			ImGui::Text("Player position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
 			ImGui::Text("Player speed: %.2f blocks/s", playerSpeed);
 			ImGui::Text("Held item: %s", GetDef(inventory.GetHeldBlock()).name);
 			ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
 			ImGui::Text("Terrain C %.2f  E %.2f  PV %.2f  offset %.1f  squash %.2f", col.continentalness, col.erosion, col.peaksValleys, col.offset, col.squash);
+			ImGui::Text("Biome: %s	  T %.2f	H %.2f", TerrainGen::BiomeName(climate.biome), climate.temperature, climate.humidity);
 			ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "On" : "Off");
 			ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "On" : "Off");
 			ImGui::Text("Advance time (L to toggle): %s", dayCycle.paused ? "Off" : "On");
@@ -585,6 +589,10 @@ public:
 
 			ImGui::SliderFloat("Time of day", &dayCycle.time, 0.0f, 0.999f);
 			ImGui::SliderFloat("Min light", &minLight, 0.05f, 1.0f);
+
+			int viewDist = world.GetViewDist();
+			if (ImGui::SliderInt("View distance", &viewDist, World::MIN_VIEW_DIST, World::MaxViewDist()))
+				world.SetViewDistance(viewDist);
 
 			ImGui::End();
 		}
@@ -652,6 +660,8 @@ public:
 			meshUtil = meshWorkers > 0 ? busyMs[J(Job::Mesh)] / (windowMs * meshWorkers) : 0.0f;
 
 			queues = world.GetQueueDepths();
+			memStats = world.GetMemoryStats();
+			processBytes = ProcessMemoryBytes();
 		}
 
 		return true;
@@ -780,6 +790,12 @@ public:
 		ImGui::Text("Gen:  %4.0f chunks/s  util %3.0f%%  queue %d", chunksPerSec, std::min(genUtil, 9.99f) * 100.0f, queues.load);
 		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[static_cast<size_t>(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
 		ImGui::Text("Save: %4.0f chunks/s  pending %d", jobsPerSecond[static_cast<std::size_t>(Job::DiskSave)], queues.save);
+		
+		// Process = what the OS charges; chunks + meshes = what the engine holds
+		constexpr double MiB = 1024.0 * 1024.0;
+		ImGui::Text("RAM: process %.0f MiB	  chunks %zu = %.0f MiB   meshes (GPU) %.0f MiB",
+			processBytes / MiB, memStats.chunks, memStats.chunkBytes / MiB, memStats.meshBytes / MiB);
+		
 		const float yMax = 66.67f; // Keeps 120, 60, 30, and 15 FPS clearly readable
 		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(),
 			nullptr, 0.0f, yMax, ImVec2(-1.0f, 100.0f));

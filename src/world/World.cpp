@@ -1023,6 +1023,32 @@ void World::SaveWorkerLoop()
     }
 }
 
+void World::SetViewDistance(int chunks)
+{
+    m_viewDist = std::clamp(chunks, MIN_VIEW_DIST, MAX_VIEW_DIST);
+    m_unloadDist = m_viewDist + UNLOAD_GAP;
+
+    // UpdateChunkStreaming skips its full pass while the player stays in one chunk and everything
+    // in view is loaded, which is exactly the case after shrinking: force one pass to unload
+    // as if the player had just crossed a border
+    m_lastPlayerChunk = { INT_MAX, INT_MAX };
+}
+
+World::MemoryStats World::GetMemoryStats() const
+{
+    MemoryStats m;
+    m.chunks = chunks.size();
+    m.chunkBytes = chunks.size() * sizeof(Chunk);
+
+    // GPU vertex buffers
+    for (const auto& [_, mesh] : m_chunkMeshes)
+        m.meshBytes += static_cast<size_t>(mesh.vertexCount) * sizeof(Vertex);
+    for (const auto& [_, mesh] : m_waterMeshes)
+        m.meshBytes += static_cast<size_t>(mesh.vertexCount) * sizeof(Vertex);
+
+    return m;
+}
+
 World::QueueDepths World::GetQueueDepths()
 {
     QueueDepths d;
