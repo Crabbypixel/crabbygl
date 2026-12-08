@@ -390,6 +390,12 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     glm::ivec2 playerChunkCoord = ChunkCoord(playerPos.x, playerPos.z);
     m_playerChunk = playerChunkCoord;
 
+    auto distSq = [&playerChunkCoord](glm::ivec2 c)
+    {
+        const glm::ivec2 d = c - playerChunkCoord;
+        return d.x * d.x + d.y * d.y;
+    };
+
 	// Optimization: If the player is still in the same chunk as last update, and all chunks in the view distance are
     // already loaded (or queued for loading), then skip the entire function to avoid unnecessary load/unload operations
     if (playerChunkCoord == m_lastPlayerChunk)
@@ -461,10 +467,19 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     }
 
     // ----- Load ------------------------------------------------
+    // Snapshot in-flight saves (a handful) so the ~800-iteration view loop runs unlocked:
+    // the save worker takes this mutex after every write and would block on us mid-loop.
+    // Stale snapshot is safe: a save finishing mid-loop only delays that load one pass,
+    // and none can start, since only the renderer (us) queues saves.
+    std::unordered_map<glm::ivec2, int, IVec2Hash> savesInFlight;
+    {
+        std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
+        savesInFlight = m_savesInFlight;
+    }
+
     // Make list of chunks to load
     std::vector<glm::ivec2> chunksToLoad;
     {
-        std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
         for (int dx = -m_viewDist; dx <= m_viewDist; ++dx)
         {
             for (int dz = -m_viewDist; dz <= m_viewDist; ++dz)
@@ -479,39 +494,52 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
                 // If chunk coord isn't present, push to load list
                 // But if the coord is present in save in-flight list - if coord 
                 // is queued for saving or in process of saving to disk, then defer
-                if (!chunks.count(chunkCoord) && !m_savesInFlight.count(chunkCoord))
+                if (!chunks.count(chunkCoord) && !savesInFlight.count(chunkCoord))
                     chunksToLoad.push_back(chunkCoord);
             }
         }
     }
 
 	// Sort based on the distance to player - closer chunks get loaded first for better player experience
-    std::sort(
-        chunksToLoad.begin(),
-        chunksToLoad.end(),
-        [&playerChunkCoord](const glm::ivec2& a, const glm::ivec2& b)
-        {
-            glm::ivec2 deltaA = a - playerChunkCoord;
-            glm::ivec2 deltaB = b - playerChunkCoord;
-            return deltaA.x * deltaA.x + deltaA.y * deltaA.y < deltaB.x * deltaB.x + deltaB.y * deltaB.y;
-        }
-    );
+    std::sort(chunksToLoad.begin(), chunksToLoad.end(), [&](glm::ivec2 a, glm::ivec2 b) { return distSq(a) < distSq(b); });
 
-    // Actually load 
-    std::lock_guard<std::mutex> lockQ(m_chunkLoadJobMutex);
-
-    for (auto& chunkCoord : chunksToLoad)
+    // Actually load
     {
-        // Already queued: skip
-        if (m_chunkLoadReservations.count(chunkCoord))
-            continue;
+        std::lock_guard<std::mutex> lockQ(m_chunkLoadJobMutex);
 
-        // Queue the coord of the to-be-loaded chunk
-        m_chunkLoadJobQueue.push(chunkCoord);
-        m_chunkLoadReservations.insert(chunkCoord);
+         // Coords queued for an earlier position that are now out of view would still be generated,
+         // committed, and unloaded again on the next pass: drop them. A coord still in the queue was
+         // never popped, so no worker has it and its reservation can go too (it may be re-queued later).
+         std::deque<glm::ivec2> kept;
+         
+         for (glm::ivec2 c : m_chunkLoadJobQueue)
+         {
+             if (distSq(c) <= m_viewDist * m_viewDist)
+                 kept.push_back(c);
+             else
+                 m_chunkLoadReservations.erase(c);
+         }
+
+         // Out-of-range chunks have been removed from the queue.
+         // Queue new chunks within render distance.
+         m_chunkLoadJobQueue.swap(kept);
+
+         for (auto& chunkCoord : chunksToLoad)
+         {
+             // Already queued: skip
+             if (m_chunkLoadReservations.count(chunkCoord))
+                 continue;
+
+             // Queue the coord of the to-be-loaded chunk
+             m_chunkLoadJobQueue.push_back(chunkCoord);
+             m_chunkLoadReservations.insert(chunkCoord);
+
+             // Old entries were sorted around the old position: re-sort the whole queue nearest-first
+             std::sort(m_chunkLoadJobQueue.begin(), m_chunkLoadJobQueue.end(), [&](glm::ivec2 a, glm::ivec2 b) { return distSq(a) < distSq(b); });
+         }
+
+         m_chunkLoadJobCV.notify_all();
     }
-
-    m_chunkLoadJobCV.notify_all();
 }
 
 void World::CommitGeneratedChunks()
@@ -594,25 +622,27 @@ void World::SyncRenderer()
     };
 
     // Phase 1: Enqueue dirty chunks to mesh workers
+    // There are two places where sorting chunks on player position is important: (1) Here in phase 1, and (2) in phase 2 (few lines down below)
+    // (1) Sort chunks relative to player in this phase as we prioritize to mesh the chunks nearest to player to load closer chunks faster.
+    // Collected and sorted BEFORE taking the locks: `chunks` and `dirty` are renderer-only, and while the
+    // locks are held no mesh worker can pop a job or release its guards
+    std::vector<glm::ivec2> chunksPosSortedToPlayer;
+    chunksPosSortedToPlayer.reserve(chunks.size());
+
+    for (auto& [pos, c] : chunks)
+        if (c->dirty)
+            chunksPosSortedToPlayer.push_back(pos);
+
+    // Sort relative to player
+    std::sort(chunksPosSortedToPlayer.begin(), chunksPosSortedToPlayer.end(), [&](glm::ivec2 a, glm::ivec2 b) {
+        const glm::ivec2 da = a - m_playerChunk, db = b - m_playerChunk;
+        return da.x * da.x + da.y * da.y < db.x * db.x + db.y * db.y;
+    });
+
     int jobsPushed = 0;
     {
         std::lock_guard<std::mutex> lockQ(m_meshJobMutex);
         std::lock_guard<std::mutex> lockR(m_chunkMeshUsageGuardMutex);
-
-        // There are two places where sorting chunks on player position is important: (1) Here in phase 1, and (2) in phase 2 (few lines down below)
-        // (1) Sort chunks relative to player in this phase as we prioritize to mesh the chunks nearest to player to load closer chunks faster
-        std::vector<glm::ivec2> chunksPosSortedToPlayer;
-        chunksPosSortedToPlayer.reserve(chunks.size());
-
-        for (auto& [pos, c] : chunks)
-            if (c->dirty)
-                chunksPosSortedToPlayer.push_back(pos);
-
-        // Sort relative to player
-        std::sort(chunksPosSortedToPlayer.begin(), chunksPosSortedToPlayer.end(), [&](glm::ivec2 a, glm::ivec2 b) {
-            const glm::ivec2 da = a - m_playerChunk, db = b - m_playerChunk;
-            return da.x * da.x + da.y * da.y < db.x * db.x + db.y * db.y;
-        });
 
         for (const glm::ivec2& chunkPos : chunksPosSortedToPlayer)
         {
@@ -832,11 +862,11 @@ void World::ChunkLoadWorkerLoop()
                 return !m_chunkLoadJobQueue.empty() || m_shutdown;
             });
 
-            if (m_shutdown && m_chunkLoadJobQueue.empty())
+            if (m_shutdown)         // Abort immediately on shutdown; unbuilt chunks can be safely discarded
                 break;
 
             coord = m_chunkLoadJobQueue.front();
-            m_chunkLoadJobQueue.pop();
+            m_chunkLoadJobQueue.pop_front();
         }
 
         // Fill into worker-local chunk
@@ -885,7 +915,8 @@ void World::MeshWorkerLoop()
                 return !m_meshJobQueue.empty() || m_shutdown;
             });
 
-            if (m_shutdown && m_meshJobQueue.empty())
+            // Exit on shutdown even with work left: a mesh that is never drawn needs no building
+            if (m_shutdown)
                 break;
 
             // Pop out a mesh job from the queue for further processing: generate mesh

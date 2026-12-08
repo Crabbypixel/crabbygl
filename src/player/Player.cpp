@@ -156,14 +156,14 @@ void Player::Update(float dt, const glm::vec3& camFront, bool fwd, bool back, bo
     m_vel.z = (booster ? BOOST_MULTIPLIER : 1.0f) * move.z * SPEED;
 
     // No chunk under the feet = no floor to land on yet: hold height instead of falling into void
-    const bool groundLoaded = world.GetChunk((int)std::floor(m_pos.x), (int)std::floor(m_pos.y)) != nullptr;
+    const bool groundLoaded = world.GetChunk((int)std::floor(m_pos.x), (int)std::floor(m_pos.z)) != nullptr;
 
     // Gravity
-    if (!m_canFly)
+    if (!m_canFly && !groundLoaded)
     {
         m_vel.y = 0.0f;
     }
-    else if (!m_canFly && !groundLoaded)
+    else if (!m_canFly)
     {
         m_vel.y += GRAVITY * dt;
         m_vel.y = std::max(m_vel.y, MAX_FALL);

@@ -22,6 +22,7 @@
 #include <cmath>
 #include <array>
 #include <queue>
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
 #include <filesystem>
@@ -178,8 +179,8 @@ private:
 	// World-player variables
     // Chunk load and unload distance
 #ifndef __EMSCRIPTEN__
-    int m_viewDist = 16;
-    int m_unloadDist = 18;
+    int m_viewDist = 5;
+    int m_unloadDist = 6;
 #else
     int m_viewDist = 8;
     int m_unloadDist = 12;
@@ -198,8 +199,9 @@ private:
     [[nodiscard]] bool LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord);
 
     // -------- Load workers --------
-    // Chunk Job queue: main thread pushes coords to load, workers pop
-    std::queue<glm::ivec2> m_chunkLoadJobQueue;
+    // Chunk Job queue: main thread pushes coords to load, workers pop the front.
+    // A deque, not a queue: the renderer drops out-of-view coords and re-sorts it when the player changes chunk
+    std::deque<glm::ivec2> m_chunkLoadJobQueue;
     std::mutex m_chunkLoadJobMutex;
     std::condition_variable m_chunkLoadJobCV;
 

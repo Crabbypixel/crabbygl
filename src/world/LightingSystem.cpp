@@ -32,6 +32,27 @@ static constexpr int DecodeZ(uint16_t index) noexcept
 	return (index) & 0xF;
 }
 
+// One chunk lock at a time, released before the next is taken: the renderer still never holds two
+// chunk locks at once, so the single-writer rule (and T3's safety) is unchanged. A BFS mostly stays
+// inside one chunk, so this turns one lock/unlock per voxel into one per chunk crossing
+void LightingSystem::AcquireWriteLock(Chunk* c)
+{
+	if (c == m_lockedChunk)
+		return;
+
+	ReleaseWriteLock();
+	m_writeLock = std::unique_lock(c->chunkMutex);
+	m_lockedChunk = c;
+}
+
+void LightingSystem::ReleaseWriteLock()
+{
+	if (m_writeLock.owns_lock())
+		m_writeLock.unlock();
+
+	m_lockedChunk = nullptr;
+}
+
 void LightingSystem::MarkVisited(Chunk* c)
 {
 	if (c != m_lastVisited)
@@ -288,6 +309,9 @@ void LightingSystem::NotifyBlockPlaced(int wx, int wy, int wz, BlockType type)
 		Touch(chunk, local.x, local.z);
 		m_sunlightRemovalBFSQueue.emplace(Encode(local.x, local.y, local.z), existingSunlight, chunk);
 	}
+
+	// The caller (World::SetBlock) may write this chunk next: never return holding its lock
+	ReleaseWriteLock();
 }
 
 void LightingSystem::NotifyBlockRemoved(int wx, int wy, int wz)
@@ -314,6 +338,9 @@ void LightingSystem::NotifyBlockRemoved(int wx, int wy, int wz)
 	m_sunlightRemovalBFSQueue.emplace(index, sunValue, chunk);
 	SetSunlight(chunk, local.x, local.y, local.z, 0);
 	Touch(chunk, local.x, local.z);
+
+	// The caller (World::SetBlock) may write this chunk next: never return holding its lock
+	ReleaseWriteLock();
 }
 
 void LightingSystem::Update()
@@ -396,6 +423,9 @@ void LightingSystem::PropagateTorch()
 		}
 	}
 
+	// Pass done: drop the chunk write lock before returning to the renderer
+	ReleaseWriteLock();
+
 	// Dirty chunks
 	FlushDirty();
 }
@@ -466,6 +496,9 @@ void LightingSystem::RemoveTorch()
 			}
 		}
 	}
+
+	// Pass done: drop the chunk write lock before returning to the renderer
+	ReleaseWriteLock();
 
 	// Dirty chunks
 	FlushDirty();
@@ -545,6 +578,9 @@ void LightingSystem::PropagateSunlight()
 		}
 	}
 
+	// Pass done: drop the chunk write lock before returning to the renderer
+	ReleaseWriteLock();
+
 	// Dirty chunks
 	FlushDirty();
 }
@@ -622,6 +658,9 @@ void LightingSystem::RemoveSunlight()
 		}
 	}
 
+	// Pass done: drop the chunk write lock before returning to the renderer
+	ReleaseWriteLock();
+
 	// Dirty chunks
 	FlushDirty();
 }
@@ -641,7 +680,7 @@ void LightingSystem::SetTorchLight(Chunk* chunk, int x, int y, int z, int val)
 	if (!chunk)
 		return;
 	
-	std::unique_lock lock(chunk->chunkMutex);
+	AcquireWriteLock(chunk);
 	chunk->lightMap[x][y][z] = (chunk->lightMap[x][y][z] & 0xF0) | static_cast<uint8_t>(val);
 }
 void LightingSystem::SetTorchLightUnsafe(Chunk* chunk, int x, int y, int z, int val)
@@ -667,7 +706,7 @@ void LightingSystem::SetSunlight(Chunk* chunk, int x, int y, int z, int val)
 	if (!chunk)
 		return;
 
-	std::unique_lock lock(chunk->chunkMutex);
+	AcquireWriteLock(chunk);
 	chunk->lightMap[x][y][z] = (chunk->lightMap[x][y][z] & 0xF) | (static_cast<uint8_t>(val) << 4);
 }
 void LightingSystem::SetSunlightUnsafe(Chunk* chunk, int x, int y, int z, int val)
