@@ -105,6 +105,9 @@
     <ClCompile Include="src\world\TerrainGen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+	<ClCompile Include="src\debug\Log.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\debug\Profiler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1113,6 +1116,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="includes\world\RegionStore.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\debug\Log.cpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\debug\Log.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

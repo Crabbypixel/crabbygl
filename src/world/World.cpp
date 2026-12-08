@@ -15,6 +15,9 @@
 #include "world/LightingSystem.h"
 #include "world/ChunkCodec.h"
 #include "rendering/Shader.h"
+#include "debug/Log.h"
+
+#include <stdexcept>
 
 static constexpr glm::ivec2 GUARDED_NEIGHBORS[] =
 {
@@ -191,7 +194,7 @@ bool World::LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord)
     // DecodeBlocks leaves the chunk untouched on failure, so the caller's GenerateChunk starts from clean air
     if (!chunk.DecodeBlocks(blob.data(), blob.size()))
     {
-        std::cerr << "Saved chunk " << coord.x << "," << coord.y << " failed CRC/validation, regenerating\n";
+        Log::Warn("Saved chunk {},{} failed CRC/validation, regenerating", coord.x, coord.y);
         return false;
     }
 
@@ -326,7 +329,7 @@ void World::LoadAtlasTexture(const char* path)
     unsigned char* data = stbi_load(path, &w, &h, &channels, 0);
     if (!data)
     {
-        std::cerr << "Atlas load failed: " << path << '\n';
+        Log::Error("Atlas load failed: {}", path);
         return;
     }
 

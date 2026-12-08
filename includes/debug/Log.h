@@ -1,0 +1,36 @@
+#pragma once
+/* One logging path for the whole engine.
+* Format strings are checked at compile time (std::format_string): a wrong argument count or
+* type is a build error, not a garbled line at runtime.
+* Thread-safe: load, mesh and save workers log too, and each line is written whole.
+*/
+
+#include <format>
+#include <string_view>
+#include <utility>
+
+namespace Log
+{
+	enum class Level { Info, Warn, Error };
+
+	// Writes "[level] message" + newline to stderr under one mutex
+	void Write(Level level, std::string_view message);
+
+	template<class... Args>
+	void Info(std::format_string<Args...> fmt, Args&&... args)
+	{
+		Log::Write(Log::Level::Info, std::format(fmt, std::forward<Args>(args)...));
+	}
+
+	template<class... Args>
+	void Warn(std::format_string<Args...> fmt, Args&&... args)
+	{
+		Log::Write(Log::Level::Warn, std::format(fmt, std::forward<Args>(args)...));
+	}
+
+	template<class... Args>
+	void Error(std::format_string<Args...> fmt, Args&&... args)
+	{
+		Log::Write(Log::Level::Error, std::format(fmt, std::forward<Args>(args)...));
+	}
+}

@@ -1,6 +1,8 @@
 #include "core/OpenGL_3D.h"
+#include "debug/Log.h"
 
-#include <iostream>
+#include <print>
+#include <stdexcept>
 #include <thread>
 #include <chrono>
 #include <cmath>
@@ -132,7 +134,7 @@ bool OpenGL_3D::Frame()
 		{
 			shouldUpdateCamera = false;
 
-			std::cout << "Engine: paused\n";
+			Log::Info("Engine: paused");
 		}
 		else
 		{
@@ -140,7 +142,7 @@ bool OpenGL_3D::Frame()
 
 			camera.lastX = (float)GetMousePosX();
 			camera.lastY = (float)GetMousePosY();
-			std::cout << "Engine: unpaused\n";
+			Log::Info("Engine: unpaused");
 		}
 	}
 
@@ -212,9 +214,9 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 
 	// Initialize GLFW and initialize OpenGL to version 3.3
 	// Without this GLFW failures are silent; the reason (no display, no matching GL visual, ...) is only reported here
-	glfwSetErrorCallback([](int code, const char* desc) { std::cerr << "GLFW error " << code << ": " << desc << '\n'; });
+	glfwSetErrorCallback([](int code, const char* desc) { Log::Error("GLFW error {}: {}", code, desc); });
 	if (!glfwInit())
-		Error("glfwInit failed");
+		Log::Error("glfwInit failed");
 
 #ifdef __EMSCRIPTEN__
 	// WebGL2 == GLES 3.0. A "3.3 core" request has no meaning in the browser.
@@ -233,7 +235,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 	// Create a window
 	window = glfwCreateWindow(m_width, m_height, m_sAppName.c_str(), NULL, NULL);
 	if (window == NULL)
-		Error("Failed to create window.");
+		Log::Error("Failed to create window.");
 
 	// Set window position on screen
 	glfwSetWindowPos(window, 360, 75);
@@ -252,7 +254,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 
 	// Load all function pointers using GLAD. Web links WebGL2 directly, nothing to load.
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
-		Error("Failed to initialize GLAD");
+		Log::Error("Failed to initialize GLAD");
 #endif
 
 	// Set viewport and callback function when window gets resized 
@@ -437,28 +439,6 @@ EM_BOOL OpenGL_3D::PointerLockChanged(int, const EmscriptenPointerlockChangeEven
 }
 #endif
 
-void OpenGL_3D::ErrorLog(const std::string& str)
-{
-	GLenum err;
-	while ((err = glGetError()) != GL_NO_ERROR)
-	{
-		std::cerr << "OpenGL error - main: " << err << std::endl;
-		std::cerr << "in: " << str << '\n';
-	}
-}
-
-void OpenGL_3D::Error(const std::string& message)
-{
-	std::cerr << "Error: " << message << std::endl;
-
-	// Destroy runs only if Setup() ran on renderer thread
-	if(m_bIsRunning)
-		Destroy();
-
-	glfwTerminate();
-	exit(EXIT_FAILURE);
-}
-
 void OpenGL_3D::PollKeys()
 {
 	std::lock_guard<std::mutex> lock(m_keyMutex);
@@ -568,21 +548,21 @@ void OpenGL_3D::DisplayGPU()
 	const char* version = (const char*)glGetString(GL_VERSION);
 	const char* glslVersion = (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION);
 
-	// Check before printing: streaming a null const char* is UB
+	// Check before printing: formatting a null const char* is UB
 	if (!renderer || !vendor || !version || !glslVersion)
 	{ 
-		std::cout << "[ERROR] OpenGL not initialized!\n";
+		Log::Error("OpenGL not initialized, no GPU info");
 		return;
 	}
 
-	std::cout << "========== GPU INFORMATION ==========\n\n";
+	std::println("========== GPU INFORMATION ==========");
 
 	// Basic Info
-	std::cout << "[Core]\n";
-	std::cout << "Renderer        : " << renderer << '\n';
-	std::cout << "Vendor          : " << vendor << '\n';
-	std::cout << "OpenGL Version  : " << version << '\n';
-	std::cout << "GLSL Version    : " << glslVersion << "\n\n";
+	std::println("[Core]");
+	std::println("Renderer        : {}", renderer);
+	std::println("Vendor          : {}", vendor);
+	std::println("OpenGL Version  : {}", version);
+	std::println("GLSL Version    : {}\n", glslVersion);
 
 	// Limits
 	GLint maxTextureSize;
@@ -595,11 +575,11 @@ void OpenGL_3D::DisplayGPU()
 	glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &maxUniforms);
 	glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
 
-	std::cout << "[Limits]\n";
-	std::cout << "Max Texture Size       : " << maxTextureSize << '\n';
-	std::cout << "Max Vertex Attribs     : " << maxVertexAttribs << '\n';
-	std::cout << "Max Vertex Uniforms    : " << maxUniforms << '\n';
-	std::cout << "Max Draw Buffers       : " << maxDrawBuffers << "\n\n";
+	std::println("[Limits]");
+	std::println("Max Texture Size       : {}", maxTextureSize);
+	std::println("Max Vertex Attribs     : {}", maxVertexAttribs);
+	std::println("Max Vertex Uniforms    : {}", maxUniforms);
+	std::println("Max Draw Buffers       : {}\n", maxDrawBuffers);
 
 	// Compute Shader Support
 	GLint major = 0, minor = 0;
@@ -608,8 +588,8 @@ void OpenGL_3D::DisplayGPU()
 
 	bool computeSupported = (major > 4 || (major == 4 && minor >= 3));
 
-	std::cout << "[Features]\n";
-	std::cout << "Compute Shader Support : " << (computeSupported ? "YES" : "NO") << '\n';
+	std::println("[Features]");
+	std::println("Compute Shader Support : {}", (computeSupported ? "YES" : "NO"));
 	
 	// Extensions count (also used by the vendor memory queries below)
 	GLint numExtensions = 0;
@@ -639,9 +619,9 @@ void OpenGL_3D::DisplayGPU()
 		glGetIntegerv(GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX, &totalMemKB);
 		glGetIntegerv(GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, &availMemKB);
 
-		std::cout << "[Memory - NVIDIA]\n";
-		std::cout << "Total VRAM (MB)        : " << totalMemKB / 1024 << '\n';
-		std::cout << "Available VRAM (MB)    : " << availMemKB / 1024 << "\n\n";
+		std::println("[Memory - NVIDIA]");
+		std::println("Total VRAM (MB)        : {}", totalMemKB / 1024);
+		std::println("Available VRAM (MB)    : {}", availMemKB / 1024);
 	}
 
 	// Free texture memory(AMD)
@@ -649,15 +629,15 @@ void OpenGL_3D::DisplayGPU()
 	{
 		GLint memInfo[4] = {};
 		glGetIntegerv(TEXTURE_FREE_MEMORY_ATI, memInfo);
-		std::cout << "[Memory - AMD]\n";
-		std::cout << "Free Texture Memory MB : " << memInfo[0] / 1024 << "\n\n";
+		std::println("[Memory - AMD]");
+		std::println("Free Texture Memory MB : {}", memInfo[0] / 1024);
 	}
 #endif
 
-	std::cout << "[Extensions]\n";
-	std::cout << "Total Extensions       : " << numExtensions << '\n';
+	std::println("[Extensions]");
+	std::println("Total Extensions       : {}", numExtensions);
 
-	std::cout << "\n=====================================\n\n";
+	std::println("\n=====================================\n");
 }
 
 OpenGL_3D::~OpenGL_3D() {}

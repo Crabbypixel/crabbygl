@@ -2,8 +2,10 @@
 
 #include "rendering/GL.h"
 
-#include <iostream>
+#include <stdexcept>
 #include <vector>
+
+#include "debug/Log.h"
 
 #include "rendering/UIRenderer.h"
 #include "player/Inventory.h"
@@ -32,7 +34,7 @@ void UIRenderer::LoadIcons(const char* path)
 	unsigned char* data = stbi_load(path, &w, &h, &channels, 0);
 	if (!data)
 	{
-		std::cerr << "Atlas load failed: " << path << '\n';
+		Log::Error("Atlas load failed: {}", path);
 		return;
 	}
 
@@ -63,7 +65,7 @@ void UIRenderer::LoadASCII(const char* path)
 
 	if (!data)
 	{
-		std::cerr << "Atlas load failed: " << path << '\n';
+		Log::Error("Atlas load failed: {}", path);
 		return;
 	}
 
@@ -253,7 +255,7 @@ static int GetIconIndex(BlockType t) noexcept
 
 	// No mapping exists, return -1
 	default:
-		std::cerr << "Unknown block type: " << (int)t << '\n';
+		Log::Warn("No inventory icon for block type {}", static_cast<int>(t));
 		return -1;
 	}
 }
@@ -400,7 +402,7 @@ void UIRenderer::InitHotbar()
 	}
 	else
 	{
-		std::cerr << "Failed to load texture" << std::endl;
+		Log::Error("Failed to load texture: assets/textures/hotbar.png");
 	}
 	stbi_image_free(data);
 
@@ -469,7 +471,7 @@ void UIRenderer::InitHotbarCursor()
 	}
 	else
 	{
-		std::cerr << "Failed to load texture" << std::endl;
+		Log::Error("Failed to load texture: assets/textures/hotbar_selector.png");
 	}
 	stbi_image_free(data);
 
@@ -537,7 +539,7 @@ void UIRenderer::InitInventory()
 	}
 	else
 	{
-		std::cerr << "Failed to load texture" << std::endl;
+		Log::Error("Failed to load texture: assets/textures/player_inventory.png");
 	}
 	stbi_image_free(data);
 

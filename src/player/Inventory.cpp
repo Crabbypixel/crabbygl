@@ -1,6 +1,5 @@
 #include "player/Inventory.h"
 
-#include <iostream>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>

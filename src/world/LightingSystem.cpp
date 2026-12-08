@@ -1,8 +1,8 @@
 #include "world/LightingSystem.h"
 #include "world/BlockRegistry.h"
 #include "world/World.h"
+#include "debug/Log.h"
 
-#include <iostream>
 #include <mutex>
 
 static const glm::ivec3 BLOCK_NEIGHBORS[] = {
@@ -319,7 +319,7 @@ void LightingSystem::NotifyBlockRemoved(int wx, int wy, int wz)
 	Chunk* chunk = m_world->GetChunk(wx, wz);
 	if (!chunk)
 	{
-		std::cerr << "NotifyBlockRemoved() - invalid chunk\n";
+		Log::Warn("NotifyBlockRemoved(): invalid chunk");
 		return;
 	}
 
@@ -369,7 +369,7 @@ void LightingSystem::PropagateTorch()
 
 		if (!chunk)
 		{
-			std::cerr << "PropagateTorch() - invalid chunk\n";
+			Log::Warn("PropogateTorch(): invalid chunk");
 			continue;
 		}
 
@@ -449,7 +449,7 @@ void LightingSystem::RemoveTorch()
 
 		if (!chunk)
 		{
-			std::cerr << "RemoveTorch() - invalid chunk\n";
+			Log::Warn("RemoveTorch(): invalid chunk");
 			continue;
 		}
 
@@ -522,7 +522,7 @@ void LightingSystem::PropagateSunlight()
 
 		if (!chunk)
 		{
-			std::cerr << "PropagateSunlight() - invalid chunk\n";
+			Log::Warn("PropagateSunlight(): invalid chunk");
 			continue;
 		}
 
@@ -605,7 +605,7 @@ void LightingSystem::RemoveSunlight()
 
 		if (!chunk)
 		{
-			std::cerr << "RemoveSunlight() - invalid chunk\n";
+			Log::Warn("RemoveSunlight(): invalid chunk");
 			continue;
 		}
 

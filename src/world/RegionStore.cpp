@@ -1,10 +1,10 @@
 #include "world/RegionStore.h"
 #include "world/ChunkCodec.h"
+#include "debug/Log.h"
 
 #include <algorithm>
 #include <charconv>
 #include <cstring>
-#include <iostream>
 #include <string>
 #include <utility>
 
@@ -117,7 +117,7 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
 
     if (!r.file || std::memcmp(header.data(), MAGIC, 4) != 0 || (header[4] | (header[5] << 8)) != VERSION)
     {
-        std::cerr << "Region file has bad header, ignoring it (not overwritten): " << path << '\n';
+        Log::Warn("Region file has bad header, ignoring it (not overwritten): {}", path.string());
 
         r.broken = true;
         return true;     // file opened successfully but the metadata is inconsistent, return true
@@ -129,7 +129,7 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
     
     if (!r.file || fileBytes < 0)
     {
-        std::cerr << "Failed to determine region file size.\n";
+        Log::Error("Failed to determine region file size: {}", path.string());
         return false;
     }
 
@@ -163,7 +163,7 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
 
         if (!ok)
         {
-            std::cerr << "Region " << path << ": dropping bad table entry " << i << '\n';
+            Log::Warn("Region {}: dropping bad table entry {}", path.string(), i);
             continue;
         }
 
@@ -220,7 +220,7 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
 
             if (!init.flush())
             {
-                std::cerr << "Failed to create region file: " << tmp << '\n';
+                Log::Error("Failed to create region file: {}", tmp.string());
                 return nullptr;
             }
         }   // close before rename: Windows refuses to rename an open file
@@ -230,7 +230,7 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
 
         if (ec)
         {
-            std::cerr << "Failed to create region file: " << path << " (" << ec.message() << ")\n";
+            Log::Error("Failed to create region file: {} ({})", path.string(), ec.message());
             return nullptr;
         }
 
@@ -245,7 +245,7 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
 
     if (!Load(*r, path))
     {
-        std::cerr << "Failed to open region file: " << path << '\n';
+        Log::Error("Failed to open region file: {}", path.string());
         return nullptr;
     }
 
@@ -344,7 +344,7 @@ bool RegionStore::Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob)
         // Disk full or another I/O error. The table entry may have been partially written,
         // so the cached state can no longer be trusted. Drop the region; the next access
         // reloads and validates its metadata from disk.
-        std::cerr << "Region write failed for chunk " << chunkPos.x << "," << chunkPos.y << '\n';
+        Log::Error("Region write failed for chunk {},{}", chunkPos.x, chunkPos.y);
         m_open.erase(Key(RegionOf(chunkPos)));
         return false;
     }

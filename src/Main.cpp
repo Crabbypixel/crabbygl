@@ -32,8 +32,11 @@
 
 #include "imgui/imgui_includes.h"
 
-#include <iostream>
-#include <iomanip>
+#include "debug/Log.h"
+
+#include <cstdlib>
+#include <exception>
+#include <stdexcept>
 #include <string>
 #include <chrono>
 
@@ -173,7 +176,7 @@ public:
 
 		// Inventory
 		if (!inventory.Load("saves/player_inventory.bin"))
-			std::cout << "Error loading player inventory\n";
+			Log::Warn("No valid player inventory, starting empty");
 
 		// ----- World ------------------------------------------------
 		chunkMeshShader.load("assets/shaders/ChunkMesh.glsl");
@@ -225,7 +228,7 @@ public:
 
 			// Check if the custom framebuffer is complete
 			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-				std::cerr << "ERROR::FRAMEBUFFER:: Framebuffer is not complete!" << std::endl;
+				Log::Error("Framebuffer is not complete");
 
 			// Bind back to the default framebuffer
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -237,8 +240,6 @@ public:
 			// Bind "Matrices" uniform to binding index 0 in every shader
 			glUniformBlockBinding(axesShader.getID(), glGetUniformBlockIndex(axesShader.getID(), "Matrices"), 0);
 			glUniformBlockBinding(chunkMeshShader.getID(), glGetUniformBlockIndex(chunkMeshShader.getID(), "Matrices"), 0);
-
-			ErrorLog();
 
 			// Same for the other side
 			glGenBuffers(1, &uboMatrices);
@@ -909,7 +910,7 @@ public:
 			inventory.Dump();
 
 		if (!inventory.Save())
-			std::cerr << "Error saving player inventory.\n";
+			Log::Error("Saving player inventory failed");
 
 		world.StopAllWorkers();			// Stop all threads
 		world.UnloadChunks();			// Unload all chunks
@@ -922,10 +923,7 @@ public:
 		glDeleteRenderbuffers(1, &rbo);
 		glDeleteTextures(1, &textureColorBuffer);
 
-		// Check for any errors - debug
-		ErrorLog("Destroy()");
-
-		std::cout << "\nDuration: " << std::fixed << std::setprecision(2) << fTimeSinceStart << 's' << std::endl;
+		Log::Info("\nDuration: {:.2f}s", fTimeSinceStart);
 	}
 };
 
@@ -935,7 +933,7 @@ int main()
 	window.ConstructWindow(1600, 900, "CrabbyGL");
 	window.Start();
 
-	std::cout << "Goodbye!" << std::endl;
+	Log::Info("Goodbye!");
 
 	return 0;
 }

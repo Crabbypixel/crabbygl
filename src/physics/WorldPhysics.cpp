@@ -2,8 +2,8 @@
 #include "world/BlockType.h"
 #include "world/World.h"
 #include "world/BlockRegistry.h"
+#include "debug/Log.h"
 
-#include <iostream>
 #include <climits>
 #include <algorithm>
 
@@ -76,8 +76,7 @@ int WorldPhysics::Update(float dt)
 
 		if (skippedTicks >= SKIP_LOG_THRESHOLD)
 		{
-			std::cerr << "Can't keep up! Running " << static_cast<int>(m_accumulator * 1000.0f)
-				<< " ms behind, skipping " << skippedTicks << " ticks\n";
+			Log::Warn("Can't keep up! Running {} ms behind, skipping {} ticks", static_cast<int>(m_accumulator * 1000.0f), skippedTicks);
 
 			m_accumulator = 0.0f;
 		}

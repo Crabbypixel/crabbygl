@@ -1,6 +1,8 @@
 #include "rendering/Shader.h"
+#include "debug/Log.h"
 
 #include <iterator>
+#include <stdexcept>
 
 #ifdef __EMSCRIPTEN__
 static const std::string GLSL_HEADER = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
@@ -14,7 +16,7 @@ void Shader::load(const std::string& shaderPath)
 
 	if (!stream.is_open())
 	{
-		std::cerr << shaderPath << " not found.\n";
+		Log::Error("{} not found", shaderPath);
 		glfwTerminate();
 		exit(0);
 	}
@@ -73,8 +75,7 @@ void Shader::load(const std::string& shaderPath)
 		std::string message(length, '\0');
 		glGetProgramInfoLog(m_id, length, &length, message.data());
 
-		std::cerr << "[OpenGL Error] Linking error in \'" << shaderPath << "\'" << std::endl;
-		std::cerr << "Log: " << message << std::endl;
+		Log::Error("OpenGL linking error in '{}':\n{}", shaderPath, message);
 
 		glDeleteShader(vs);
 		glDeleteShader(fs);
@@ -197,7 +198,7 @@ int Shader::GetUniformLocationChecked(const std::string& name) noexcept
 	const int location = GetUniformLocation(name);
 
 	if (location == -1)
-		std::cerr << "Shader uniform not found: " << name << '\n';
+		Log::Warn("Shader uniform not found: ", name);
 
 	return location;
 }
@@ -222,19 +223,17 @@ unsigned int Shader::CompileShader(unsigned int type, const std::string& source,
 		std::string message(length, '\0');
 		glGetShaderInfoLog(shader, length, &length, message.data());
 
-		std::cerr << "[OpenGL Error] Failed to compile ";
-
+		std::string_view stage = "unknown";
 		if (type == GL_VERTEX_SHADER)
-			std::cerr << "vertex";
+			stage = "vertex";
 		else if (type == GL_FRAGMENT_SHADER)
-			std::cerr << "fragment";
+			stage = "fragment";
 #ifndef __EMSCRIPTEN__
 		else if (type == GL_GEOMETRY_SHADER)
-			std::cerr << "geometry";
+			stage = "geometry";
 #endif
 
-		std::cerr << " shader in \'" << shaderPath << "\'" << std::endl;
-		std::cerr << "Log: " << message << std::endl;
+		Log::Error("OpenGL failed to compile {} shader in '{}':\n{}", stage, shaderPath, message);
 
 		glDeleteShader(shader);
 

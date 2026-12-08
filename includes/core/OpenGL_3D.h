@@ -206,8 +206,6 @@ public:
 
 	void Start();
 
-	void ErrorLog(const std::string& str = "");
-
 protected:
 	// Virtual functions
 	// Has to be overridden by subclasses
@@ -219,7 +217,6 @@ protected:
 
 	// Private functions
 private:
-	void Error(const std::string& message);
 	void DisplayGPU();
 
 	// Called from main thread - captures key strokes
