@@ -133,7 +133,7 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
         return false;
     }
 
-    const size_t fileSectors = static_cast<std::size_t>(r.file.tellg()) / SECTOR;    // a torn tail (partial sector) is ignored
+    const size_t fileSectors = static_cast<std::size_t>(fileBytes) / SECTOR;    // a torn tail (partial sector) is ignored
 
     // Mark first 3 sectors as reserved
     r.used.assign(std::max<size_t>(fileSectors, FIRST_DATA_SECTOR), false);
