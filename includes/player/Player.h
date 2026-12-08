@@ -36,7 +36,7 @@ public:
     [[nodiscard]] glm::vec3 EyePos() const noexcept { return m_pos + glm::vec3(0.0f, EYE_OFF, 0.0f); }
     void SetPos(const glm::vec3 pos) noexcept { m_pos = pos; }
     [[nodiscard]] const glm::vec3& GetPos() const noexcept { return m_pos; }
-    [[nodiscard]] const glm::vec3& GetVelcoty() const noexcept { return m_vel; }
+    [[nodiscard]] const glm::vec3& GetVelocity() const noexcept { return m_vel; }
     [[nodiscard]] bool IsOnGround() const noexcept { return m_onGround; }
     [[nodiscard]] bool CanFly() const noexcept { return m_canFly; }
     void ToggleFly() noexcept { m_canFly = !m_canFly; }

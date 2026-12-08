@@ -5,8 +5,6 @@
 #include <iostream>
 #include <mutex>
 
-enum class Blocktype;
-
 static const glm::ivec3 BLOCK_NEIGHBORS[] = {
 	{1, 0, 0}, {-1, 0, 0},	// +X, -X
 	{0, 0, 1}, { 0, 0,-1},	// +Z, -Z
@@ -90,7 +88,7 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 
 	const glm::ivec2 pos = chunk->chunkPos;
 
-	// Local light already build on the worker (BuildLocalLight), only borders remain!
+	// Local light already built on the worker (BuildLocalLight), only borders remain!
 	std::unique_lock lock(chunk->chunkMutex);
 	
 	// Check if the chunk's neighbors edge blocks have light -> seed BFS
@@ -139,7 +137,7 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 				m_torchlightBFSQueue.emplace(Encode(edgePos.x, edgePos.y, edgePos.z), chunk);
 			}
 
-			// Out: neighbor -> this chunk, worker BFS stopped at the border; re-queue edge
+			// Out: this chunk -> neighbor, worker BFS stopped at the border; re-queue edge
 			// cell only if it would actually spread the light
 			else if (eTorch > 1 && nTorch + 2 <= eTorch)
 			{
@@ -522,7 +520,7 @@ void LightingSystem::PropagateSunlight()
 				else if (adjacentBlockPos.z == CZ) adjacentBlockPos.z = 0;
 			}
 
-			// If neighboring block is opaque, skip this neighbot
+			// If neighboring block is opaque, skip this neighbor
 			if (IsOpaque(adjacentBlockChunk->GetUnchecked(adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z)))
 				continue;
 
@@ -531,10 +529,10 @@ void LightingSystem::PropagateSunlight()
 
 			// Neighbor block light and new light
 			const int newLight = propagateSunlight ? 15 : lightLevel - 1;
-			const int neighhborLight = GetSunlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z);
+			const int neighborLight = GetSunlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z);
 
 			// Fill anything below max
-			const bool shouldPropagate = propagateSunlight ? (neighhborLight < 15) : (neighhborLight + 2 <= lightLevel);	
+			const bool shouldPropagate = propagateSunlight ? (neighborLight < 15) : (neighborLight + 2 <= lightLevel);	
 
 			if (shouldPropagate)
 			{

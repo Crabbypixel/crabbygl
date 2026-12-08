@@ -16,7 +16,6 @@ public:
 
 	float SkyFactor() const;
 
-	glm::vec3 SkyColor() const;
 	glm::vec3 ZenithColor() const;
 	glm::vec3 HorizonColor() const;
 	glm::vec4 SunsetColor() const;

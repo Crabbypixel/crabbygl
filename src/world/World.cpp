@@ -1,4 +1,4 @@
-// Important clarification: main thread here means the global renderer thread, not the main thread which deals with capturing inputs (see OpenGL_3D.h/.cpp)
+// Thread names: see the header comment in World.h
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb/stb_image.h"
 
@@ -109,7 +109,6 @@ void World::SetBlock(int worldX, int worldY, int worldZ, BlockType type)
     // TODO: Mark this & neighboring chunks dirty - this is the reason for seam issue in world physics, to be done later
     // NOTE: This still has a visual bug
     MarkAdjacentChunksDirty(worldX, worldY, worldZ);
-    MarkAdjacentChunksAODirty(worldX, worldY, worldZ);
 }
 
 // ----- World generation ------------------------------------------------
@@ -264,41 +263,9 @@ bool World::BreakBlock(const RaycastHit& hit)
     if (!hit.hit)
         return false;
 
-    const BlockType& blockType = GetBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
-
     SetBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, BlockType::AIR);
 
     return true;
-}
-
-void World::MarkAdjacentChunksAODirty(int wx, int wy, int wz)
-{
-    glm::ivec3 local = ChunkLocalCoord(wx, wy, wz);
-
-    const bool minX = (local.x == 0);
-    const bool maxX = (local.x == CX - 1);
-
-    const bool minZ = (local.z == 0);
-    const bool maxZ = (local.z == CZ - 1);
-
-    auto markAODirty = [&](int dx, int dz) {
-        if (Chunk* c = GetChunk(wx + dx, wz + dz))
-            c->aoDirty = true;
-    };
-
-    // Cross neighbors
-    if (minX) markAODirty(-1, 0);
-    if (maxX) markAODirty(1, 0);
-
-    if (minZ) markAODirty(0, -1);
-    if (maxZ) markAODirty(0, 1);
-
-    // Diagonal neighbors
-    if (minX && minZ) markAODirty(-1, -1);
-    if (minX && maxZ) markAODirty(-1, 1);
-
-    if (maxX && minZ) markAODirty(1, -1);
-    if (maxX && maxZ) markAODirty(1, 1);
 }
 
 void World::MarkAdjacentChunksDirty(int wx, int wy, int wz)
@@ -472,14 +439,12 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
             QueueSave(*it->second);
 
         // Remove chunk from memory
-        m_chunkMeshes[chunkCoord].Destroy();
+        // erase alone: ~ChunkMesh calls Destroy(), and operator[] would first create a mesh that isn't there
         m_chunkMeshes.erase(chunkCoord);
 
-        m_waterMeshes[chunkCoord].Destroy();
         m_waterMeshes.erase(chunkCoord);
 
         chunks.erase(chunkCoord);
-        //m_deferredLightingChunks.erase(chunkCoord);             // Remove from deferred list if out of render distance
     }
 
     // ----- Load ------------------------------------------------
@@ -524,27 +489,13 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
     for (auto& chunkCoord : chunksToLoad)
     {
-        // If chunks is already queued for loading then skip
+        // Already queued: skip
         if (m_chunkLoadReservations.count(chunkCoord))
             continue;
 
         // Queue the coord of the to-be-loaded chunk
         m_chunkLoadJobQueue.push(chunkCoord);
         m_chunkLoadReservations.insert(chunkCoord);
-
-        // Mark neighboring chunks dirty because faces at chunk borders depend on adjacent chunk data
-        // When a chunk changes, neighbors may need to rebuild meshes for correct face culling
-        // Hence mark them dirty so the renderer will re-build the neighbor chunk meshes
-        auto it = chunks.find(chunkCoord + glm::ivec2{ 1, 0 }); if (it != chunks.end()) { it->second->dirty = true; it->second->aoDirty = true; }
-             it = chunks.find(chunkCoord + glm::ivec2{ 0, 1 }); if (it != chunks.end()) { it->second->dirty = true; it->second->aoDirty = true; }
-             it = chunks.find(chunkCoord + glm::ivec2{-1, 0 }); if (it != chunks.end()) { it->second->dirty = true; it->second->aoDirty = true; }
-             it = chunks.find(chunkCoord + glm::ivec2{ 0,-1 }); if (it != chunks.end()) { it->second->dirty = true; it->second->aoDirty = true; }
-
-        // Same for diagonal neighbors
-             it = chunks.find(chunkCoord + glm::ivec2{ 1, 1 }); if (it != chunks.end()) { it->second->dirty = true; it->second->aoDirty = true; }
-             it = chunks.find(chunkCoord + glm::ivec2{ 1,-1 }); if (it != chunks.end()) { it->second->dirty = true; it->second->aoDirty = true; }
-             it = chunks.find(chunkCoord + glm::ivec2{-1, 1 }); if (it != chunks.end()) { it->second->dirty = true; it->second->aoDirty = true; }
-             it = chunks.find(chunkCoord + glm::ivec2{-1,-1 }); if (it != chunks.end()) { it->second->dirty = true; it->second->aoDirty = true; }
     }
 
     m_chunkLoadJobCV.notify_all();
@@ -569,47 +520,33 @@ void World::CommitGeneratedChunks()
             {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
         };
 
-        /* Uncomment this line to make all generated chunks modified->so that they can be stored to disk
-         * But this causes a huge performance drop because of the disk IO, so only enable this when you want
-         * to test the chunk saving/loading functionality or when there's complex worldgen, for now worldgen
-         * is simple enough to run without significant frame drops.
-         * 
-         * For now, generating new terrain is fast enough to not require saving to disk, but once we add
-		 * more complex worldgen, saving to disk will win out in performance as regenerating complex terrain
-         * is more expensive than loading from disk.
-        */
-        //chunkPtr->modified = true;
         chunkPtr->modified = false;
         chunkPtr->unsaved = false;
-
         chunkPtr->dirty = true;
-        chunkPtr->aoDirty = true;
 
         chunks[coord] = std::move(chunkPtr);
 		m_chunkMeshes.try_emplace(coord);   // default construct mesh for this chunk
         m_waterMeshes.try_emplace(coord);
 
-        // Build light values for present chunk and 4 neighboring chunks
+        // Seed this chunk's light from its 4 axial neighbors
         // Add current chunk
         m_lightingSystem.InitChunkLight(chunks.find(coord)->second.get());
 
         // Neighbors must NOT be re-initialized
         m_worldPhysics.OnChunkLoaded(*chunks.find(coord)->second);
 
-        // Re-dirty all 8 neighbours NOW (after chunks have been loaded) that 
-        // this chunk is actually in the live map, UpdateChunkStreaming 
-        // already marked them dirty when chunk was *queued*, but the 
-        // neighbours may have been re-meshed with null neighbour pointers before we committed
-        // This guarantees they rebuild with the correct neighbour data
+        // Re-dirty all 8 neighbors NOW (after chunks have been loaded) that
+        // this chunk is actually in the live map, UpdateChunkStreaming
+        // already marked them dirty when chunk was *queued*, but the
+        // neighbors may have been re-meshed with null neighbor pointers before we committed
+        // This guarantees they rebuild with the correct neighbor data
 
         for (auto& off : NEIGHBORING_CHUNK_OFFSET)
         {
             auto neighboringChunk = chunks.find(coord + off);
+            
             if (neighboringChunk != chunks.end())
-            {
                 neighboringChunk->second->dirty = true;
-                neighboringChunk->second->aoDirty = true;
-            }
         }
 
         /*
@@ -685,7 +622,7 @@ void World::SyncRenderer()
                 ++m_chunkMeshUsageGuards[chunkPos + neighborPos];    // We check if this coord is present in worker thread, no need to check now
 
             // Do this to ensure the worker thread can access the chunk data without worrying about concurrent deletion by the main thread
-            // This is used in ChunkMeshBuilder when it accesses neighbor chunk data for Ambient Occlusion (and later greedy meshing)
+            // ChunkMeshBuilder reads neighbor chunks for face culling, AO and light at chunk borders
             MeshJob job;
             job.coord = chunkPos;
             job.chunk = chunk;
@@ -713,11 +650,8 @@ void World::SyncRenderer()
 
     // Phase 2: Drain mesh staging, move the meshes from the staging region to local main thread memory
     // (2) Sort chunks relative to player here as well since the relative ordering done by sorting last time might have changed
-    // now due to different mesh workers. Here a partial sort is enough as we need the nearest chunks to upload per frame. 
+    // now due to different mesh workers
     
-    // Amortized GPU vertex upload
-    const int MAX_UPLOADS_PER_FRAME = INT_MAX;      // Considering to remove, removes massive lag spikes and no more bloated staged array
-
     // Drain the nearest chunks to player
     auto drainNearest = [&](auto& staging, auto& out) {
         std::vector<glm::ivec2> ready;
@@ -726,18 +660,16 @@ void World::SyncRenderer()
         for (auto& [c, _] : staging)
             ready.push_back(c);
 
-        const int n = std::min<size_t>(ready.size(), MAX_UPLOADS_PER_FRAME);
-
-        // Sort
-        std::partial_sort(ready.begin(), ready.begin() + n, ready.end(), [&](const glm::ivec2 a, const glm::ivec2& b) {
+        // Everything staged is uploaded this frame, nearest first
+        std::sort(ready.begin(), ready.end(), [&](const glm::ivec2& a, const glm::ivec2& b) {
             const glm::ivec2 da = a - m_playerChunk, db = b - m_playerChunk;
             return da.x * da.x + da.y * da.y < db.x * db.x + db.y * db.y;
         });
 
         // Upload
-        for (int i = 0; i < n; i++)
+        for (const glm::ivec2& c : ready)
         {
-            auto it = staging.find(ready[i]);
+            auto it = staging.find(c);
             out.push_back({ it->first, std::move(it->second) });
             staging.erase(it);
         }
@@ -906,7 +838,7 @@ void World::ChunkLoadWorkerLoop()
         chunk->fromDisk = fromDisk;
         const auto t1 = std::chrono::steady_clock::now();
 
-        // Initalize lighting
+        // Initialize lighting
         LightingSystem::BuildLocalLight(*chunk);
         const auto t2 = std::chrono::steady_clock::now();
 
@@ -932,14 +864,14 @@ void World::MeshWorkerLoop()
     while (true)
     {
         // Contains information about chunk coord, pointers to 
-        // current chunk and all its 4 neighbors 
+        // current chunk and all its 8 neighbors 
         // (no need to access map, this results in reduced hashing)
 
 		// 1. Obtain chunk to mesh
         MeshJob job;
         {
             std::unique_lock<std::mutex> lock(m_meshJobMutex);
-            m_meshJobCV.wait(lock, [&] {          // Wait until mesh queue is empty or shutdown is NOT triggered
+            m_meshJobCV.wait(lock, [&] {          // Wake on a job or on shutdown
                 return !m_meshJobQueue.empty() || m_shutdown;
             });
 

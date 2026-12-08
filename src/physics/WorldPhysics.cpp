@@ -162,14 +162,14 @@ BlockType WorldPhysics::Read(const glm::ivec3& p) const
 
 void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 {
-	// Renderer thread is the only writer, so unlocked reads of this chunk and its neighbours are race-free here
+	// Renderer thread is the only writer, so unlocked reads of this chunk and its neighbors are race-free here
 	const int baseX = chunk.chunkPos.x * CX;
 	const int baseZ = chunk.chunkPos.y * CZ;
 	const glm::ivec2 c = chunk.chunkPos;
 
 	/* Generated water is at rest by construction: TerrainGen fills EVERY non-solid cell up to SEA_LEVEL
 	 * with source water, so no cell has anywhere to flow. Only water from disk (player-made flows) or a
-	 * neighbour edited since generation can be out of balance. Waking at-rest water costs one full
+	 * neighbor edited since generation can be out of balance. Waking at-rest water costs one full
 	 * evaluation per cell for nothing (thousands per ocean chunk), which was the tick spike on streaming.
 	 * INVARIANT: generator output must stay hydrostatically stable (e.g. caves below sea level must be
 	 * water-filled or sealed). Break it and generated chunks need the full wake again */
@@ -216,7 +216,7 @@ void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 	}
 	else if (wakeNX || wakePX || wakeNZ || wakePZ)
 	{
-		// Generated: interior is at rest, only faces touching a possibly-flowing neighbour matter
+		// Generated: interior is at rest, only faces touching a possibly-flowing neighbor matter
 		for (int y = 0; y < CY; ++y)
 			for (int x = 0; x < CX; ++x)
 				for (int z = 0; z < CZ; ++z)
@@ -228,7 +228,7 @@ void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 				}
 	}
 
-	// Water in already-loaded neighbours that touches this chunk saw a wall (Read) until now
+	// Water in already-loaded neighbors that touches this chunk saw a wall (Read) until now
 	auto wakeColumn = [&](const glm::ivec2& nCoord, int lx0, int lx1, int lz0, int lz1)
 		{
 			const Chunk* n = m_world->GetChunk(nCoord.x * CX, nCoord.y * CZ);
@@ -244,10 +244,10 @@ void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 					}
 		};
 
-	if (wakeNX) wakeColumn(c + glm::ivec2(-1, 0), CX - 1, CX - 1, 0, CZ - 1);	// -X neighbour: its x = 15 face
-	if (wakePX) wakeColumn(c + glm::ivec2(1, 0), 0, 0, 0, CZ - 1);	// +X neighbour: its x = 0 face
-	if (wakeNZ) wakeColumn(c + glm::ivec2(0, -1), 0, CX - 1, CZ - 1, CZ - 1);	// -Z neighbour: its z = 15 face
-	if (wakePZ) wakeColumn(c + glm::ivec2(0, 1), 0, CX - 1, 0, 0);	// +Z neighbour: its z = 0 face
+	if (wakeNX) wakeColumn(c + glm::ivec2(-1, 0), CX - 1, CX - 1, 0, CZ - 1);	// -X neighbor: its x = 15 face
+	if (wakePX) wakeColumn(c + glm::ivec2(1, 0), 0, 0, 0, CZ - 1);				// +X neighbor: its x = 0 face
+	if (wakeNZ) wakeColumn(c + glm::ivec2(0, -1), 0, CX - 1, CZ - 1, CZ - 1);	// -Z neighbor: its z = 15 face
+	if (wakePZ) wakeColumn(c + glm::ivec2(0, 1), 0, CX - 1, 0, 0);				// +Z neighbor: its z = 0 face
 }
 
 void WorldPhysics::DirtyWaterAround(const glm::ivec3& p)
@@ -301,7 +301,7 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 	glm::ivec2 frontier[W * W];
 	int frontierCount = 0;
 
-	// Depth 1: the four neighbours, each tagged with its own direction bit
+	// Depth 1: the four neighbors, each tagged with its own direction bit
 	for (int i = 0; i < 4; ++i)
 	{
 		outDirs[i] = false;

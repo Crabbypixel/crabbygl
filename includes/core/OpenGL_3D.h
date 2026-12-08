@@ -137,7 +137,7 @@ protected:
 	// GLFW only allows cursor visibility to be changed from the main thread
 	void RequestCursor(bool visible) noexcept { m_cursorVisible.store(visible, std::memory_order_relaxed); }
 
-	// Renderer thread: call once per frame before ImGui_ImplGlfw_NewFrame()
+	// Renderer thread: call once per frame before ImGui::NewFrame()
 	void DrainUiEvents();
 
 private:
@@ -146,8 +146,8 @@ private:
 
 	/* One renderer iteration: input snapshot -> Update() -> camera -> FPS -> swap.
 	 * Desktop: RendererThread loops it.
-	 * Web: WebTick calls it once per browser frame.
-	 * the browser main thread (no separate renderer thread exists there).
+ 	 * Web: WebTick calls it once per browser frame on the browser main thread
+ 	 * (no separate renderer thread exists there).
 	 * Returns m_bIsRunning; false once Update() asked to stop. */
 	bool Frame();
 
@@ -193,7 +193,7 @@ public:
 	// Using a Uniform Buffer Object (UBO) to store the projection & view matrices 
 	// in VRAM allows multiple shaders to access this matrix directly, 
 	// eliminating the need for repeated CPU - GPU calls each time
-	// The actual definition of uboMatrices is defined in Main.cpp
+	// Created in Setup() by the derived class (Main.cpp)
 	unsigned int uboMatrices;
 
 	[[nodiscard]] int ScreenWidth() const noexcept { return m_width; }

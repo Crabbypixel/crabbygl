@@ -31,9 +31,6 @@ RaycastHit RaycastDDA(const glm::vec3& origin, const glm::vec3& direction, const
 
 	// Distance to the first block boundary
 	glm::vec3 tMax{ 0 };
-	//tMax.x = (step.x > 0 ? (currentBlock.x + 1.0f - origin.x) : (origin.x - currentBlock.x)) * absInvDir.x;
-	//tMax.y = (step.y > 0 ? (currentBlock.y + 1.0f - origin.y) : (origin.y - currentBlock.y)) * absInvDir.y;
-	//tMax.z = (step.z > 0 ? (currentBlock.z + 1.0f - origin.z) : (origin.z - currentBlock.z)) * absInvDir.z;
 
 	tMax.x = (step.x > 0 ? (currentBlock.x + 1.0f - start.x) : (start.x - currentBlock.x)) * absInvDir.x;
 	tMax.y = (step.y > 0 ? (currentBlock.y + 1.0f - start.y) : (start.y - currentBlock.y)) * absInvDir.y;
@@ -47,7 +44,7 @@ RaycastHit RaycastDDA(const glm::vec3& origin, const glm::vec3& direction, const
 
 	while (t <= maxDistance)
 	{
-		const BlockType& blockType = world.GetBlock(currentBlock.x, currentBlock.y, currentBlock.z);
+		const BlockType blockType = world.GetBlock(currentBlock.x, currentBlock.y, currentBlock.z);
 		const BlockDef& def = GetDef(blockType);
 
 		if ((def.flags & (BLOCK_SOLID | BLOCK_CROSS | BLOCK_TRANSLUCENT)) && !(def.flags & BLOCK_WATER))
@@ -66,7 +63,8 @@ RaycastHit RaycastDDA(const glm::vec3& origin, const glm::vec3& direction, const
 			tMax.x += tDelta.x;
 			lastNormal = glm::ivec3(-step.x, 0, 0);
 		}
-		else if (tMax.y <= tMax.z) {
+		else if (tMax.y <= tMax.z)
+		{
 			currentBlock.y += step.y;
 			t = tMax.y;
 			tMax.y += tDelta.y;

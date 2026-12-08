@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <cstdint>
 
 // Exactly 32 bytes per vertex, tightly packed for optimal GPU upload and cache performance
 struct Vertex
@@ -14,5 +15,7 @@ struct Vertex
     uint8_t   lightValue;   // per-vertex smoothed sky << 4 | block light
     uint32_t  tint;         // RGBA8 tint color
 
-    uint32_t  _padding2;
+    uint32_t  _padding2 = 0;
 };
+
+static_assert(sizeof(Vertex) == 32, "ChunkMesh attribute offsets and the GPU upload assume 32-byte vertices");

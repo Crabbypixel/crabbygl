@@ -41,9 +41,6 @@ void Sun::Init(const std::string& shaderFile)
 
 void Sun::Draw(const glm::vec3& cameraPos, const glm::vec3& lightDir)
 {
-	//if (lightDir.y > 0.1f)
-	//	return;
-
 	const glm::vec3 toSun = -glm::normalize(lightDir);
 
 	// Camera-anchored -> no parallax, reads as infinitely far

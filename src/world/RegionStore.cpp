@@ -123,7 +123,7 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
         return true;     // file opened successfully but the metadata is inconsistent, return true
     }
 
-    r.file.seekg(0, std::ios::end);     // jump tp the end
+    r.file.seekg(0, std::ios::end);     // jump to the end
 
     const std::streamoff fileBytes = r.file.tellg();
     

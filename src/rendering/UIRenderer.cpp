@@ -3,7 +3,7 @@
 #include "rendering/GL.h"
 
 #include <iostream>
-#include <vector>	// was coming in transitively via libstdc++/MSVC; libc++ (Emscripten, Clang/macOS) doesn't
+#include <vector>
 
 #include "rendering/UIRenderer.h"
 #include "player/Inventory.h"
@@ -11,12 +11,12 @@
 int UIRenderer::screenWidth = 0;
 int UIRenderer::screenHeight = 0;
 
-void UIRenderer::Init(int screenWidth, int screenHeight)
+void UIRenderer::Init(int width, int height)
 {
-	this->screenWidth = screenWidth;
-	this->screenHeight = screenHeight;
+	screenWidth = width;
+	screenHeight = height;
 
-	matProjection = glm::ortho(0.0f, (float)screenWidth, 0.0f, (float)screenHeight, -1.0f, 1.0f);
+	matProjection = glm::ortho(0.0f, (float)width, 0.0f, (float)height, -1.0f, 1.0f);
 
 	InitInventory();
 	InitHotbar();
@@ -534,7 +534,6 @@ void UIRenderer::InitInventory()
 	if (data)
 	{
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-		//glGenerateMipmap(GL_TEXTURE_2D);
 	}
 	else
 	{
@@ -638,9 +637,7 @@ void UIRenderer::DrawText(float x, float y, float scale, const std::string& text
 			x0, y1, uvMin.x, uvMax.y,
 		};
 
-		verts.insert(verts.end(), std::begin(quad), std::end(quad));	// O(1)
-		//cx += cw
-		//cx += m_glyphWidths[(unsigned char)c] * scale;
+		verts.insert(verts.end(), std::begin(quad), std::end(quad));
 		cx += GlyphAdvance(c, cw);
 	}
 

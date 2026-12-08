@@ -89,7 +89,7 @@ if(NOT EMSCRIPTEN)
 endif()
 
 if(MSVC)
-    target_compile_options(CrabbyGL PRIVATE /W3 /permissive-)
+    target_compile_options(CrabbyGL PRIVATE /W3 /permissive- /utf-8)
 else()
     target_compile_options(CrabbyGL PRIVATE -Wall -Wextra)
 endif()

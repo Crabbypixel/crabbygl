@@ -88,7 +88,7 @@ public:
 	[[nodiscard]] static glm::vec2 GetHotbarSlotPos(int slotIndex) noexcept;
 	[[nodiscard]] static int GetMouseInventorySlot(float mouseX, float mouseY) noexcept;
 
-	void Init(int screenWidth, int screenHeight);
+	void Init(int width, int height);
 	void LoadIcons(const char* path);
 	void LoadASCII(const char* path);
 

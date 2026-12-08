@@ -43,7 +43,6 @@ void Chunk::SetUnchecked(int x, int y, int z, BlockType type)
 	dirty = true;
 	modified = true;
 	unsaved = true;
-	aoDirty = true;
 }
 
 void Chunk::CopyBlocks(BlockArray& out) const

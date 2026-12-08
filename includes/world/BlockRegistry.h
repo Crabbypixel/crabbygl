@@ -78,7 +78,7 @@ struct BlockDef
 	int overlay = -1;
 	glm::vec4 tint;
 	uint16_t flags;
-	float hardness;		// later for mining speed and tool requirements - to be done later
+	float hardness;		// Not read yet: no mining, values are placeholders
 	bool useOverlay;
 	uint8_t lightEmission;
 };

@@ -31,7 +31,6 @@
 #include "world/DayNightCycle.h"
 
 #include "imgui/imgui_includes.h"
-#include "imgui/imgui_internal.h"
 
 #include <iostream>
 #include <iomanip>
@@ -114,7 +113,7 @@ private:
 	std::chrono::steady_clock::time_point frameT0;			// Timestamp before running the current frame
 	std::chrono::steady_clock::time_point drawT0;			// Timestamp before drawing things on screen
 
-	// Store time elapsed after running each section in the accmulator array
+	// Store time elapsed after running each section in the accumulator array
 	float& Acc(Sec s) { return secAccumulator[static_cast<size_t>(s)]; }
 
 	template<size_t N>
@@ -190,8 +189,7 @@ public:
 		moon.color = glm::vec3(0.6f, 0.65f, 0.8f);			// Cool halo
 		moon.haloStrength = 0.08f;
 
-		// Spawn 4 threads for loading chunks and 4 threads for generating meshes
-		// This is the optimal spot for good performance without overly increasing number of threads
+		// 4 + 4 workers
 		world.StartChunkLoadWorkers(4);
 		world.StartMeshWorkers(4);
 
@@ -233,7 +231,7 @@ public:
 			// ------------------------------------------------------
 
 			// ----- UBOs ------------------------------------------------
-			// UBOs to unnecessarily avoid settings uniforms in shaders repeatedly
+			// UBO: view/projection uploaded once per frame, shared by every shader
 			// Bind "Matrices" uniform to binding index 0 in every shader
 			glUniformBlockBinding(axesShader.getID(), glGetUniformBlockIndex(axesShader.getID(), "Matrices"), 0);
 			glUniformBlockBinding(chunkMeshShader.getID(), glGetUniformBlockIndex(chunkMeshShader.getID(), "Matrices"), 0);
@@ -290,9 +288,6 @@ public:
 		const glm::vec3 horizon = dayCycle.HorizonColor();
 		glClearColor(horizon.r, horizon.g, horizon.b, 1.0f);
 
-		// Default skycolor used before introducing day-night cycle
-		//glClearColor(0.227f, 0.757f, 1.0f, 1.0f);
-
 		// Clear depthbuffer and stencilbuffer
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
@@ -328,22 +323,22 @@ public:
 		}
 
 		// Raycast
-		RaycastHit m_currentHit = RaycastDDA(camera.position, camera.front, world);
-		const glm::ivec3& raycastHitPos = m_currentHit.blockPos;
-		const glm::ivec3& raycastPlacePos = m_currentHit.blockPos + m_currentHit.normal;
+		RaycastHit hit = RaycastDDA(camera.position, camera.front, world);
+		const glm::ivec3 raycastHitPos = hit.blockPos;
+		const glm::ivec3 raycastPlacePos = hit.blockPos + hit.normal;
 		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
 
 		// Select block
-		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::MIDDLE).bPressed && m_currentHit.hit)
+		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::MIDDLE).bPressed && hit.hit)
 		{
 			BlockType picked = world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
 			inventory.AddBlock(picked);
 		}
 
 		// Break block
-		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::LEFT).bPressed && m_currentHit.hit)
+		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::LEFT).bPressed && hit.hit)
 		{
-			bool isBlockBreakValid = world.BreakBlock(m_currentHit);
+			bool isBlockBreakValid = world.BreakBlock(hit);
 
 			if (isBlockBreakValid)
 			{
@@ -353,9 +348,9 @@ public:
 		}
 
 		// Place block
-		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::RIGHT).bPressed && (playerPos != raycastPlacePos) && (glm::ivec3(playerPos.x, playerPos.y + 1, playerPos.z) != raycastPlacePos) && m_currentHit.hit)
+		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::RIGHT).bPressed && (playerPos != raycastPlacePos) && (glm::ivec3(playerPos.x, playerPos.y + 1, playerPos.z) != raycastPlacePos) && hit.hit)
 		{
-			bool isBlockPlaceValid = world.PlaceBlock(m_currentHit, inventory.GetHeldBlock());
+			bool isBlockPlaceValid = world.PlaceBlock(hit, inventory.GetHeldBlock());
 
 			if (isBlockPlaceValid)
 			{
@@ -395,11 +390,7 @@ public:
 		// Synchronize CPU-side world state with GPU rendering:
 		// - Enqueue dirty chunks for meshing
 		// - Upload completed mesh data to GPU buffers
-		// - Remove meshes for unloaded chunks
 		{ ScopedTimer t(Acc(Sec::Sync)); world.SyncRenderer(); }
-
-		// Check for any errors
-		Debug(dt, world);
 
 		// Timestamp time before drawing
 		drawT0 = std::chrono::steady_clock::now();
@@ -409,10 +400,10 @@ public:
 
 		// Highlight targeted block
 		chunkMeshShader.use();
-		if (m_currentHit.hit)
+		if (hit.hit)
 		{
 			chunkMeshShader.setBool("u_isSelected", true);
-			chunkMeshShader.setIvec3("u_selectedBlock", m_currentHit.blockPos);
+			chunkMeshShader.setIvec3("u_selectedBlock", hit.blockPos);
 		}
 		else
 			chunkMeshShader.setBool("u_isSelected", false);
@@ -422,9 +413,6 @@ public:
 
 		// ----- Sky ------------------------------------------------
 		// Sky - Day/night: per-frame uniforms only, world/lighting state untouched
-		const glm::vec3 lightDir = dayCycle.LightDir();
-		//chunkMeshShader.setVec3("u_lightDir", lightDir);
-		chunkMeshShader.setVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
 		chunkMeshShader.setFloat("u_skyFactor", dayCycle.SkyFactor());
 		chunkMeshShader.setFloat("u_minLight", minLight);
 		
@@ -562,28 +550,25 @@ public:
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 
 		// ----- ImGui ------------------------------------------------
-		glm::ivec2 playerChunk = World::ChunkCoord(player.GetPos().x, player.GetPos().z);
-		glm::ivec3 playerLocalChunk = World::ChunkLocalCoord(player.GetPos().x, player.GetPos().y, player.GetPos().z);
-		BlockType raycastHitBlock = m_currentHit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
+		BlockType raycastHitBlock = hit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
 		const TerrainGen::ColumnInfo col = world.GetTerrainGen().SampleColumn((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
+		glm::vec3 playerVelocity = player.GetVelocity();
+		float playerSpeed = std::sqrtf(playerVelocity.x * playerVelocity.x + playerVelocity.y * playerVelocity.y + playerVelocity.z * playerVelocity.z);
 
 		if (openDebugWindow)
 		{
 			ImGui::Begin("Debug Console");
-			ImGui::Text("Hello World!");
 			ImGui::Text("Player Position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
+			ImGui::Text("Player speed: %.2f blocks/s", playerSpeed);
 			ImGui::Text("Held item: %s", GetDef(inventory.GetHeldBlock()).name);
 			ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
 			ImGui::Text("Terrain C %.2f  E %.2f  PV %.2f  offset %.1f  squash %.2f", col.continentalness, col.erosion, col.peaksValleys, col.offset, col.squash);
-			ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "Enabled" : "Disabled");
-			ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "Enabled" : "Disabled");
-			ImGui::Text("Advance time? (L to toggle): %s", dayCycle.paused ? "No" : "Yes");
-			ImGui::Text("AO (H to toggle): %s", isAOEnabled ? "Enabled" : "Disabled");
-			ImGui::Text("Spectator mode (X to toggle): %s", spectatorMode ? "True" : "False");
+			ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "On" : "Off");
+			ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "On" : "Off");
+			ImGui::Text("Advance time (L to toggle): %s", dayCycle.paused ? "Off" : "On");
+			ImGui::Text("AO (H to toggle): %s", isAOEnabled ? "On" : "Off");
+			ImGui::Text("Spectator mode (X to toggle): %s", spectatorMode ? "On" : "Off");
 			ImGui::Text("'K' for Profiler Statistics");
-			//ImGui::Text("Currently at chunk: %d %d", playerChunk.x, playerChunk.y);
-			//ImGui::Text("Local chunk coord: %d %d", playerLocalChunk.x, playerLocalChunk.z);
-			//ImGui::Text("Raycast place position: %d %d %d", raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
 
 			float solarAngle = dayCycle.CelestialAngle() * 180.0f / PI;
 			if (solarAngle >= 90.0f && solarAngle <= 270.0f)
@@ -594,9 +579,10 @@ public:
 			static int teleportY = 0;
 			static int teleportZ = 0;
 
-			ImGui::InputInt("X", &teleportX);
-			ImGui::InputInt("Y", &teleportY);
-			ImGui::InputInt("Z", &teleportZ);
+			// Offsets from the current block, not absolute coordinates
+			ImGui::InputInt("Offset X", &teleportX);
+			ImGui::InputInt("Offset Y", &teleportY);
+			ImGui::InputInt("Offset Z", &teleportZ);
 
 			if (ImGui::Button("Teleport"))
 				player.SetPos(glm::vec3(playerPos.x + teleportX, playerPos.y + teleportY, playerPos.z + teleportZ));
@@ -715,13 +701,6 @@ public:
 					waitingForSecondTap = false;
 				}
 			}
-
-			// Temp
-			if(GetKey(GLFW_KEY_RIGHT_CONTROL).bPressed)
-			{
-				glm::vec3 pos = player.GetPos();
-				player.SetPos(glm::vec3(pos.x, pos.y + 100.0f, pos.z));
-			}
 		}
 
 		// Toggle rendering chunk borders
@@ -742,8 +721,8 @@ public:
 			// current mouse coords to avoid jump spikes
 			if (!inventory.IsOpen())
 			{
-				camera.fLastX = (float)GetMousePosX();
-				camera.fLastY = (float)GetMousePosY();
+				camera.lastX = (float)GetMousePosX();
+				camera.lastY = (float)GetMousePosY();
 			}
 
 			shouldUpdateCamera = !shouldUpdateCamera;
@@ -845,7 +824,7 @@ public:
 			for (std::size_t i = 0; i < SEC_COUNT; ++i)
 				StatRow(SEC_NAMES[i], secStats[i]);
 
-			static constexpr const char* JOB_NAMES[] = { "Terrain gen", "Disk load", "Local light", "Mesh build", "Disk Save" };
+			static constexpr const char* JOB_NAMES[] = { "Terrain gen", "Disk load", "Local light", "Mesh build", "Disk save" };
 			static_assert(std::size(JOB_NAMES) == JOB_COUNT);
 			for (size_t j = 0; j < JOB_COUNT; ++j)
 				StatRow(JOB_NAMES[j], jobStats[j]);
@@ -867,37 +846,14 @@ public:
 	void InitShaders()
 	{
 		chunkMeshShader.use();
-		// "u_lightDir" is now done by the day-night cycle
+		// Fixed straight-down light: the day/night cycle only changes u_skyFactor, so faces keep the same shading all day
+		chunkMeshShader.setVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
 		chunkMeshShader.setVec3("u_ambient", glm::vec3(0.45f));
 		chunkMeshShader.setVec3("u_diffuse", glm::vec3(0.6f));
 	}
 
-	void Debug(float dt, const World& world)
-	{
-		static float fDebugTimer = 0.5f;
-
-		// Prints on the screen every 500ms
-		// Nothing as of now - be happy!
-		fDebugTimer += dt;
-
-		if (fDebugTimer >= 0.5f)
-		{
-			fDebugTimer = 0.0f;
-		}
-	}
-
 	void RenderAxis()
 	{
-		/*
-		* Rendering process
-		*	1) Bind shader
-		*   2) Bind vertex array
-		*   3) Activate and use shaders
-		*	4) Set uniforms in shaders
-		*	5) Compute model matrix
-		*	6) Call glDrawElements() or glDrawArrays() to draw
-		*/
-
 		axesShader.use();
 		axesVAO.bind();
 
@@ -964,7 +920,6 @@ public:
 int main()
 {
 	Window window;
-	//window.ConstructWindow(1200, 675, "OpenGL");
 	window.ConstructWindow(1600, 900, "OpenGL");
 	window.Start();
 
@@ -972,16 +927,3 @@ int main()
 
 	return 0;
 }
-
-/*
-* To be added in Github:
-* Lighting: https://www.reddit.com/r/gamedev/comments/2iru8i/fast_flood_fill_lighting_in_a_blocky_voxel_game/
-* Ambient Occlusion: https://0fps.net/2013/07/03/ambient-occlusion-for-minecraft-like-worlds/
-* OpenGL: https://learnopengl.com/
-* 
-* Binary Greedy Meshing: https://www.youtube.com/watch?v=qnGoGq7DWMc
-* 
-* Terrain:
-* https://www.youtube.com/watch?v=ob3VwY4JyzE (Mojang developer Henrik Kniberg explaining how Minecraft terrain works in a high-level)
-* https://www.redblobgames.com/maps/terrain-from-noise/ (Perlin noise and world generation)
-*/

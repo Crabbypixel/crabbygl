@@ -1,7 +1,7 @@
 // ChunkMeshBuilder.cpp — Binary Greedy Meshing
 //
 // ALGORITHM OVERVIEW
-// // ===============
+// ===============
 // For each face direction (6) and each layer along the normal axis:
 //   1. Build Cell Grid: scan every (row, col) in the layer.
 //      Each visible opaque face gets a FaceCell with:
@@ -11,10 +11,10 @@
 //      Simultaneously build rowMask[row] — a uint16_t bitmask where bit col
 //      is set iff grid[row][col].key != 0.
 //
-//   2. Binary Greed Sweep:
+//   2. Binary greedy sweep:
 //      For each row:
 //        while rowMask[row] != 0:
-//          col = ctz(rowMask[row] <- O(1) jump to first unprocessed bit
+//          col = ctz(rowMask[row]) <- O(1) jump to first unprocessed bit
 //          W   = run of consecutive 1-bits with same key starting at col
 //          H   = consecutive rows where the W-wide run exists with the same key
 //          emit one quad for (layer, row, col, H, W)
@@ -36,21 +36,22 @@
 //   the 4 outer-corner AO values are just ref.ao[0..3] directly — no per-corner
 //   block lookup needed.
 //
-// UB Tiling
+// UV Tiling
 //   Tile-local UV goes 0..W (col direction) × 0..H (row direction).
 //   Shader samples: atlasUV = uvTileMin + fract(uv) * (uvTileMax - uvTileMin)
 //   This tiles the 16×16 atlas tile W×H times across the merged quad.
-//   Col UV is inverted for negative-normal faces (−Y, −X, −Z) to preserve
-//   the original winding-order UV orientation.
+//   Col UV is inverted for negative-normal faces (−Y, −X, −Z) so textures
+//   keep the same orientation as the per-face path.
 //
 // Non-opaque blocks
 //   Translucent (glass, leaves) and cross (flowers, saplings) blocks bypass
-//   greedy and use the original per-face / EmitCross path unchanged.
+//   greedy and use the per-face / EmitCross path.
 
 #include <glm/glm.hpp>
 #include <bit>          // std::countr_zero — C++20
 #include <cstring>      // memcpy
 #include <algorithm>
+#include <optional>
 
 #include "world/BlockRegistry.h"
 #include "world/Chunk.h"
@@ -70,7 +71,7 @@ static const glm::ivec3 NORMALS[6] = {
     { 0, 0, 1}, { 0, 0,-1}
 };
 
-// Used for AO sampling only (unchanged from original)
+// Used for AO sampling only
 static const glm::ivec3 TANGENT_U[6] = {
     {1,0,0},{1,0,0},  {0,0,1},{0,0,1},  {1,0,0},{1,0,0}
 };
@@ -130,7 +131,7 @@ static constexpr FaceAxis FACE_AXES[6] = {
 // Positive-normal faces start at (rmin,cmin); negative-normal faces
 // reverse the col order so winding stays CCW from outside
 //
-// UV derivation per face (verified against original FACE_VERTS):
+// UV derivation per face:
 //   UV_ROW_IS_U: if true -> uv = (rowDelta, colUV); else -> uv = (colUV, rowDelta)
 //   UV_INV_COL:  if true -> colUV = W - colDelta (col reversed in UV space)
 //                else   -> colUV = colDelta
@@ -244,7 +245,7 @@ static int GetAOState(int side1, int side2, int corner) noexcept
 }
 
 // Checks opacity at chunk-local (x,y,z) with cross-chunk support for AO sampling
-// Used only for AO (corner chunks needed) — mirrors original IsSolidLocal exactly
+// Used only for AO (corner chunks needed)
 static bool IsSolidLocal(
     const Chunk& chunk,
     int x, int y, int z,
@@ -420,7 +421,7 @@ static bool ShouldFlip(const uint8_t ao[4], const uint8_t light[4]) noexcept
 }
 
 // =========================================================================
-// EmitCross - from earlier version
+// EmitCross: two diagonal quads for flowers, grass, saplings
 // =========================================================================
 void ChunkMeshBuilder::EmitCross(
     std::vector<Vertex>& verts,
@@ -470,8 +471,7 @@ void ChunkMeshBuilder::EmitCross(
 
 
 // =========================================================================
-// Kept for translucent blocks (glass/leaves)
-// Identical to original, updated to emit new Vertex fields
+// Per-face path for translucent blocks (glass, leaves): not greedy-merged
 // =========================================================================
 void ChunkMeshBuilder::AddTranslucentFace(
     std::vector<Vertex>& verts,
@@ -668,7 +668,6 @@ void ChunkMeshBuilder::BuildLayer(
             const BlockDef& def = GetDef(blockType);
             const bool useOverlay = def.useOverlay && face > 1;
 
-            // Light is not cached in aoCache, light changes don't change aoDity, cache would go stale
             uint8_t light[4];
             ComputeSmoothLight(chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ,
                 { localX, localY, localZ }, face, ao, light);
@@ -754,13 +753,11 @@ void ChunkMeshBuilder::Build(
 {
     // SAFETY: shared_lock allows N concurrent readers — no deadlock possible between workers
     // even with overlapping neighbor sets. Invariant: workers NEVER acquire unique_lock.
-    // Main thread write ops (SetUnchecked) only run when no active MeshJob holds that chunk
-    // (enforced by m_chunkMeshUsageGuards). Do NOT change to unique_lock without a full
-    // lock-ordering audit.
-    // 
+    // The renderer's writes take the chunk's unique lock, so a write waits for this build
+    // to finish and marks the chunk dirty for a rebuild. m_chunkMeshUsageGuards only stop
+    // unload. Do NOT change to unique_lock without a full lock-ordering audit.
+    //
     // 1. Always lock the main chunk unconditionally
-    // This is a shared lock as ChunhMeshBuilder occasionally builds MUTABLE aoCache and write it into chunk class
-    // This file makes sure that it does not read neighboring chunks AO array
     std::shared_lock<std::shared_mutex> lock(chunk.chunkMutex);
 
     // 2. Declare optional locks for neighbors (initially empty/unlocked)
@@ -781,6 +778,7 @@ void ChunkMeshBuilder::Build(
     if (nNX_NZ) lockNXNZ.emplace(nNX_NZ->chunkMutex);
 
     outVertices.clear();
+    waterVertices.clear();
 
     const int chunkWX = chunk.chunkPos.x * CX;
     const int chunkWZ = chunk.chunkPos.y * CZ;
@@ -900,8 +898,8 @@ void ChunkMeshBuilder::Build(
     // Outer loop order: face direction -> layer
     // Inner loop (inside BuildLayer): row -> greedy col/height expansion
     //
-    // Total layers processed: 6 × (CY + CX + CX + CZ + CZ) = 6 × (256+16+16+16+16)
-    // = worst case 1920 layer passes, each on a 16× (16 or 256) grid
+    // Total layers processed: 2 × CY + 2 × CX + 2 × CZ = 2 × 256 + 2 × 16 + 2 × 16
+    // = 576 layer passes: Y layers are 16 × 16 grids, X/Z layers are 256 × 16 = worst case 1920 layer passes, each on a 16× (16 or 256) grid
 
     for (int face = 0; face < 6; ++face)
     {
@@ -912,7 +910,5 @@ void ChunkMeshBuilder::Build(
         }
     }
 
-    // Safe: main thread's Set() thread-blocks on unique_lock until we release shared_lock
-    // If a block changed mid-build, aoDirty=true is already set -> another rebuild follows
-    chunk.aoDirty = false;
+    // A block changed mid-build? Set() waited on the unique lock and set dirty -> another rebuild follows
 }

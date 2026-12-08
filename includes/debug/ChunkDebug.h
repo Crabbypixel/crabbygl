@@ -23,8 +23,6 @@ public:
     bool visible = false;
 
 private:
-    unsigned int m_VAO = 0, m_VBO = 0;
-    int    m_lineCount = 0;
     Shader m_shader;
     unsigned int m_boxVAO = 0, m_boxVBO = 0;
 };

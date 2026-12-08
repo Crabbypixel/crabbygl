@@ -30,12 +30,10 @@ private:
 	}
 
 	// Light buffer - most significant 4 bits for skylight, least significant 4 bits for block light
-	// Singular color (white) for block light, to be expanded later
-	// TODO: Maybe consider linearizing this
-	// IMP TODO: Add separate lightMutex for lightMap, doesn't stall chunk writes/reads as lightMap is constantly re-written
+	// Single color (white) block light
 	uint8_t lightMap[CX][CY][CZ];
 
-	// Friend class, they mainly read/write aoCache and lightMap directly
+	// Friends read/write lightMap directly
 	friend class ChunkMeshBuilder;
 	friend class LightingSystem;
 
@@ -46,13 +44,13 @@ public:
 	Chunk& operator=(const Chunk&) = delete;
 	Chunk& operator=(Chunk&&) = delete;
 
-	// Protects: blocks, aoCache & lightMap
+	// Protects: blocks & lightMap
 	mutable std::shared_mutex chunkMutex;
 
 	// World position of this chunk
 	const glm::ivec2 chunkPos;
 
-	// CRITICAL: Main thread owns the world state, workers CANNOT modify
+	// CRITICAL: renderer thread owns these flags, workers never modify them
 	bool dirty = true;				// Needs mesh rebuild
 	bool modified = false;			// Differs from the generator. Sticky: physics reads it, saving never clears it
 	bool unsaved = false;			// Has edits not yet handed to the save path, cleared when a save is queued
@@ -61,8 +59,6 @@ public:
 	// Biome per column, for grass tint - written by load worker before staging, read-only after commit.
 	// Not saved, recomputed on load
 	uint8_t biome[CX][CZ] = {};
-
-	mutable std::atomic<bool> aoDirty = true;			// For computing AO values
 
 	[[nodiscard]] BlockType Get(int x, int y, int z) const noexcept;
 	[[nodiscard]] BlockType GetUnchecked(int x, int y, int z) const;

@@ -137,8 +137,8 @@ bool OpenGL_3D::Frame()
 		{
 			shouldUpdateCamera = true;
 
-			camera.fLastX = (float)GetMousePosX();
-			camera.fLastY = (float)GetMousePosY();
+			camera.lastX = (float)GetMousePosX();
+			camera.lastY = (float)GetMousePosY();
 			std::cout << "Engine: unpaused\n";
 		}
 	}
@@ -202,7 +202,7 @@ void OpenGL_3D::UpdateCameraControls(float fElapsedTime)
 
 	// If both camera updates and pause are disabled, use the last mouse position to update the view matrix, so that the camera doesn't "jump" when resuming
 	if (!shouldUpdateCamera && !bIsPaused)
-		camera.ProcessMouse(camera.fLastX, camera.fLastY, ScreenWidth(), ScreenHeight(), bFirstMouse.load(std::memory_order_relaxed));
+		camera.ProcessMouse(camera.lastX, camera.lastY, ScreenWidth(), ScreenHeight(), bFirstMouse.load(std::memory_order_relaxed));
 
 	UpdateViewMatrix();
 }
@@ -248,7 +248,6 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 	// Make the window non-resizable
 	glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);
 	glfwWindowHint(GLFW_SAMPLES, 4);			// MSAA
-	//glfwWindowHint(GLFW_DEPTH_BITS, 24);		// Request a 32-bit depth buffer
 
 	// Create a window
 	window = glfwCreateWindow(m_width, m_height, m_sAppName.c_str(), NULL, NULL);
@@ -258,14 +257,13 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 	// Set window position on screen
 	glfwSetWindowPos(window, 360, 75);
 
-	// Make the window to in the current context
+	// Make the GL context current on this thread
 	glfwMakeContextCurrent(window);
 
 	// Disable cursor
 	glfwSetCursorPos(window, m_width / 2.0f, m_height / 2.0f);
 
-	// Disable V-Sync (to achieve 60+ fps)
-	// Comment this out to get 60 fps (max)
+	// No vsync: uncapped frame rate for profiling
 #ifndef __EMSCRIPTEN__
 	// Web: frame pacing is requestAnimationFrame (set by emscripten_set_main_loop);
 	// calling this before the main loop exists only logs a warning.
@@ -525,7 +523,7 @@ void OpenGL_3D::scroll_callback(GLFWwindow* window, double xOffset, double yOffs
 		instance->m_mouseScroll.store((int)Mouse::SCROLL_DOWN, std::memory_order_relaxed);
 }
 
-void OpenGL_3D::mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
+void OpenGL_3D::mouse_button_callback(GLFWwindow* window, int button, int action, int /*mods*/)
 {
 	OpenGL_3D* instance = static_cast<OpenGL_3D*>(glfwGetWindowUserPointer(window));
 	if (button < MAX_MOUSE_BUTTONS)

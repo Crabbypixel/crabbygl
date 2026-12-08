@@ -51,13 +51,7 @@
     <ClCompile Include="src\rendering\VertexArray.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\rendering\IndexBuffer.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src\rendering\Shader.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\rendering\Texture2D.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\core\Camera.cpp">
@@ -1004,12 +998,6 @@
     <ClInclude Include="includes\rendering\BufferLayout.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="includes\rendering\IndexBuffer.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="includes\utils\Random.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="includes\rendering\Shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1050,12 +1038,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="externals\imgui\imgui_includes.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="includes\rendering\Texture2D.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="includes\core\defines.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="includes\core\Camera.h">

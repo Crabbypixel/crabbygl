@@ -6,50 +6,16 @@
 void Camera::Init(glm::vec3 vPos, glm::vec3 vFront, int screenWidth, int screenHeight)
 {
 	position = vPos;
-	fLastX = screenWidth / 2.0f;
-	fLastY = screenHeight / 2.0f;
+	lastX = screenWidth / 2.0f;
+	lastY = screenHeight / 2.0f;
 
 	front = vFront;
-	matView = glm::lookAt(position, position + front, up);
+	m_matView = glm::lookAt(position, position + front, up);
 }
 
 const glm::mat4& Camera::getLookAt()
 {
-	return matView;
-}
-
-// We essentially change vCamPos using vCamFront and vCamUp
-void Camera::ProcessKeyboard(CameraMovement movement, float fDeltaTime)
-{
-	float fDistance = fCameraSpeed * fDeltaTime;
-	switch (movement)
-	{
-	case CameraMovement::FORWARD:
-		position += front * fDistance;
-		break;
-
-	case CameraMovement::BACKWARD:
-		position -= front * fDistance;
-		break;
-
-	case CameraMovement::LEFT:
-		position -= glm::normalize(glm::cross(front, up)) * fDistance;
-		break;
-
-	case CameraMovement::RIGHT:
-		position += glm::normalize(glm::cross(front, up)) * fDistance;
-		break;
-
-	case CameraMovement::UP:
-		position += up * fDistance;
-		break;
-
-	case CameraMovement::DOWN:
-		position -= up * fDistance;
-		break;
-	}
-
-	matView = glm::lookAt(position, position + front, up);
+	return m_matView;
 }
 
 // We essentially change vCamDir using pitch and yaw values
@@ -57,41 +23,36 @@ void Camera::ProcessMouse(float fMousePosX, float fMousePosY, int screenWidth, i
 {
 	if (bFirstMouse)
 	{
-		fLastX = screenWidth / 2.0f;
-		fLastY = screenHeight / 2.0f;
+		lastX = screenWidth / 2.0f;
+		lastY = screenHeight / 2.0f;
 	}
 
 	else
 	{
-		float fOffsetX = fMousePosX - fLastX;
-		float fOffsetY = fLastY - fMousePosY;
+		float offsetX = fMousePosX - lastX;
+		float offsetY = lastY - fMousePosY;
 
-		fLastX = fMousePosX;
-		fLastY = fMousePosY;
+		lastX = fMousePosX;
+		lastY = fMousePosY;
 
 		float fSensitivity = 0.2f;
-		fOffsetX *= fSensitivity;
-		fOffsetY *= fSensitivity;
+		offsetX *= fSensitivity;
+		offsetY *= fSensitivity;
 
-		fYaw += fOffsetX;
-		fPitch += fOffsetY;
+		m_yaw += offsetX;
+		m_pitch += offsetY;
 
-		if (fPitch > 89.9f)
-			fPitch = 89.9f;
-		else if (fPitch < -89.9f)
-			fPitch = -89.9f;
+		if (m_pitch > 89.9f)
+			m_pitch = 89.9f;
+		else if (m_pitch < -89.9f)
+			m_pitch = -89.9f;
 
 		glm::vec3 vDirection;
-		vDirection.x = cosf(glm::radians(fYaw)) * cosf(glm::radians(fPitch));
-		vDirection.y = sinf(glm::radians(fPitch));
-		vDirection.z = sinf(glm::radians(fYaw)) * cosf(glm::radians(fPitch));
+		vDirection.x = cosf(glm::radians(m_yaw)) * cosf(glm::radians(m_pitch));
+		vDirection.y = sinf(glm::radians(m_pitch));
+		vDirection.z = sinf(glm::radians(m_yaw)) * cosf(glm::radians(m_pitch));
 		front = glm::normalize(vDirection);
 	}
 
-	matView = glm::lookAt(position, position + front, up);
-}
-
-void Camera::SetCameraPos(glm::vec3 vPos)
-{
-	position = vPos;
+	m_matView = glm::lookAt(position, position + front, up);
 }

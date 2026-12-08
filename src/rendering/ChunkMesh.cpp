@@ -4,14 +4,13 @@
 #include <glm/glm.hpp>
 
 // Attrib layout mirrors Vertex struct exactly — offsets auto-computed with offsetof()
-// Two new attribs (uvTileMin=2, uvTileMax=3) shift all old attribs by +2
-// Shader must update layout(location=N) declarations to match
 void ChunkMesh::Upload(const std::vector<Vertex>& vertices) noexcept
 {
     vertexCount = (int)vertices.size();
     if (vertexCount == 0) { valid = false; return; }
 
-    if (m_VAO == 0) {
+    if (m_VAO == 0)
+    {
         glGenVertexArrays(1, &m_VAO);
         glGenBuffers(1, &m_VBO);
     }
@@ -24,7 +23,7 @@ void ChunkMesh::Upload(const std::vector<Vertex>& vertices) noexcept
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, pos));
     glEnableVertexAttribArray(0);
 
-    // 1: UV (vec2) — was baseUV, now tile-local 0..N
+    // 1: UV (vec2), tile-local 0..N
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, baseUV));
     glEnableVertexAttribArray(1);
 
@@ -40,11 +39,11 @@ void ChunkMesh::Upload(const std::vector<Vertex>& vertices) noexcept
     glVertexAttribIPointer(4, 1, GL_UNSIGNED_BYTE, sizeof(Vertex), (void*)offsetof(Vertex, packed));
     glEnableVertexAttribArray(4);
 
-    // 5: light valye(uint8_t) - unsigned byte (4 bits sunlight, 4 bits torchlight)
+    // 5: light value (uint8_t) - unsigned byte (4 bits sunlight, 4 bits torchlight)
     glVertexAttribIPointer(5, 1, GL_UNSIGNED_BYTE, sizeof(Vertex), (void*)offsetof(Vertex, lightValue));
     glEnableVertexAttribArray(5);
 
-    // 6: tint (vec3)
+    // 6: tint (4 × u8, normalized)
     glVertexAttribPointer(6, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void*)offsetof(Vertex, tint));
     glEnableVertexAttribArray(6);
 

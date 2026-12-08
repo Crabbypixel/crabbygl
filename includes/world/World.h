@@ -1,4 +1,13 @@
-// Important clarification: main thread here means the global renderer thread, not the main thread which deals with capturing inputs (see OpenGL_3D.h/.cpp)
+/* World: owns every loaded chunk and the worker pools that fill and mesh them.
+ *
+ * Threads(names used in comments across world/) :
+ *      -main thread : GLFW events only(OpenGL_3D).Constructs World, then never touches it
+ *      -renderer thread : owns World.The only thread that changes the chunk map, and the only writer to committed chunks
+ *      -load workers : build a private Chunk(disk or TerrainGen + local light), hand it over via m_generatedChunkStaging
+ *      -mesh workers : shared - lock a chunk + its 8 neighbors, build vertices, hand them over via m_meshStaging
+ *      -save worker : writes block snapshots to region files, never sees a Chunk
+ * In older comments "main thread" means the renderer thread.
+ */
 #pragma once
 #include <glm/glm.hpp>
 
@@ -64,9 +73,7 @@ struct MeshJob
     Chunk* chunk;
 
     // Pointers for chunks neighboring the current chunk
-    // This prevents this class to access the thread & time critical World object
-    // This also decouples the mesh worker from the world state 
-    // and removes unnecessary duplicate map lookups 
+    // Captured on the renderer thread, so the worker never touches the chunk map
     Chunk* nPX = nullptr;       // +X neighbor
     Chunk* nNX = nullptr;       // -X neighbor
     Chunk* nPZ = nullptr;       // +Z neighbor
@@ -81,7 +88,7 @@ struct MeshJob
 class World
 {
 public:
-    // Core chunk data
+    // Core chunk data. Renderer thread only
     std::unordered_map<glm::ivec2, std::unique_ptr<Chunk>, IVec2Hash> chunks;
 
     World(); // Constructor
@@ -168,11 +175,7 @@ private:
     LightingSystem m_lightingSystem;
     const TerrainGen m_terrainGen;
 
-    // Chunk coordinates with lighting initialization are postponed until their neighbors are loaded into the map
-    //std::unordered_set<glm::ivec2, IVec2Hash> m_deferredLightingChunks;
-
 	// World-player variables
-    // TODO: Make this dynamic and make user to control - to be done later
     // Chunk load and unload distance
 #ifndef __EMSCRIPTEN__
     int m_viewDist = 16;
@@ -188,9 +191,8 @@ private:
 	// Global atomic shutdown flag for workers to exit
     std::atomic<bool> m_shutdown{ false };
 
-    // Mark the adjacent chunk dirty if the world coord passed is at a chunk boundary (same with AO)
+    // Mark the adjacent chunk dirty if the world coord passed is at a chunk boundary
     void MarkAdjacentChunksDirty(int wx, int wy, int wz);
-    void MarkAdjacentChunksAODirty(int wx, int wy, int wz);
 
     // Disk IO
     [[nodiscard]] bool LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord);

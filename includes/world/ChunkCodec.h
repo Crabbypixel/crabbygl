@@ -24,7 +24,7 @@ namespace ChunkCodec
 	constexpr std::size_t HEADER_SIZE = 12;
 	constexpr uint8_t CODEC_RLE = 1;
 
-	// Worst case = every block differs from its neighbour: one 3-byte run per block.
+	// Worst case = every block differs from its neighbor: one 3-byte run per block.
 	// Readers reject anything larger before allocating, so a garbage file can't request GBs
 	constexpr size_t MAX_BLOB_SIZE = HEADER_SIZE + 3 * size_t(CHUNK_VOLUME);
 	

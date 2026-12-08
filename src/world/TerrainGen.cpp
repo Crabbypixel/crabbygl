@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iterator>
+#include <utility>              // std::unreachable
 
 namespace
 {
@@ -66,7 +67,7 @@ namespace
     constexpr float STONY_EROSION = -0.4f;     // rugged coasts below this: bare stone shore, gravel seabeds
     constexpr int   STONE_LINE = 150;          // bare stone above this
     constexpr int   GRAVEL_DEPTH = 24;         // sea floor deeper than this below sea level is gravel
-    constexpr int   CLIFF_SLOPE = 3;           // height step to a neighbour >= this = cliff, bare stone
+    constexpr int   CLIFF_SLOPE = 3;           // height step to a neighbor >= this = cliff, bare stone
     constexpr int   SNOW_LINE = 155;           // snow caps on ground above this at temperature 0 ...
     constexpr int   SNOWLINE_TEMP_FACTOR = 25; // ... this much lower at -1 (cold), higher at +1 (hot)
     constexpr int   CLAY_DEPTH = 2;            // lake and river beds deeper than this are clay
@@ -168,7 +169,7 @@ namespace
     }
 
     // White noise: 32 random bits per (seed, salt, x, z), no state
-    // Perlin is smooth, so neighbours would roll the same; plants and trees need every column (or cell) to roll on its own
+    // Perlin is smooth, so neighbors would roll the same; plants and trees need every column (or cell) to roll on its own
     uint32_t ColumnHash(uint32_t seed, uint32_t salt, int x, int z)
     {
         return Hash(seed ^ Hash(salt * 3U + 0x9E3779B9U) ^ Hash(uint32_t(x) ^ Hash(uint32_t(z))));
@@ -377,9 +378,9 @@ TerrainGen::Spline::Spline(std::initializer_list<glm::vec2> points) : m_points(p
     m_tangents[n - 1] = slope[n - 2];
     for (std::size_t i = 1; i + 1 < n; ++i)
     {
-        if (slope[i - 1] * slope[i] <= 0.0f)    // Local extremum or flat neighbour: zero tangent keeps the curve from overshooting it
+        if (slope[i - 1] * slope[i] <= 0.0f)    // Local extremum or flat neighbor: zero tangent keeps the curve from overshooting it
             m_tangents[i] = 0.0f;
-        else                                    // Harmonic mean: tangent never exceeds 3x either neighbouring slope (monotonicity bound)
+        else                                    // Harmonic mean: tangent never exceeds 3x either neighboring slope (monotonicity bound)
             m_tangents[i] = 2.0f / (1.0f / slope[i - 1] + 1.0f / slope[i]);
     }
 }
@@ -575,7 +576,7 @@ const char* TerrainGen::BiomeName(Biome biome) noexcept
         case Biome::Desert:      return "Desert";
     }
 
-    return "You are not supposed to be here.";
+    std::unreachable();
 }
 
 // Core and heart of terrain generation, independent of any other chunk. Generates the heightmap, surface blocks,
@@ -584,10 +585,10 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const
 {
     // ---------- Initialization - calculate offsets, band, 3D noise, climate, etc. ----------
     
-    // Heightmap with a B-column border, recomputed, not read from the neighbour, so chunks stay
-    // thread-independent. Slope at the chunk edge needs 1, a neighbour's tree up to
+    // Heightmap with a B-column border, recomputed, not read from the neighbor, so chunks stay
+    // thread-independent. Slope at the chunk edge needs 1, a neighbor's tree up to
     // Extra border columns provide the height and slope information needed
-    // for neighbouring trees whose leaves can extend into this chunk.
+    // for neighboring trees whose leaves can extend into this chunk.
     // B = LEAF_RADIUS + 1, giving a 22x22 heightmap for a 16x16 chunk.
     constexpr int B = LEAF_RADIUS + 1;
     constexpr int W = CX + 2 * B, D = CZ + 2 * B;
@@ -817,7 +818,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const
     int caveTopMax = 0;
     
     // Optimization: find the highest vertical position at which caves are permitted to carve in the chunk,
-    // so that we don't need to generate cave noise above this height. This valuable milliseconds.
+    // so that we don't need to generate cave noise above this height. This saves milliseconds.
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
             caveTopMax = std::max(caveTopMax, caveTopAt(x, z));
@@ -1134,7 +1135,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const
                                     continue;
 
                                 // Make the blob's edge ragged, else every blob will be a smooth sphere
-                                // Obviously, make this determinstically-random using seed hashes
+                                // Obviously, make this deterministically random using seed hashes
                                 if (d2 > inner * inner)
                                 {
                                     const float dice = ToUnit(CellHash(m_seed, static_cast<uint32_t>(Salt::BlobEdge), baseX + x, y, baseZ + z));
@@ -1151,7 +1152,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const
 
     // ---------- Trees (2) - Spawn trees ----------
 
-    // Only blocks inside this chunk are written: the neighbour finds the same trees from the same 
+    // Only blocks inside this chunk are written: the neighbor finds the same trees from the same 
     // hashes and writes its part, so the halves meet without either chunk reading the other chunk.
     for (const Tree& tree : trees)
     {
@@ -1168,17 +1169,19 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const
         switch (tree.species)
         {
         case Tree::Species::Spruce:
-                leaves = BlockType::SPRUCE_LEAVES;
-                log = BlockType::SPRUCE_LOG_Y;
-                break;
+            leaves = BlockType::SPRUCE_LEAVES;
+            log = BlockType::SPRUCE_LOG_Y;
+            break;
         case Tree::Species::Birch:
-                leaves = BlockType::BIRCH_LEAVES;
-                log = BlockType::BIRCH_LOG_Y;
-                break;
+            leaves = BlockType::BIRCH_LEAVES;
+            log = BlockType::BIRCH_LOG_Y;
+            break;
         case Tree::Species::Oak:
-                leaves = BlockType::OAK_LEAVES;
-                log = BlockType::OAK_LOG_Y;
-                break;
+            leaves = BlockType::OAK_LEAVES;
+            log = BlockType::OAK_LOG_Y;
+            break;
+        default:
+            std::unreachable();
         }
 
         // Leaves only fill air: never into terrain, never over another tree's log, only this chunk's part
@@ -1240,7 +1243,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const
         if (!isTrunkHere)
             continue;
 
-        // Logs always win (over a neighbour's leaves too): the result doesn't depend on which tree came first
+        // Logs always win (over a neighbor's leaves too): the result doesn't depend on which tree came first
         for (int y = ground + 1; y <= yTop; ++y)
             chunk.SetUnchecked(lx, y, lz, log);
 
@@ -1263,7 +1266,7 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const
 
             if (groundBlock == BlockType::GRASS_BLOCK)
             {
-                // Blue orchids by the water: a 4-neighbour column under sea level means a lake, river or sea nearby.
+                // Blue orchids by the water: a 4-neighbor column under sea level means a lake, river or sea nearby.
                 // Other flowers don't have this rule so they're right away implemented in GroundCover().
                 const bool byWater = y <= SEA_LEVEL + 2 && 
                                      std::min({ topAt(x - 1, z),    // At least one horizontal neighbor must have terrain below sea level
@@ -1284,10 +1287,10 @@ void TerrainGen::GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const
             }
             else if (groundBlock == BlockType::SAND && biome == Biome::Desert && y > SEA_LEVEL + BEACH_HEIGHT)
             {
-                // Cactus: its 4 neighbours carry no plant (checks their dice, so both chunks agree at a border)
+                // Cactus: its 4 neighbors carry no plant (checks their dice, so both chunks agree at a border)
                 // and are no higher, so its sides touch air. Grows up only through air (a desert-edge oak can overhang)
 
-                // Once again: a determinstic random value
+                // Once again: a deterministic random value
                 const float dice = Random01(m_seed, Salt::PlantDice, wx, wz);
 
                 auto planted = [&](int ax, int az) -> bool
