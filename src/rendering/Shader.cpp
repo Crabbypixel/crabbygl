@@ -191,7 +191,7 @@ int Shader::GetUniformLocationChecked(const std::string& name) noexcept
 	const int location = GetUniformLocation(name);
 
 	if (location == -1)
-		Log::Warn("Shader uniform not found: ", name);
+		Log::Warn("Shader uniform not found: {}", name);
 
 	return location;
 }

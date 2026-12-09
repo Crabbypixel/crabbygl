@@ -734,7 +734,7 @@ void OpenGL_3D::ErrorLog(const std::string& str)
 {
 	GLenum err;
 	while ((err = glGetError()) != GL_NO_ERROR)
-		Log::Error("OpenGL error: {:04X} in: {}", err, str);
+		Log::Error("OpenGL error: 0x{:04X} in: {}", err, str);
 }
 
 void OpenGL_3D::Error(const std::string& message)

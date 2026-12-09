@@ -1,10 +1,8 @@
 #pragma once
 /* One logging path for the whole engine.
-* Format strings are checked at compile time (std::format_string): a wrong argument count or
-* type is a build error, not a garbled line at runtime.
-* Thread-safe: load, mesh and save workers log too, and each line is written whole.
-*/
-
+* Format strings are checked at compile time (std::format_string): a missing argument
+* or wrong type is a build error (extra arguments are silently ignored).
+* Thread-safe: load, mesh and save workers log too, and each line is written whole. */
 #include <format>
 #include <string_view>
 #include <utility>

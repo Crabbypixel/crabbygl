@@ -113,7 +113,7 @@ if(EMSCRIPTEN)
     # -pthread must be on EVERY translation unit (imgui too), not just the link:
     # mixing atomics-enabled and non-atomics objects fails at link time.
     target_compile_options(imgui PRIVATE -pthread)
-    target_compile_options(CrabbyGL PRIVATE -pthread)
+    target_compile_options(CrabbyGL PRIVATE -pthread -fwasm-exceptions)
 
     # GLFW_INCLUDE_NONE: glfw3.h must not drag in desktop <GL/gl.h> next to <GLES3/gl3.h>.
     target_compile_definitions(CrabbyGL PRIVATE GLFW_INCLUDE_NONE)
@@ -122,6 +122,7 @@ if(EMSCRIPTEN)
     set_target_properties(CrabbyGL PROPERTIES OUTPUT_NAME "index" SUFFIX ".html")
     target_link_options(CrabbyGL PRIVATE
         -pthread
+        -fwasm-exceptions
         # 4 gen + 4 mesh + 1 save. World spawns all of them inside Setup(), before the
         # first yield to the browser; a Worker that isn't pre-spawned can't start until
         # then, so an undersized pool stalls startup.

@@ -192,12 +192,12 @@ private:
 
 	// World-player variables
     // Chunk load and unload distance
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && defined(NDEBUG)   // Native Release
     int m_viewDist = 16;
     int m_unloadDist = 18;
-    static constexpr int UNLOAD_GAP = 2;            // Hystersis: a chunk at edge doesn't unload/reload on every step
+    static constexpr int UNLOAD_GAP = 2;          // Hysteresis: prevents edge chunk thrashing
     static constexpr int MAX_VIEW_DIST = 48;
-#else
+#else                                             // Debug or Web (Emscripten)
     int m_viewDist = 8;
     int m_unloadDist = 12;
     static constexpr int UNLOAD_GAP = 4;

@@ -369,7 +369,7 @@ void LightingSystem::PropagateTorch()
 
 		if (!chunk)
 		{
-			Log::Warn("PropogateTorch(): invalid chunk");
+			Log::Warn("PropagateTorch(): invalid chunk");
 			continue;
 		}
 
