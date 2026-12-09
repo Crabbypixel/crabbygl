@@ -4,6 +4,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <span>
+#include <string_view>
 #include <vector>
 
 // Turns a chunk's block array into a self-checking byte blob and back.
@@ -31,7 +34,7 @@ namespace ChunkCodec
 	// RLE on blocks
 	[[nodiscard]] std::vector<uint8_t> Encode(const Blocks& blocks);
 
-	[[nodiscard]] bool Decode(const uint8_t* data, std::size_t size, Blocks& out);
+	[[nodiscard]] std::expected<void, std::string_view> Decode(std::span<const uint8_t> blob, Blocks& out);
 
 	// Standard CRC-32 (zlib/PNG polynomial), so any external tool can verify a blob
 	[[nodiscard]] uint32_t Crc32(const uint8_t* data, std::size_t size) noexcept;

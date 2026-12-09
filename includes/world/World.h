@@ -35,6 +35,7 @@
 #include <shared_mutex>
 #include <condition_variable>
 #include <optional>
+#include <utility>
 
 class Shader;
 
@@ -111,8 +112,15 @@ public:
     // Block access & chunk coord functions
     [[nodiscard]] BlockType GetBlock(int worldX, int worldY, int worldZ) const;
     void SetBlock(int worldX, int worldY, int worldZ, BlockType type);
-    [[nodiscard]] static glm::ivec2 ChunkCoord(float worldX, float worldZ);
+    [[nodiscard]] static glm::ivec2 ChunkCoord(float worldX, float worldZ);                 // float positions (player)
     [[nodiscard]] static glm::ivec3 ChunkLocalCoord(int worldX, int worldY, int worldZ);
+
+    // Integer block coords -> chunk coord. Arithmetic >> is floor division for negatives too
+    // (C++20 fixes two's complement), so -1 -> -1, not 0. Exact, and no int->float->floor->int
+    // round trip on every block lookup (the hottest path: lighting BFS, physics)
+    [[nodiscard]] static constexpr glm::ivec2 ChunkOf(int worldX, int worldZ) noexcept { return { worldX >> 4, worldZ >> 4 }; }
+    static_assert(CX == 16 && CZ == 16, "ChunkOf/ChunkLocalCoord shift and mask assume 16-wide chunks");
+
     [[nodiscard]] bool IsSolid(int worldX, int worldY, int worldZ) const;
 
     // Player interaction
@@ -155,7 +163,7 @@ public:
     void StartMeshWorkers(int count = 2);
     void StopAllWorkers();
 
-    SampleSink& JobSink(Job j) { return m_jobSinks[static_cast<size_t>(j)]; }
+    SampleSink& JobSink(Job j) { return m_jobSinks[std::to_underlying(j)]; }
     
     // Snapshot of work waiting to be done
     struct QueueDepths { int load = 0, mesh = 0, meshStaged = 0, save = 0; };
@@ -293,5 +301,5 @@ private:
     void SaveWorkerLoop();
 
     // For profiling
-    std::array<SampleSink, (size_t)Job::Count> m_jobSinks;
+    std::array<SampleSink, std::to_underlying(Job::Count)> m_jobSinks;
 };

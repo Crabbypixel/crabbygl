@@ -146,7 +146,7 @@ bool OpenGL_3D::Frame()
 	// Capture key buffer to thread-local key buffer
 	bool localKeyRaw[MAX_KEYS];
 	{
-		std::lock_guard<std::mutex> lock(m_keyMutex);
+		std::lock_guard lock(m_keyMutex);
 		std::memcpy(localKeyRaw, m_keyRaw, sizeof(m_keyRaw));
 	}
 
@@ -314,7 +314,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 
 
 	// Create a window
-	window = glfwCreateWindow(m_width, m_height, m_sAppName.c_str(), NULL, NULL);
+	window = glfwCreateWindow(m_width, m_height, m_sAppName.c_str(), nullptr, nullptr);
 	if (window == NULL)
 		Error("Failed to create window.");
 
@@ -531,7 +531,7 @@ EM_BOOL OpenGL_3D::PointerLockChanged(int, const EmscriptenPointerlockChangeEven
 
 void OpenGL_3D::PollKeys()
 {
-	std::lock_guard<std::mutex> lock(m_keyMutex);
+	std::lock_guard lock(m_keyMutex);
 	// Codes below GLFW_KEY_SPACE aren't keys; glfwGetKey rejects them with GLFW_INVALID_ENUM
 	for (int i = GLFW_KEY_SPACE; i < MAX_KEYS; ++i)
 		m_keyRaw[i] = (glfwGetKey(window, i) == GLFW_PRESS);

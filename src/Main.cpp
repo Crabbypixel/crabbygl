@@ -39,6 +39,7 @@
 #include <stdexcept>
 #include <string>
 #include <chrono>
+#include <utility>
 
 class Window : public OpenGL_3D
 {
@@ -124,7 +125,7 @@ private:
 	static float MsSince(std::chrono::steady_clock::time_point t0) { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
 
 	// Profiling for load and mesh workers
-	static constexpr size_t JOB_COUNT = static_cast<size_t>(Job::Count);
+	static constexpr size_t JOB_COUNT = std::to_underlying(Job::Count);
 	std::array<Ring<2048>, JOB_COUNT> jobRings;				// Pooled across all worker threads
 	std::array<Stats, JOB_COUNT> jobStats;					// Stats for worker
 	std::vector<float> drained;
@@ -175,8 +176,8 @@ public:
 		uiRenderer.LoadASCII("assets/textures/ascii.png");
 
 		// Inventory
-		if (!inventory.Load("saves/player_inventory.bin"))
-			Log::Warn("No valid player inventory, starting empty");
+		if (auto loaded = inventory.Load("saves/player_inventory.bin"); !loaded)
+			Log::Warn("Inventory not loaded, starting empty: {}", loaded.error());
 
 		// ----- World ------------------------------------------------
 		chunkMeshShader.load("assets/shaders/ChunkMesh.glsl");
@@ -213,7 +214,7 @@ public:
 			// Create a texture attachment for color attachment
 			glGenTextures(1, &textureColorBuffer);
 			glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, ScreenWidth(), ScreenHeight(), 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, ScreenWidth(), ScreenHeight(), 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 			glBindTexture(GL_TEXTURE_2D, 0);
@@ -246,7 +247,7 @@ public:
 			// Same for the other side
 			glGenBuffers(1, &uboMatrices);
 			glBindBuffer(GL_UNIFORM_BUFFER, uboMatrices);
-			glBufferData(GL_UNIFORM_BUFFER, 2 * sizeof(glm::mat4), NULL, GL_STATIC_DRAW);
+			glBufferData(GL_UNIFORM_BUFFER, 2 * sizeof(glm::mat4), nullptr, GL_STATIC_DRAW);
 			glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
 			glBindBufferBase(GL_UNIFORM_BUFFER, 0, uboMatrices);
@@ -789,10 +790,10 @@ public:
 		ImGui::Text("Frames: %d", frameStats.n);
 		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
 
-		const float chunksPerSec = jobsPerSecond[static_cast<size_t>(Job::Terrain)] + jobsPerSecond[static_cast<size_t>(Job::DiskLoad)];
+		const float chunksPerSec = jobsPerSecond[static_cast<size_t>(Job::Terrain)] + jobsPerSecond[std::to_underlying(Job::DiskLoad)];
 		ImGui::Text("Gen:  %4.0f chunks/s  util %3.0f%%  queue %d", chunksPerSec, std::min(genUtil, 9.99f) * 100.0f, queues.load);
-		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[static_cast<size_t>(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
-		ImGui::Text("Save: %4.0f chunks/s  pending %d", jobsPerSecond[static_cast<std::size_t>(Job::DiskSave)], queues.save);
+		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[std::to_underlying(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
+		ImGui::Text("Save: %4.0f chunks/s  pending %d", jobsPerSecond[std::to_underlying(Job::DiskSave)], queues.save);
 		
 		// Process = what the OS charges; chunks + meshes = what the engine holds
 		constexpr double MiB = 1024.0 * 1024.0;
@@ -911,8 +912,8 @@ public:
 		if(inventory.IsOpen())
 			inventory.Dump();
 
-		if (!inventory.Save())
-			Log::Error("Saving player inventory failed");
+		if (auto saved = inventory.Save(); !saved)
+			Log::Error("Saving player inventory failed: {}", saved.error());
 
 		world.StopAllWorkers();			// Stop all threads
 		world.UnloadChunks();			// Unload all chunks

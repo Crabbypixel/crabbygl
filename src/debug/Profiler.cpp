@@ -83,14 +83,14 @@ ScopedTimer::~ScopedTimer()
 
 void SampleSink::Push(float ms)
 {
-	std::lock_guard<std::mutex> lock(m_mutex);
+	std::lock_guard lock(m_mutex);
 	m_pending.push_back(ms);
 }
 
 void SampleSink::Drain(std::vector<float>& out)
 {
 	out.clear();
-	std::lock_guard<std::mutex> lock(m_mutex);
+	std::lock_guard lock(m_mutex);
 	out.swap(m_pending);
 }
 

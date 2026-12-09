@@ -2,6 +2,7 @@
 #include "world/BlockType.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace
 {
@@ -67,7 +68,7 @@ std::vector<uint8_t> ChunkCodec::Encode(const Blocks& blocks)
         while (j < blocks.size() && blocks[j] == type && j - i < MAX_RUN)
             ++j;
 
-        out.push_back(static_cast<uint8_t>(type));
+        out.push_back(std::to_underlying(type));
         Put16(out, static_cast<uint16_t>(j - i - 1));
         i = j;
     }
@@ -86,25 +87,29 @@ std::vector<uint8_t> ChunkCodec::Encode(const Blocks& blocks)
     return out;     // RVO
 }
 
-bool ChunkCodec::Decode(const uint8_t* data, std::size_t size, Blocks& out)
+std::expected<void, std::string_view> ChunkCodec::Decode(std::span<const uint8_t> blob, Blocks& out)
 {
-    if (!data || size < HEADER_SIZE)
-        return false;
+    // Span carries pointer + size together: the two cannot be passed out of step
+    const uint8_t* data = blob.data();
+    const std::size_t size = blob.size();
+
+    if (size < HEADER_SIZE)
+        return std::unexpected("shorter than header");
 
     // Reserved bytes must be zero: a future format gets a new codec id instead of
     // silently reusing these, so an old build never misreads a newer blob
     if (data[0] != CODEC_RLE || data[1] != 0 || data[2] != 0 || data[3] != 0)
-        return false;
+        return std::unexpected("unknown codec or reserved bytes set");
 
     // Check CRC and payload size
     const uint32_t crc = Get32(data + 4);
     const uint32_t payloadLen = Get32(data + 8);
     if (payloadLen != size - HEADER_SIZE || payloadLen % RUN_SIZE != 0)
-        return false;
+        return std::unexpected("payload length mismatch");
 
     const uint8_t* payload = data + HEADER_SIZE;
     if (Crc32(payload, payloadLen) != crc)
-        return false;
+        return std::unexpected("CRC mismatch");
 
     // Pass 1: validate everything without writing. A valid CRC only proves the bytes
     // are what WE wrote - a bug or an old enum layout could still produce a bad id.
@@ -115,15 +120,15 @@ bool ChunkCodec::Decode(const uint8_t* data, std::size_t size, Blocks& out)
     for (size_t p = 0; p < payloadLen; p += RUN_SIZE)
     {
         if (payload[p] >= TYPE_LIMIT)          // would index BlockRegistry out of bounds (UB)
-            return false;
+            return std::unexpected("block type out of range");
 
         total += size_t(Get16(payload + p + 1)) + 1;
         if (total > CHUNK_VOLUME)               // overflow guard before pass 2 writes
-            return false;
+            return std::unexpected("runs exceed chunk volume");
     }
 
     if (total != CHUNK_VOLUME)                  // short chunk = junk tail; reject, don't half-fill
-        return false;
+        return std::unexpected("runs short of chunk volume");
 
     // Pass 2: write, cannot fail now
     size_t i = 0;
@@ -135,5 +140,5 @@ bool ChunkCodec::Decode(const uint8_t* data, std::size_t size, Blocks& out)
         i += len;
     }
 
-    return true;
+    return {};      // success: an expected<void> holding no error
 }

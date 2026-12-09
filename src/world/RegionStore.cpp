@@ -190,7 +190,7 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
     }
 
     // If not open, check if exists on disk
-    const bool exists = m_onDisk.count(key) != 0;
+    const bool exists = m_onDisk.contains(key);
 
     // If DNE and if creation is not allowed, just return
     if (!exists && !create)

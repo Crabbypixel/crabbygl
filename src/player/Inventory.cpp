@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <system_error>
 
 // Updates hotbar cursor
 void Inventory::Scroll(int delta) noexcept
@@ -88,49 +90,57 @@ void Inventory::ClearHeld() noexcept
 	m_dragItem = {};
 }
 
-bool Inventory::Load(const std::string& filepath)
+std::expected<void, std::string> Inventory::Load(const std::string& filepath)
 {
 	inventorySaveFilePath = filepath;
 
 	std::ifstream f(filepath, std::ios::binary);
 
 	if (!f)
-		return false;
+		return std::unexpected(std::format("can't open '{}' (first run?)", filepath));
 
 	// Read into a scratch copy: a short or corrupt file must not leave m_slots half-overwritten
 	std::array<ItemStack, INVENTORY_SIZE> loaded{};
 	f.read(reinterpret_cast<char*>(loaded.data()), INVENTORY_SIZE * sizeof(ItemStack));
 
 	if (f.gcount() != static_cast<std::streamsize>(INVENTORY_SIZE * sizeof(ItemStack)))
-		return false;
+		return std::unexpected(std::format("'{}' is {} bytes, expected {}", filepath, f.gcount(), INVENTORY_SIZE * sizeof(ItemStack)));
 
 	// The file is raw bytes: a type past the registry would index BLOCK_DEFS out of bounds (UB)
 	for (ItemStack& slot : loaded)
 	{
 		if (static_cast<uint8_t>(slot.type) >= static_cast<uint8_t>(BlockType::MAX_VALUE) || slot.count > MAX_STACK)
-			return false;
+			return std::unexpected(std::format("'{}' has an invalid slot (type {}, count {})", filepath, static_cast<int>(slot.type), slot.count));
 
 		if (slot.IsEmpty())
 			slot = {};
 	}
 
 	m_slots = loaded;
-	return true;
+	return {};
 }
 
-bool Inventory::Save()
+std::expected<void, std::string> Inventory::Save()
 {
 	// Create whatever folder the save path names, not a hard-coded one
 	const std::filesystem::path path(inventorySaveFilePath);
-
+	
+	std::error_code ec;
 	if (path.has_parent_path())
-		std::filesystem::create_directories(path.parent_path());
+		std::filesystem::create_directories(path.parent_path(), ec);
+
+	if (ec)
+		return std::unexpected(std::format("can't create '{}': {}", path.parent_path().string(), ec.message()));
 
 	std::ofstream f(path, std::ios::binary);
 
 	if (!f)
-		return false;
+		return std::unexpected(std::format("can't open '{}' for writing", path.string()));
 
 	f.write(reinterpret_cast<const char*>(m_slots.data()), INVENTORY_SIZE * sizeof(ItemStack));
-	return f.good();
+
+	if(!f.good())
+		return std::unexpected(std::format("write to '{}' failed", path.string()));
+
+	return {};
 }

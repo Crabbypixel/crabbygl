@@ -758,7 +758,7 @@ void ChunkMeshBuilder::Build(
     // unload. Do NOT change to unique_lock without a full lock-ordering audit.
     //
     // 1. Always lock the main chunk unconditionally
-    std::shared_lock<std::shared_mutex> lock(chunk.chunkMutex);
+    std::shared_lock lock(chunk.chunkMutex);
 
     // 2. Declare optional locks for neighbors (initially empty/unlocked)
     // Shared locks as CMB ONLY reads from the neighboring chunks

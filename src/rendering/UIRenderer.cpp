@@ -132,119 +132,121 @@ static std::pair<glm::vec2, glm::vec2> ASCIICharUV(char ch)
 // Mapping between BlockType enum and the corresponding tile index in the texture atlas
 static int GetIconIndex(BlockType t) noexcept
 {
+	using enum BlockType;
+
 	switch (t)
 	{
 	// Row 0 (0 - 15)
-	case BlockType::AIR:
+	case AIR:
 		return 0;
-	case BlockType::GRASS_BLOCK:
+	case GRASS_BLOCK:
 		return 1;
-	case BlockType::DIRT:
+	case DIRT:
 		return 2;
-	case BlockType::COBBLESTONE:
+	case COBBLESTONE:
 		return 3;
-	case BlockType::PLANK:
+	case PLANK:
 		return 4;
-	case BlockType::BEDROCK:
+	case BEDROCK:
 		return 5;
-	case BlockType::BRICK:
+	case BRICK:
 		return 6;
-	case BlockType::OAK_LEAVES:
+	case OAK_LEAVES:
 		return 7;
-	case BlockType::OAK_LOG_Y:
-	case BlockType::OAK_LOG_X:
-	case BlockType::OAK_LOG_Z:
+	case OAK_LOG_Y:
+	case OAK_LOG_X:
+	case OAK_LOG_Z:
 		return 8;
-	case BlockType::STONE:
+	case STONE:
 		return 9;
-	case BlockType::SAND:
+	case SAND:
 		return 10;
-	case BlockType::GRAVEL:
+	case GRAVEL:
 		return 11;
-	case BlockType::GLASS:
+	case GLASS:
 		return 12;
-	case BlockType::SMOOTH_STONE:
+	case SMOOTH_STONE:
 		return 13;
-	case BlockType::GLOWSTONE:
+	case GLOWSTONE:
 		return 14;
-	case BlockType::SNOW:
+	case SNOW:
 		return 15;
 
 	// Row 1 (16 - 31)
-	case BlockType::GOLD_ORE:
+	case GOLD_ORE:
 		return 16;
-	case BlockType::COAL_ORE:
+	case COAL_ORE:
 		return 17;
-	case BlockType::IRON_ORE:
+	case IRON_ORE:
 		return 18;
-	case BlockType::DIAMOND_ORE:
+	case DIAMOND_ORE:
 		return 19;
-	case BlockType::WATER_FLOWING_1:
-	case BlockType::WATER_FLOWING_2:
-	case BlockType::WATER_FLOWING_3:
-	case BlockType::WATER_FLOWING_4:
-	case BlockType::WATER_FLOWING_5:
-	case BlockType::WATER_FLOWING_6:
-	case BlockType::WATER_FLOWING_7:
-	case BlockType::WATER_FALLING:
+	case WATER_FLOWING_1:
+	case WATER_FLOWING_2:
+	case WATER_FLOWING_3:
+	case WATER_FLOWING_4:
+	case WATER_FLOWING_5:
+	case WATER_FLOWING_6:
+	case WATER_FLOWING_7:
+	case WATER_FALLING:
 		return 20;
-	case BlockType::WATER:
+	case WATER:
 		return 21;
-	case BlockType::ICE:
+	case ICE:
 		return 22;
-	case BlockType::CLAY:
+	case CLAY:
 		return 23;
-	case BlockType::SANDSTONE:
+	case SANDSTONE:
 		return 24;
-	case BlockType::SPRUCE_LOG_X:
-	case BlockType::SPRUCE_LOG_Y:
-	case BlockType::SPRUCE_LOG_Z:
+	case SPRUCE_LOG_X:
+	case SPRUCE_LOG_Y:
+	case SPRUCE_LOG_Z:
 		return 25;
-	case BlockType::SPRUCE_LEAVES:
+	case SPRUCE_LEAVES:
 		return 26;
-	case BlockType::BIRCH_LOG_X:
-	case BlockType::BIRCH_LOG_Y:
-	case BlockType::BIRCH_LOG_Z:
+	case BIRCH_LOG_X:
+	case BIRCH_LOG_Y:
+	case BIRCH_LOG_Z:
 		return 27;
-	case BlockType::BIRCH_LEAVES:
+	case BIRCH_LEAVES:
 		return 28;
-	case BlockType::CACTUS:
+	case CACTUS:
 		return 29;
 	
 	// Row 2 (32 - 47)
-	case BlockType::SAPLING:
+	case SAPLING:
 		return 32;
-	case BlockType::ROSE:
+	case ROSE:
 		return 33;
-	case BlockType::DANDELION:
+	case DANDELION:
 		return 34;
-	case BlockType::OXEYE_DAISY:
+	case OXEYE_DAISY:
 		return 35;
-	case BlockType::BLUE_ORCHID:
+	case BLUE_ORCHID:
 		return 36;
-	case BlockType::CORNFLOWER:
+	case CORNFLOWER:
 		return 37;
 
 	// Row 3 (48 - 63)
-	case BlockType::GRASS:
+	case GRASS:
 		return 48;
-	case BlockType::RED_MUSHROOM:
+	case RED_MUSHROOM:
 		return 49;
-	case BlockType::BROWN_MUSHROOM:
+	case BROWN_MUSHROOM:
 		return 50;
-	case BlockType::RED_TULIP:
+	case RED_TULIP:
 		return 51;
-	case BlockType::ORANGE_TULIP:
+	case ORANGE_TULIP:
 		return 52;
-	case BlockType::WHITE_TULIP:
+	case WHITE_TULIP:
 		return 53;
-	case BlockType::PINK_TULIP:
+	case PINK_TULIP:
 		return 54;
 
 	// Row 4 (64 - 79)
-	case BlockType::FERN:
+	case FERN:
 		return 64;
-	case BlockType::DEAD_BUSH:
+	case DEAD_BUSH:
 		return 65;
 
 	// No mapping exists, return -1

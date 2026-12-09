@@ -8,6 +8,9 @@
 #include <array>
 #include <cstring>
 #include <cstddef>
+#include <expected>
+#include <span>
+#include <string_view>
 
 constexpr int CX = 16;
 constexpr int CY = 256;
@@ -70,8 +73,8 @@ public:
 	// Save path: copy under shared lock, so the caller can encode with no chunk lock held
 	void CopyBlocks(BlockArray& out) const;
 
-	// Load path: all-or-nothing. On false the blocks are untouched (still all air on a fresh chunk)
-	[[nodiscard]] bool DecodeBlocks(const uint8_t* data, std::size_t size);
+	// Load path: all-or-nothing. On error the blocks are untouched (still all air on a fresh chunk)
+	[[nodiscard]] std::expected<void, std::string_view> DecodeBlocks(std::span<const uint8_t> blob);
 
 	// Range check
 	[[nodiscard]] static constexpr bool InBounds(int x, int y, int z) noexcept { return (x >= 0 && x < CX) 

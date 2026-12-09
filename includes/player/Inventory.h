@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <expected>
 #include <string>
 
 struct ItemStack
@@ -44,8 +45,9 @@ public:
 	void Dump() noexcept;
 	void ClearHeld() noexcept;
 
-	[[nodiscard]] bool Load(const std::string& filepath);
-	[[nodiscard]] bool Save(); 
+	// Both fail softly (the caller logs and plays on)
+	[[nodiscard]] std::expected<void, std::string> Load(const std::string& filepath);
+	[[nodiscard]] std::expected<void, std::string> Save();
 
 private:
 	std::array<ItemStack, INVENTORY_SIZE> m_slots{};

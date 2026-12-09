@@ -54,10 +54,10 @@ void Chunk::CopyBlocks(BlockArray& out) const
 	out = blocks;		// just copy
 }
 
-bool Chunk::DecodeBlocks(const uint8_t* data, std::size_t size)
+std::expected<void, std::string_view> Chunk::DecodeBlocks(std::span<const uint8_t> blob)
 {
 	// Called on load worker's private chunk -> lock is uncontended.
 	// Added anyway if it ever gets called on a committed chunk
 	std::unique_lock lock(chunkMutex);
-	return ChunkCodec::Decode(data, size, blocks);
+	return ChunkCodec::Decode(blob, blocks);
 }

@@ -19,7 +19,7 @@
 
 #include <stdexcept>
 
-static constexpr glm::ivec2 GUARDED_NEIGHBORS[] =
+static constexpr glm::ivec2 NEIGHBOR_OFFSETS[] =
 {
     { 1,  0 },
     {-1,  0 },
@@ -58,23 +58,24 @@ glm::ivec2 World::ChunkCoord(float worldX, float worldZ)
 // Get local chunk coord from world coords
 glm::ivec3 World::ChunkLocalCoord(int worldX, int worldY, int worldZ)
 {
+    // & (CX - 1) == floor-mod for a power of two, negatives included(-1 -> 15)
     return {
-        (worldX % CX + CX) % CX,
+        worldX & (CX - 1),
         worldY,
-        (worldZ % CZ + CZ) % CZ
+        worldZ & (CZ - 1)
     };
 }
 
 // ----- Chunk access ------------------------------------------------
 Chunk* World::GetChunk(int worldX, int worldZ)
 {
-    auto it = chunks.find(ChunkCoord(worldX, worldZ));
+    auto it = chunks.find(ChunkOf(worldX, worldZ));
     return (it != chunks.end()) ? it->second.get() : nullptr;
 }
 
 const Chunk* World::GetChunk(int worldX, int worldZ) const
 {
-    auto it = chunks.find(ChunkCoord(worldX, worldZ));
+    auto it = chunks.find(ChunkOf(worldX, worldZ));
     return (it != chunks.end()) ? it->second.get() : nullptr;
 }
 
@@ -164,7 +165,7 @@ void World::QueueSave(Chunk& chunk)
     chunk.unsaved = false;
 
     {
-        std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
+        std::lock_guard lock(m_chunkSaveMutex);
         ++m_savesInFlight[chunk.chunkPos];
         m_chunkSaveQueue.push(std::move(job));
     }
@@ -192,9 +193,9 @@ bool World::LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord)
         return false;                   // never saved: the caller generates it
 
     // DecodeBlocks leaves the chunk untouched on failure, so the caller's GenerateChunk starts from clean air
-    if (!chunk.DecodeBlocks(blob.data(), blob.size()))
+    if (auto decoded = chunk.DecodeBlocks(blob); !decoded)
     {
-        Log::Warn("Saved chunk {},{} failed CRC/validation, regenerating", coord.x, coord.y);
+        Log::Warn("Saved chunk {},{} rejected ({}), regenerating", coord.x, coord.y, decoded.error());
         return false;
     }
 
@@ -415,7 +416,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
                 // If player chunk is NOT found in both core chunk data OR queued data for loading -> not loaded
                 // Else, proceed with load/unload below
-                if (!chunks.count(c) && !m_chunkLoadReservations.count(c))
+                if (!chunks.contains(c) && !m_chunkLoadReservations.contains(c))
                     hasAllChunksLoaded = false;
             }
         }
@@ -447,8 +448,8 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     {
         // Guard check: Defer unloading if the chunk is being meshed
         {
-            std::lock_guard<std::mutex> lock(m_chunkMeshUsageGuardMutex);
-            if (m_chunkMeshUsageGuards.count(chunkCoord))
+            std::lock_guard lock(m_chunkMeshUsageGuardMutex);
+            if (m_chunkMeshUsageGuards.contains(chunkCoord))
                 continue;               // Deferred, retry unloading this chunk next time when worker is done
         }
 
@@ -475,7 +476,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     // and none can start, since only the renderer (us) queues saves.
     std::unordered_map<glm::ivec2, int, IVec2Hash> savesInFlight;
     {
-        std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
+        std::lock_guard lock(m_chunkSaveMutex);
         savesInFlight = m_savesInFlight;
     }
 
@@ -496,7 +497,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
                 // If chunk coord isn't present, push to load list
                 // But if the coord is present in save in-flight list - if coord 
                 // is queued for saving or in process of saving to disk, then defer
-                if (!chunks.count(chunkCoord) && !savesInFlight.count(chunkCoord))
+                if (!chunks.contains(chunkCoord) && !savesInFlight.contains(chunkCoord))
                     chunksToLoad.push_back(chunkCoord);
             }
         }
@@ -507,7 +508,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
     // Actually load
     {
-        std::lock_guard<std::mutex> lockQ(m_chunkLoadJobMutex);
+        std::lock_guard lockQ(m_chunkLoadJobMutex);
 
          // Coords queued for an earlier position that are now out of view would still be generated,
          // committed, and unloaded again on the next pass: drop them. A coord still in the queue was
@@ -529,16 +530,16 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
          for (auto& chunkCoord : chunksToLoad)
          {
              // Already queued: skip
-             if (m_chunkLoadReservations.count(chunkCoord))
+             if (m_chunkLoadReservations.contains(chunkCoord))
                  continue;
 
              // Queue the coord of the to-be-loaded chunk
              m_chunkLoadJobQueue.push_back(chunkCoord);
              m_chunkLoadReservations.insert(chunkCoord);
-
-             // Old entries were sorted around the old position: re-sort the whole queue nearest-first
-             std::sort(m_chunkLoadJobQueue.begin(), m_chunkLoadJobQueue.end(), [&](glm::ivec2 a, glm::ivec2 b) { return distSq(a) < distSq(b); });
          }
+
+         // Old entries were sorted around the old position: re-sort the whole queue nearest-first
+         std::sort(m_chunkLoadJobQueue.begin(), m_chunkLoadJobQueue.end(), [&](glm::ivec2 a, glm::ivec2 b) { return distSq(a) < distSq(b); });
 
          m_chunkLoadJobCV.notify_all();
     }
@@ -550,7 +551,7 @@ void World::CommitGeneratedChunks()
     // to local main thread memory - directly accessing staging region leads to data races
     std::unordered_map<glm::ivec2, std::unique_ptr<Chunk>, IVec2Hash> queued;
     {
-        std::lock_guard<std::mutex> lock(m_generatedChunkStagingMutex);
+        std::lock_guard lock(m_generatedChunkStagingMutex);
         queued.swap(m_generatedChunkStaging);
     }
 
@@ -558,11 +559,6 @@ void World::CommitGeneratedChunks()
     // Mark the chunks dirty for meshing
     for (auto& [coord, chunkPtr] : queued)
     {
-        static constexpr glm::ivec2 NEIGHBORING_CHUNK_OFFSET[] = {
-            {1, 0}, {-1, 0}, {0, 1}, {0, -1},
-            {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
-        };
-
         chunkPtr->modified = false;
         chunkPtr->unsaved = false;
         chunkPtr->dirty = true;
@@ -581,7 +577,7 @@ void World::CommitGeneratedChunks()
         // Dirty all 8 neighbors now that this chunk is in the live map: they may have been
         // meshed with a null pointer for it, so they rebuild with real neighbor data
 
-        for (auto& off : NEIGHBORING_CHUNK_OFFSET)
+        for (auto& off : NEIGHBOR_OFFSETS)
         {
             auto neighboringChunk = chunks.find(coord + off);
             
@@ -643,8 +639,8 @@ void World::SyncRenderer()
 
     int jobsPushed = 0;
     {
-        std::lock_guard<std::mutex> lockQ(m_meshJobMutex);
-        std::lock_guard<std::mutex> lockR(m_chunkMeshUsageGuardMutex);
+        std::lock_guard lockQ(m_meshJobMutex);
+        std::lock_guard lockR(m_chunkMeshUsageGuardMutex);
 
         for (const glm::ivec2& chunkPos : chunksPosSortedToPlayer)
         {
@@ -655,12 +651,12 @@ void World::SyncRenderer()
                 continue;
 
             // Skip if already present
-            if (m_chunkMeshUsageGuards.count(chunkPos))
+            if (m_chunkMeshUsageGuards.contains(chunkPos))
                 continue;
 
             // Protect coord (and +8 neighbors) from unload/deletion later by the main thread
             m_chunkMeshUsageGuards[chunkPos]++;
-            for (auto& neighborPos : GUARDED_NEIGHBORS)
+            for (auto& neighborPos : NEIGHBOR_OFFSETS)
                 ++m_chunkMeshUsageGuards[chunkPos + neighborPos];    // We check if this coord is present in worker thread, no need to check now
 
             // Do this to ensure the worker thread can access the chunk data without worrying about concurrent deletion by the main thread
@@ -719,7 +715,7 @@ void World::SyncRenderer()
 
     std::vector<std::pair<glm::ivec2, std::vector<Vertex>>> meshUploads, waterMeshUploads;
     {
-        std::lock_guard<std::mutex> lock(m_meshStagingMutex);
+        std::lock_guard lock(m_meshStagingMutex);
         drainNearest(m_meshStaging, meshUploads);
         drainNearest(m_waterMeshStaging, waterMeshUploads);
     }
@@ -823,9 +819,9 @@ void World::StartMeshWorkers(int count)
 void World::StopAllWorkers()
 {
     // Initiate shutdown
-    { std::lock_guard<std::mutex> l(m_chunkLoadJobMutex); m_shutdown = true; }
-    { std::lock_guard<std::mutex> l(m_meshJobMutex); }
-    { std::lock_guard<std::mutex> l(m_chunkSaveMutex); }
+    { std::lock_guard l(m_chunkLoadJobMutex); m_shutdown = true; }
+    { std::lock_guard l(m_meshJobMutex); }
+    { std::lock_guard l(m_chunkSaveMutex); }
 
     // Wake all sleeping workers so they exit
     m_chunkLoadJobCV.notify_all();
@@ -859,7 +855,7 @@ void World::ChunkLoadWorkerLoop()
         // Get the coord of the chunk to be loaded safely
         glm::ivec2 coord;
         {
-            std::unique_lock<std::mutex> lock(m_chunkLoadJobMutex);
+            std::unique_lock lock(m_chunkLoadJobMutex);
             m_chunkLoadJobCV.wait(lock, [&] {         // Wakeup when queue is NOT empty or when shutdown triggered
                 return !m_chunkLoadJobQueue.empty() || m_shutdown;
             });
@@ -890,7 +886,7 @@ void World::ChunkLoadWorkerLoop()
 
         // Move the chunk to staged section and remove the coord from queue
         {
-            std::lock_guard<std::mutex> lock(m_generatedChunkStagingMutex);
+            std::lock_guard lock(m_generatedChunkStagingMutex);
             m_generatedChunkStaging[coord] = std::move(chunk);        // Constant-time operation, just moving the unique_ptr
         }
     }
@@ -912,7 +908,7 @@ void World::MeshWorkerLoop()
 		// 1. Obtain chunk to mesh
         MeshJob job;
         {
-            std::unique_lock<std::mutex> lock(m_meshJobMutex);
+            std::unique_lock lock(m_meshJobMutex);
             m_meshJobCV.wait(lock, [&] {          // Wake on a job or on shutdown
                 return !m_meshJobQueue.empty() || m_shutdown;
             });
@@ -948,7 +944,7 @@ void World::MeshWorkerLoop()
 
         // 3. Push built vertices to staging
         {
-            std::lock_guard<std::mutex> lock(m_meshStagingMutex);
+            std::lock_guard lock(m_meshStagingMutex);
 
             std::vector<Vertex> toStageOpaqueVerts;
             toStageOpaqueVerts.swap(opaqueVerts);
@@ -962,7 +958,7 @@ void World::MeshWorkerLoop()
 
         // 4. Decrement refcounts, so that the chunk can be unloaded (unguard now)
         {
-            std::lock_guard<std::mutex> lock(m_chunkMeshUsageGuardMutex);
+            std::lock_guard lock(m_chunkMeshUsageGuardMutex);
 
             // Decrement coord itself
             m_chunkMeshUsageGuards[job.coord]--;
@@ -970,7 +966,7 @@ void World::MeshWorkerLoop()
                 m_chunkMeshUsageGuards.erase(job.coord);
 
             // Decrement neighbors
-            for (auto& neighborPos : GUARDED_NEIGHBORS)
+            for (auto& neighborPos : NEIGHBOR_OFFSETS)
             {
                 glm::ivec2 nb = job.coord + neighborPos;
                 auto it = m_chunkMeshUsageGuards.find(nb);
@@ -994,7 +990,7 @@ void World::SaveWorkerLoop()
         // Take EVERYTHING queued in one lock: an autosave burst or a fast flight costs one
         // wake-up and one lock, not one per chunk
         {
-            std::unique_lock<std::mutex> lock(m_chunkSaveMutex);
+            std::unique_lock lock(m_chunkSaveMutex);
             m_chunkSaveCV.wait(lock, [&] {                       // Wakeup when queue is NOT empty or when shutdown triggered
                 return !m_chunkSaveQueue.empty() || m_shutdown;
                 });
@@ -1018,7 +1014,7 @@ void World::SaveWorkerLoop()
 
             // Release only once this job is on disk. Per job, not per batch, so a reload of
             // an early chunk isn't held back by the rest of the batch
-            std::lock_guard<std::mutex> lock(m_chunkSaveMutex);
+            std::lock_guard lock(m_chunkSaveMutex);
             if (auto it = m_savesInFlight.find(job.coord); it != m_savesInFlight.end() && --it->second == 0)
                 m_savesInFlight.erase(it);
         }
@@ -1054,10 +1050,10 @@ World::MemoryStats World::GetMemoryStats() const
 World::QueueDepths World::GetQueueDepths()
 {
     QueueDepths d;
-    { std::lock_guard<std::mutex> lock(m_chunkLoadJobMutex); d.load = static_cast<int>(m_chunkLoadJobQueue.size()); }
-    { std::lock_guard<std::mutex> lock(m_meshJobMutex); d.mesh = static_cast<int>(m_meshJobQueue.size()); }
-    { std::lock_guard<std::mutex> lock(m_meshStagingMutex); d.meshStaged = static_cast<int>(m_meshStaging.size()); }
-    { std::lock_guard<std::mutex> lock(m_chunkSaveMutex); d.save = static_cast<int>(m_savesInFlight.size()); }
+    { std::lock_guard lock(m_chunkLoadJobMutex); d.load = static_cast<int>(m_chunkLoadJobQueue.size()); }
+    { std::lock_guard lock(m_meshJobMutex); d.mesh = static_cast<int>(m_meshJobQueue.size()); }
+    { std::lock_guard lock(m_meshStagingMutex); d.meshStaged = static_cast<int>(m_meshStaging.size()); }
+    { std::lock_guard lock(m_chunkSaveMutex); d.save = static_cast<int>(m_savesInFlight.size()); }
 
 
     return d;

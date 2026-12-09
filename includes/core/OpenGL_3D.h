@@ -23,9 +23,10 @@
 #include <atomic>
 #include <mutex>
 #include <vector>
+#include <numbers>
 
 // Constants
-constexpr float PI = 3.14159f;
+inline constexpr float PI = std::numbers::pi_v<float>;
 
 class OpenGL_3D
 {
