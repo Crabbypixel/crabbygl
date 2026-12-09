@@ -928,7 +928,7 @@ public:
 		// Check for any errors - debug
 		ErrorLog("Window::Destroy()");
 
-		Log::Info("\nDuration: {:.2f} s", fTimeSinceStart);
+		Log::Info("Duration: {:.2f} s", fTimeSinceStart);
 	}
 };
 

@@ -44,9 +44,9 @@ namespace
 			return;
 
 		if (severity == DEBUG_SEVERITY_HIGH)
-			LogError("GL [{}]: {}", id, message);
+			Log::Error("GL [{}]: {}", id, message);
 		else
-			LogWarn("GL [{}]: {}", id, message);
+			Log::Warn("GL [{}]: {}", id, message);
 	}
 
 	// Call with the context current, after glad is loaded
@@ -58,7 +58,7 @@ namespace
 		const auto setCallback = reinterpret_cast<DebugMessageCallbackFn>(glfwGetProcAddress("glDebugMessageCallback"));
 		if (!(flags & CONTEXT_FLAG_DEBUG_BIT) || !setCallback)
 		{
-			LogInfo("GL debug output unavailable (no debug context or no GL_KHR_debug)");
+			Log::Info("GL debug output unavailable (no debug context or no GL_KHR_debug)");
 			return;
 		}
 
@@ -101,6 +101,7 @@ void OpenGL_3D::RendererThread()
 	UpdateProjectionMatrix();
 
 	// Run as fast as possible. Setup() completed, so a throw here still runs Destroy() below (saves)
+	Log::Info("Started");
 	try
 	{
 		while (m_bIsRunning)
@@ -235,7 +236,6 @@ bool OpenGL_3D::Frame()
 
 	return m_bIsRunning;
 }
-
 
 void OpenGL_3D::UpdateCameraControls(float fElapsedTime)
 {

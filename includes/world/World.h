@@ -196,7 +196,7 @@ private:
     int m_viewDist = 16;
     int m_unloadDist = 18;
     static constexpr int UNLOAD_GAP = 2;            // Hystersis: a chunk at edge doesn't unload/reload on every step
-    static constexpr int MAX_VIEW_DIST = 64;
+    static constexpr int MAX_VIEW_DIST = 48;
 #else
     int m_viewDist = 8;
     int m_unloadDist = 12;
