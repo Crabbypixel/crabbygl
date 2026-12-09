@@ -132,7 +132,7 @@ bool OpenGL_3D::Frame()
 	m_frameLast = now;
 
 	float fElapsedTime = elapsedTime.count();
-	fTimeSinceStart += fElapsedTime;
+	timeSinceStart += fElapsedTime;
 
 	// Capture mouse positions into a per-frame stable snapshot and query from this
 	// GetMousePosX() and GetMousePosY() return this stable snapshot
@@ -156,20 +156,20 @@ bool OpenGL_3D::Frame()
 	{
 		m_keyNewState[i] = localKeyRaw[i];		// Use the raw state (captured by the main thread callback)
 
-		m_keys[i].bPressed = false;
-		m_keys[i].bReleased = false;
+		m_keys[i].pressed = false;
+		m_keys[i].released = false;
 
 		if (m_keyNewState[i] != m_keyOldState[i])
 		{
 			if (m_keyNewState[i])
 			{
-				m_keys[i].bPressed = !m_keys[i].bHeld;
-				m_keys[i].bHeld = true;
+				m_keys[i].pressed = !m_keys[i].held;
+				m_keys[i].held = true;
 			}
 			else
 			{
-				m_keys[i].bReleased = true;
-				m_keys[i].bHeld = false;
+				m_keys[i].released = true;
+				m_keys[i].held = false;
 			}
 		}
 
@@ -182,31 +182,31 @@ bool OpenGL_3D::Frame()
 		// Drain the atomic button held states into the new state array for processing
 		m_mouseNewState[i] = m_bMouseButtonHeld[i].load(std::memory_order_relaxed);
 
-		m_mouse[i].bPressed = false;
-		m_mouse[i].bReleased = false;
+		m_mouse[i].pressed = false;
+		m_mouse[i].released = false;
 
 		if (m_mouseNewState[i] != m_mouseOldState[i])
 		{
 			if (m_mouseNewState[i])
 			{
-				m_mouse[i].bPressed = !m_mouse[i].bHeld;
-				m_mouse[i].bHeld = true;
+				m_mouse[i].pressed = !m_mouse[i].held;
+				m_mouse[i].held = true;
 			}
 			else
 			{
-				m_mouse[i].bReleased = true;
-				m_mouse[i].bHeld = false;
+				m_mouse[i].released = true;
+				m_mouse[i].held = false;
 			}
 			m_mouseOldState[i] = m_mouseNewState[i];
 		}
 	}
 
 	// Pause/resume the renderer
-	if (GetKey(GLFW_KEY_P).bPressed)
+	if (GetKey(GLFW_KEY_P).pressed)
 	{
-		bIsPaused = !bIsPaused;
+		paused = !paused;
 
-		if (bIsPaused)
+		if (paused)
 		{
 			shouldUpdateCamera = false;
 
@@ -241,43 +241,43 @@ void OpenGL_3D::UpdateCameraControls(float fElapsedTime)
 {
 	if (shouldUpdateCamera)
 	{
-		if (GetKey('C').bHeld)
+		if (GetKey('C').held)
 		{
-			if (fFov > 10.0f)
-				fFov -= fElapsedTime * 200.0f;
+			if (fov > 10.0f)
+				fov -= fElapsedTime * 200.0f;
 			UpdateProjectionMatrix();
 		}
 
 		// Zoom out if the 'C' key is released
-		else if (GetKey('C').bReleased)
+		else if (GetKey('C').released)
 		{
-			fFov = 80.0f;
+			fov = 80.0f;
 			UpdateProjectionMatrix();
 		}
 
 		/* ------------------------------------------ - Mouse Control - ------------------------------------------ */
-		camera.ProcessMouse(GetMousePosX(), GetMousePosY(), ScreenWidth(), ScreenHeight(), bFirstMouse.load(std::memory_order_relaxed));
+		camera.ProcessMouse(GetMousePosX(), GetMousePosY(), ScreenWidth(), ScreenHeight(), firstMouse.load(std::memory_order_relaxed));
 	}
 
 	// If both camera updates and pause are disabled, use the last mouse position to update the view matrix, so that the camera doesn't "jump" when resuming
-	if (!shouldUpdateCamera && !bIsPaused)
-		camera.ProcessMouse(camera.lastX, camera.lastY, ScreenWidth(), ScreenHeight(), bFirstMouse.load(std::memory_order_relaxed));
+	if (!shouldUpdateCamera && !paused)
+		camera.ProcessMouse(camera.lastX, camera.lastY, ScreenWidth(), ScreenHeight(), firstMouse.load(std::memory_order_relaxed));
 
 	UpdateViewMatrix();
 }
 
 void OpenGL_3D::UpdateProjectionMatrix()
 {
-	matProjection = glm::perspective(fFov * PI / 180.0f, (float)ScreenWidth() / (float)ScreenHeight(), 0.1f, 1000.0f);
+	projection = glm::perspective(fov * PI / 180.0f, (float)ScreenWidth() / (float)ScreenHeight(), 0.1f, 1000.0f);
 	glBindBuffer(GL_UNIFORM_BUFFER, uboMatrices);
-	glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(glm::mat4), glm::value_ptr(matProjection));
+	glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(glm::mat4), glm::value_ptr(projection));
 	glBindBuffer(GL_UNIFORM_BUFFER, 0);
 }
 
 void OpenGL_3D::UpdateViewMatrix()
 {
 	glBindBuffer(GL_UNIFORM_BUFFER, uboMatrices);
-	glBufferSubData(GL_UNIFORM_BUFFER, sizeof(glm::mat4), sizeof(glm::mat4), glm::value_ptr(camera.getLookAt()));
+	glBufferSubData(GL_UNIFORM_BUFFER, sizeof(glm::mat4), sizeof(glm::mat4), glm::value_ptr(camera.GetLookAt()));
 	glBindBuffer(GL_UNIFORM_BUFFER, 0);
 }
 
@@ -544,7 +544,7 @@ void OpenGL_3D::mouse_callback(GLFWwindow* window, double xPos, double yPos)
 
 	instance->m_mousePosX = (float)xPos;
 	instance->m_mousePosY = (float)yPos;
-	instance->bFirstMouse = false;
+	instance->firstMouse = false;
 
 	// Queued a click must be replayed at the position it happened:
 	// i.e. after the move that preceded it, or ImGui hit-tests last frame's position

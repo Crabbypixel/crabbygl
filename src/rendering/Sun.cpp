@@ -3,11 +3,11 @@
 
 Sun::~Sun()
 {
-	if(m_VBO)
-		glDeleteBuffers(1, &m_VBO);
+	if(m_vbo)
+		glDeleteBuffers(1, &m_vbo);
 	
-	if(m_VAO)
-		glDeleteVertexArrays(1, &m_VAO);
+	if(m_vao)
+		glDeleteVertexArrays(1, &m_vao);
 }
 
 void Sun::Init(const std::string& shaderFile)
@@ -23,16 +23,16 @@ void Sun::Init(const std::string& shaderFile)
 		 1.0f,  1.0f
 	};
 
-	m_shader.load(shaderFile);
+	m_shader.Load(shaderFile);
 	
 	// Set up UBO for this shader
-	glUniformBlockBinding(m_shader.getID(), glGetUniformBlockIndex(m_shader.getID(), "Matrices"), 0);
+	glUniformBlockBinding(m_shader.GetID(), glGetUniformBlockIndex(m_shader.GetID(), "Matrices"), 0);
 	
-	glGenVertexArrays(1, &m_VAO);
-	glGenBuffers(1, &m_VBO);
+	glGenVertexArrays(1, &m_vao);
+	glGenBuffers(1, &m_vbo);
 
-	glBindVertexArray(m_VAO);
-	glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
+	glBindVertexArray(m_vao);
+	glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
 	glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
 	glEnableVertexAttribArray(0);
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
@@ -56,16 +56,16 @@ void Sun::Draw(const glm::vec3& cameraPos, const glm::vec3& lightDir)
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 
-	m_shader.use();
-	m_shader.setVec3("uSunWorldPos", sunPos);
-	m_shader.setVec3("uSunRight", right);
-	m_shader.setVec3("uSunUp", up);
-	m_shader.setFloat("uSunSize", size);
-	m_shader.setVec3("uSunColor", color);
-	m_shader.setVec3("uCoreColor", coreColor);
-	m_shader.setFloat("uHaloStrength", haloStrength);
+	m_shader.Use();
+	m_shader.SetVec3("uSunWorldPos", sunPos);
+	m_shader.SetVec3("uSunRight", right);
+	m_shader.SetVec3("uSunUp", up);
+	m_shader.SetFloat("uSunSize", size);
+	m_shader.SetVec3("uSunColor", color);
+	m_shader.SetVec3("uCoreColor", coreColor);
+	m_shader.SetFloat("uHaloStrength", haloStrength);
 
-	glBindVertexArray(m_VAO);
+	glBindVertexArray(m_vao);
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 	glBindVertexArray(0);
 

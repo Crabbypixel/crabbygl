@@ -31,41 +31,41 @@ private:
 	static constexpr float HOTBAR_Y = 20.0f;
 	static constexpr float HOTBAR_CURSOR_Y = 17.0f;
 
-	glm::mat4 matProjection = glm::mat4(1.0f);
+	glm::mat4 m_projection = glm::mat4(1.0f);
 
 	// Hotbar variables
     unsigned int m_hotbarVAO = 0, m_hotbarVBO = 0, m_hotbarEBO = 0;
     unsigned int m_hotbarTexture = 0;
-	Shader hotbarShader;
+	Shader m_hotbarShader;
 	static constexpr int HOTBAR_TEX_W = 364, HOTBAR_TEX_H = 40;
 
 	// Hotbar selector variables
 	unsigned int m_hotbarCursorVAO = 0, m_hotbarCursorVBO = 0, m_hotbarCursorEBO = 0;
 	unsigned int m_hotbarCursorTexture = 0;
-	Shader hotbarCursorShader;
+	Shader m_hotbarCursorShader;
 	static constexpr int HOTBAR_CURSOR_W = 44, HOTBAR_CURSOR_H = 44;
 
 	// Inventory
 	unsigned int m_inventoryVAO = 0, m_inventoryVBO = 0, m_inventoryEBO = 0;
 	unsigned int m_inventoryTexture = 0;
-	Shader inventoryShader;
+	Shader m_inventoryShader;
 	static constexpr int INV_TEX_W = 176, INV_TEX_H = 166;
 
 	// Debug rects
 	unsigned int m_debugRectVAO = 0, m_debugRectVBO = 0;
-	Shader debugRectShader;
+	Shader m_debugRectShader;
 
 	// Icons
 	unsigned int m_iconVAO = 0, m_iconVBO = 0;
 	unsigned int m_iconTexture = 0;
-	Shader iconShader;
+	Shader m_iconShader;
 
 	// Font
 	unsigned int m_asciiVAO = 0, m_asciiVBO = 0;
 	unsigned int m_asciiTexture = 0;
-	Shader asciiShader;
+	Shader m_asciiShader;
 
-	static int screenWidth, screenHeight;
+	static int m_screenWidth, m_screenHeight;
 
 	void InitHotbar();
 	void InitHotbarCursor();

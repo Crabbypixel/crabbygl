@@ -5,7 +5,7 @@
 class VertexArray
 {
 private:
-	unsigned int m_VertexArrayID = 0;
+	unsigned int m_vertexArrayID = 0;
 
 public:
 	VertexArray() = default;
@@ -16,13 +16,13 @@ public:
 	VertexArray& operator=(const VertexArray&) = delete;
 	VertexArray& operator=(VertexArray&&) = delete;
 
-	void generate() noexcept;
+	void Generate() noexcept;
 
-	void bind() const noexcept;
+	void Bind() const noexcept;
 
-	void unbind() const noexcept;
+	void Unbind() const noexcept;
 
-	unsigned int& getID() noexcept { return m_VertexArrayID; }
+	unsigned int& GetID() noexcept { return m_vertexArrayID; }
 
 	~VertexArray() noexcept;
 };

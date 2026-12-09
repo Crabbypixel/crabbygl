@@ -55,5 +55,5 @@ private:
 	int m_hotbarIndex = 0;
 	bool m_isOpen = false;
 	
-	std::string inventorySaveFilePath;
+	std::string m_saveFilePath;
 };

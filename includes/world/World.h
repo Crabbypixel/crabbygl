@@ -180,7 +180,7 @@ public:
 
 private:
     // Core chunk data. Renderer thread only
-    std::unordered_map<glm::ivec2, std::unique_ptr<Chunk>, IVec2Hash> chunks;
+    std::unordered_map<glm::ivec2, std::unique_ptr<Chunk>, IVec2Hash> m_chunks;
 
     // Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index
 	// Each chunk (chunk coord) has a corresponding chunk mesh

@@ -10,15 +10,15 @@
 #include "rendering/UIRenderer.h"
 #include "player/Inventory.h"
 
-int UIRenderer::screenWidth = 0;
-int UIRenderer::screenHeight = 0;
+int UIRenderer::m_screenWidth = 0;
+int UIRenderer::m_screenHeight = 0;
 
 void UIRenderer::Init(int width, int height)
 {
-	screenWidth = width;
-	screenHeight = height;
+	m_screenWidth = width;
+	m_screenHeight = height;
 
-	matProjection = glm::ortho(0.0f, (float)width, 0.0f, (float)height, -1.0f, 1.0f);
+	m_projection = glm::ortho(0.0f, (float)width, 0.0f, (float)height, -1.0f, 1.0f);
 
 	InitInventory();
 	InitHotbar();
@@ -259,8 +259,8 @@ static int GetIconIndex(BlockType t) noexcept
 glm::vec2 UIRenderer::GetInventorySlotPos(int slotIndex) noexcept
 {
 	// Scaled panel origin (bottom-left in screen space, Y-up ortho)
-	float inventorySlotScreenPosX = (screenWidth - INV_TEX_W * INVENTORY_SCALE) * 0.5f;
-	float inventorySlotScreenPosY = (screenHeight - INV_TEX_H * INVENTORY_SCALE) * 0.5f;
+	float inventorySlotScreenPosX = (m_screenWidth - INV_TEX_W * INVENTORY_SCALE) * 0.5f;
+	float inventorySlotScreenPosY = (m_screenHeight - INV_TEX_H * INVENTORY_SCALE) * 0.5f;
 
 	// Texture Y -> Screen Y conversion (stbi flips, texture Y starts from top, screen Y starts from bottom)
 	auto texYToScreenY = [&](float texY) {
@@ -291,7 +291,7 @@ glm::vec2 UIRenderer::GetInventorySlotPos(int slotIndex) noexcept
 
 glm::vec2 UIRenderer::GetHotbarSlotPos(int slotIndex) noexcept
 {
-	float hotbarSlotScreenPosX = (screenWidth - HOTBAR_TEX_W) * 0.5f;
+	float hotbarSlotScreenPosX = (m_screenWidth - HOTBAR_TEX_W) * 0.5f;
 	float hotbarSlotScreenPosY = HOTBAR_SLOT_Y;
 
 	float hotbarSlotPosX = hotbarSlotScreenPosX + 4.0f + (slotIndex * SLOT_SPACING);
@@ -334,7 +334,7 @@ void UIRenderer::InitDebugRect()
 	glEnableVertexAttribArray(0);
 	glBindVertexArray(0);
 
-	debugRectShader.load("assets/shaders/DebugRect.glsl");
+	m_debugRectShader.Load("assets/shaders/DebugRect.glsl");
 }
 
 void UIRenderer::InitHotbar()
@@ -342,7 +342,7 @@ void UIRenderer::InitHotbar()
 	float w = (float)HOTBAR_TEX_W;
 	float h = (float)HOTBAR_TEX_H;
 
-	float x = (screenWidth - HOTBAR_TEX_W) * 0.5f;
+	float x = (m_screenWidth - HOTBAR_TEX_W) * 0.5f;
 	float y = HOTBAR_Y;
 
 	float hotbarVertices[] =
@@ -400,7 +400,7 @@ void UIRenderer::InitHotbar()
 	stbi_image_free(data);
 
 	// Load shader
-	hotbarShader.load("assets/shaders/Hotbar.glsl");
+	m_hotbarShader.Load("assets/shaders/Hotbar.glsl");
 }
 
 void UIRenderer::InitHotbarCursor()
@@ -408,7 +408,7 @@ void UIRenderer::InitHotbarCursor()
 	float w = (float)HOTBAR_CURSOR_W;
 	float h = (float)HOTBAR_CURSOR_H;
 
-	float x = (screenWidth - HOTBAR_CURSOR_W) * 0.5f;
+	float x = (m_screenWidth - HOTBAR_CURSOR_W) * 0.5f;
 	float y = HOTBAR_CURSOR_Y;
 
 	float hotbarCursorVertices[] =
@@ -465,7 +465,7 @@ void UIRenderer::InitHotbarCursor()
 	stbi_image_free(data);
 
 	// Load shader
-	hotbarCursorShader.load("assets/shaders/Hotbar_Selector.glsl");
+	m_hotbarCursorShader.Load("assets/shaders/Hotbar_Selector.glsl");
 }
 
 void UIRenderer::InitInventory()
@@ -473,8 +473,8 @@ void UIRenderer::InitInventory()
 	float w = (float)INV_TEX_W * INVENTORY_SCALE;
 	float h = (float)INV_TEX_H * INVENTORY_SCALE;
 
-	int x = (screenWidth - (int)w) / 2;
-	int y = (screenHeight - (int)h) / 2;
+	int x = (m_screenWidth - (int)w) / 2;
+	int y = (m_screenHeight - (int)h) / 2;
 
 	float inventoryVertices[] =
 	{
@@ -529,7 +529,7 @@ void UIRenderer::InitInventory()
 	stbi_image_free(data);
 
 	// Load shader
-	inventoryShader.load("assets/shaders/Inventory.glsl");
+	m_inventoryShader.Load("assets/shaders/Inventory.glsl");
 }
 
 void UIRenderer::InitIcons()
@@ -548,7 +548,7 @@ void UIRenderer::InitIcons()
 	glEnableVertexAttribArray(0);
 	glEnableVertexAttribArray(1);
 
-	iconShader.load("assets/shaders/Icons.glsl");
+	m_iconShader.Load("assets/shaders/Icons.glsl");
 }
 
 void UIRenderer::InitASCII()
@@ -569,7 +569,7 @@ void UIRenderer::InitASCII()
 
 	glBindVertexArray(0);
 
-	asciiShader.load("assets/shaders/ASCII.glsl");
+	m_asciiShader.Load("assets/shaders/ASCII.glsl");
 }
 
 void UIRenderer::DrawText(float x, float y, float scale, const std::string& text, glm::vec4 color) noexcept
@@ -634,10 +634,10 @@ void UIRenderer::DrawText(float x, float y, float scale, const std::string& text
 	glBindBuffer(GL_ARRAY_BUFFER, m_asciiVBO);
 	glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_DYNAMIC_DRAW);
 
-	asciiShader.use();
-	asciiShader.setMat4("matProjection", matProjection);
-	asciiShader.setInt("uAsciiTexture", 6);
-	asciiShader.setVec4("uColor", color);
+	m_asciiShader.Use();
+	m_asciiShader.SetMat4("matProjection", m_projection);
+	m_asciiShader.SetInt("uAsciiTexture", 6);
+	m_asciiShader.SetVec4("uColor", color);
 
 	glActiveTexture(GL_TEXTURE6);
 	glBindTexture(GL_TEXTURE_2D, m_asciiTexture);
@@ -658,9 +658,9 @@ void UIRenderer::DrawTextBold(float x, float y, float scale, const std::string& 
 
 void UIRenderer::DrawHotbar() noexcept
 {
-	hotbarShader.use();
-	hotbarShader.setInt("uHotbarTexture", 2);
-	hotbarShader.setMat4("matProjection", matProjection);
+	m_hotbarShader.Use();
+	m_hotbarShader.SetInt("uHotbarTexture", 2);
+	m_hotbarShader.SetMat4("matProjection", m_projection);
 
 	glActiveTexture(GL_TEXTURE2);
 	glBindTexture(GL_TEXTURE_2D, m_hotbarTexture);
@@ -671,7 +671,7 @@ void UIRenderer::DrawHotbar() noexcept
 
 void UIRenderer::DrawHotbarCursor(int index) noexcept
 {
-	float hotbarX = (screenWidth - HOTBAR_TEX_W) * 0.5f;
+	float hotbarX = (m_screenWidth - HOTBAR_TEX_W) * 0.5f;
 
 	float x = hotbarX - 1.0f + (index * SLOT_SPACING);
 	float y = HOTBAR_CURSOR_Y;
@@ -690,9 +690,9 @@ void UIRenderer::DrawHotbarCursor(int index) noexcept
 	glBindBuffer(GL_ARRAY_BUFFER, m_hotbarCursorVBO);
 	glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
 
-	hotbarCursorShader.use();
-	hotbarCursorShader.setInt("uHotbarSelectorTexture", 3);
-	hotbarCursorShader.setMat4("matProjection", matProjection);
+	m_hotbarCursorShader.Use();
+	m_hotbarCursorShader.SetInt("uHotbarSelectorTexture", 3);
+	m_hotbarCursorShader.SetMat4("matProjection", m_projection);
 
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, m_hotbarCursorTexture);
@@ -703,9 +703,9 @@ void UIRenderer::DrawHotbarCursor(int index) noexcept
 
 void UIRenderer::DrawInventory() noexcept
 {
-	inventoryShader.use();
-	inventoryShader.setInt("uInventoryTexture", 4);
-	inventoryShader.setMat4("matProjection", matProjection);
+	m_inventoryShader.Use();
+	m_inventoryShader.SetInt("uInventoryTexture", 4);
+	m_inventoryShader.SetMat4("matProjection", m_projection);
 
 	glActiveTexture(GL_TEXTURE4);
 	glBindTexture(GL_TEXTURE_2D, m_inventoryTexture);
@@ -727,10 +727,9 @@ void UIRenderer::DrawHighlightRect(float x, float y, float w, float h, const glm
 		x,     y + h
 	};
 
-	debugRectShader.use();
-
-	debugRectShader.setMat4("matProjection", matProjection);
-	debugRectShader.setVec4("uColor", color);
+	m_debugRectShader.Use();
+	m_debugRectShader.SetMat4("matProjection", m_projection);
+	m_debugRectShader.SetVec4("uColor", color);
 
 	glBindVertexArray(m_debugRectVAO);
 	glBindBuffer(GL_ARRAY_BUFFER, m_debugRectVBO);
@@ -778,9 +777,9 @@ void UIRenderer::DrawTexturedQuad(float x, float y, float w, float h, glm::vec2 
 	glBindBuffer(GL_ARRAY_BUFFER, m_iconVBO);
 	glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
 
-	iconShader.use();
-	iconShader.setMat4("matProjection", matProjection);
-	iconShader.setInt("uIconTexture", 5);
+	m_iconShader.Use();
+	m_iconShader.SetMat4("matProjection", m_projection);
+	m_iconShader.SetInt("uIconTexture", 5);
 
 	glActiveTexture(GL_TEXTURE5);
 	glBindTexture(GL_TEXTURE_2D, texID);

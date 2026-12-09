@@ -18,8 +18,7 @@ private:
 	int m_stride;
 
 public:
-	BufferLayout() : m_location{ 0 }, m_stride{ 0 }
-	{}
+	BufferLayout() : m_location{ 0 }, m_stride{ 0 } {}
 
 	// Non-copyable, non-movable
 	BufferLayout(const BufferLayout&) = delete;
@@ -28,31 +27,31 @@ public:
 	BufferLayout& operator=(BufferLayout&&) = delete;
 
 	template<typename T>
-	void setBufferLayout(const VertexArray& va, const VertexBuffer<T>& buffer, int count, BufferType type);
+	void SetBufferLayout(const VertexArray& va, const VertexBuffer<T>& buffer, int count, BufferType type);
 
 	[[nodiscard]]
-	int getLocation() const noexcept { return m_location; }
+	int GetLocation() const noexcept { return m_location; }
 
 private:
-	int getSizeFromType(BufferType type);
+	int GetSizeFromType(BufferType type);
 };
 
 template<typename T>
-void BufferLayout::setBufferLayout(const VertexArray& va, const VertexBuffer<T>& buffer, int count, BufferType type)
+void BufferLayout::SetBufferLayout(const VertexArray& va, const VertexBuffer<T>& buffer, int count, BufferType type)
 {
-	va.bind();
+	va.Bind();
 
-	buffer.bind();
+	buffer.Bind();
 
-	size_t sz = buffer.getVertexCount() * buffer.typeSize;
+	size_t sz = buffer.GetVertexCount() * buffer.typeSize;
 	glVertexAttribPointer(m_location, count, (GLenum)type, GL_FALSE, sz, reinterpret_cast<const void*>(m_stride));
 	glEnableVertexAttribArray(m_location);
 
-	m_stride += count * getSizeFromType(type);
+	m_stride += count * GetSizeFromType(type);
 	m_location++;
 }
 
-inline int BufferLayout::getSizeFromType(BufferType type)
+inline int BufferLayout::GetSizeFromType(BufferType type)
 {
 	switch (type)
 	{

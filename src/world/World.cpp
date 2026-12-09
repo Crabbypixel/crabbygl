@@ -34,7 +34,7 @@ static constexpr glm::ivec2 NEIGHBOR_OFFSETS[] =
 
 World::World() : m_worldPhysics(this), m_lightingSystem(this), m_terrainGen(1337)
 {
-    chunks.reserve(1000);
+    m_chunks.reserve(1000);
     m_chunkSaveWorker = std::thread(&World::SaveWorkerLoop, this);
 }
 
@@ -69,14 +69,14 @@ glm::ivec3 World::ChunkLocalCoord(int worldX, int worldY, int worldZ)
 // ----- Chunk access ------------------------------------------------
 Chunk* World::GetChunk(int worldX, int worldZ)
 {
-    auto it = chunks.find(ChunkOf(worldX, worldZ));
-    return (it != chunks.end()) ? it->second.get() : nullptr;
+    auto it = m_chunks.find(ChunkOf(worldX, worldZ));
+    return (it != m_chunks.end()) ? it->second.get() : nullptr;
 }
 
 const Chunk* World::GetChunk(int worldX, int worldZ) const
 {
-    auto it = chunks.find(ChunkOf(worldX, worldZ));
-    return (it != chunks.end()) ? it->second.get() : nullptr;
+    auto it = m_chunks.find(ChunkOf(worldX, worldZ));
+    return (it != m_chunks.end()) ? it->second.get() : nullptr;
 }
 
 // ----- Block access ------------------------------------------------
@@ -181,7 +181,7 @@ void World::AutosaveTick()
     m_lastAutosave = now;
 
     // Only chunks edited since their last snapshot: a few per minute of play, each ~5 us to copy
-    for (auto& [_, chunk] : chunks)
+    for (auto& [_, chunk] : m_chunks)
         if (chunk->unsaved)
             QueueSave(*chunk);
 }
@@ -205,7 +205,7 @@ bool World::LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord)
 void World::UnloadChunks()
 {
     // Save modified chunks
-    for (auto& [_, chunk] : chunks)
+    for (auto& [_, chunk] : m_chunks)
     {
         if (chunk->unsaved)
         {
@@ -219,7 +219,7 @@ void World::UnloadChunks()
     }
 
     // Unload chunks from memory
-    for (auto& [coord, chunk] : chunks)
+    for (auto& [coord, chunk] : m_chunks)
     {
         if (m_chunkMeshes.contains(coord))
         {
@@ -234,7 +234,7 @@ void World::UnloadChunks()
         }
     }
 
-    chunks.clear();
+    m_chunks.clear();
     m_chunkMeshes.clear();
     m_waterMeshes.clear();
 }
@@ -320,8 +320,8 @@ void World::SetChunkShader(Shader& shader)
 {
     m_chunkShader = &shader;
 
-    shader.use();
-    shader.setInt("u_atlas", 1);   // single sampler, slot 1
+    shader.Use();
+    shader.SetInt("u_atlas", 1);   // single sampler, slot 1
 }
 
 void World::LoadAtlasTexture(const char* path)
@@ -416,7 +416,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
                 // If player chunk is NOT found in both core chunk data OR queued data for loading -> not loaded
                 // Else, proceed with load/unload below
-                if (!chunks.contains(c) && !m_chunkLoadReservations.contains(c))
+                if (!m_chunks.contains(c) && !m_chunkLoadReservations.contains(c))
                     hasAllChunksLoaded = false;
             }
         }
@@ -434,7 +434,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     // ----- Unload ------------------------------------------------
     // Make list of chunks to unload
     std::vector<glm::ivec2> chunksToUnload;
-    for (auto& [chunkCoord, _] : chunks)
+    for (auto& [chunkCoord, _] : m_chunks)
     {
         glm::ivec2 d = chunkCoord - playerChunkCoord;
         
@@ -454,10 +454,10 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
         }
 
         // Now unload from memory but first save modified chunks to disk
-        auto it = chunks.find(chunkCoord);
+        auto it = m_chunks.find(chunkCoord);
 
         // Snapshot now; the chunk itself is destroyed below on this thread as usual
-        if (it != chunks.end() && it->second->unsaved)
+        if (it != m_chunks.end() && it->second->unsaved)
             QueueSave(*it->second);
 
         // Remove chunk from memory
@@ -466,7 +466,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
         m_waterMeshes.erase(chunkCoord);
 
-        chunks.erase(chunkCoord);
+        m_chunks.erase(chunkCoord);
     }
 
     // ----- Load ------------------------------------------------
@@ -497,7 +497,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
                 // If chunk coord isn't present, push to load list
                 // But if the coord is present in save in-flight list - if coord 
                 // is queued for saving or in process of saving to disk, then defer
-                if (!chunks.contains(chunkCoord) && !savesInFlight.contains(chunkCoord))
+                if (!m_chunks.contains(chunkCoord) && !savesInFlight.contains(chunkCoord))
                     chunksToLoad.push_back(chunkCoord);
             }
         }
@@ -563,25 +563,25 @@ void World::CommitGeneratedChunks()
         chunkPtr->unsaved = false;
         chunkPtr->dirty = true;
 
-        chunks[coord] = std::move(chunkPtr);
+        m_chunks[coord] = std::move(chunkPtr);
 		m_chunkMeshes.try_emplace(coord);   // default construct mesh for this chunk
         m_waterMeshes.try_emplace(coord);
 
         // Seed this chunk's light from its 4 axial neighbors
         // Add current chunk
-        m_lightingSystem.InitChunkLight(chunks.find(coord)->second.get());
+        m_lightingSystem.InitChunkLight(m_chunks.find(coord)->second.get());
 
         // Neighbors must NOT be re-initialized
-        m_worldPhysics.OnChunkLoaded(*chunks.find(coord)->second);
+        m_worldPhysics.OnChunkLoaded(*m_chunks.find(coord)->second);
 
         // Dirty all 8 neighbors now that this chunk is in the live map: they may have been
         // meshed with a null pointer for it, so they rebuild with real neighbor data
 
         for (auto& off : NEIGHBOR_OFFSETS)
         {
-            auto neighboringChunk = chunks.find(coord + off);
+            auto neighboringChunk = m_chunks.find(coord + off);
             
-            if (neighboringChunk != chunks.end())
+            if (neighboringChunk != m_chunks.end())
                 neighboringChunk->second->dirty = true;
         }
 
@@ -615,8 +615,8 @@ void World::CommitGeneratedChunks()
 void World::SyncRenderer()
 {
     auto getChunkFromChunkCoords = [&](glm::ivec2 c) -> Chunk* {
-        auto it = chunks.find(c);
-        return it != chunks.end() ? it->second.get() : nullptr;
+        auto it = m_chunks.find(c);
+        return it != m_chunks.end() ? it->second.get() : nullptr;
     };
 
     // Phase 1: Enqueue dirty chunks to mesh workers
@@ -625,9 +625,9 @@ void World::SyncRenderer()
     // Collected and sorted BEFORE taking the locks: `chunks` and `dirty` are renderer-only, and while the
     // locks are held no mesh worker can pop a job or release its guards
     std::vector<glm::ivec2> chunksPosSortedToPlayer;
-    chunksPosSortedToPlayer.reserve(chunks.size());
+    chunksPosSortedToPlayer.reserve(m_chunks.size());
 
-    for (auto& [pos, c] : chunks)
+    for (auto& [pos, c] : m_chunks)
         if (c->dirty)
             chunksPosSortedToPlayer.push_back(pos);
 
@@ -644,7 +644,7 @@ void World::SyncRenderer()
 
         for (const glm::ivec2& chunkPos : chunksPosSortedToPlayer)
         {
-            Chunk* chunk = chunks.find(chunkPos)->second.get();
+            Chunk* chunk = m_chunks.find(chunkPos)->second.get();
 
             // Only mesh dirty chunks
             if (!chunk->dirty)
@@ -743,7 +743,7 @@ void World::DrawAll(const glm::mat4& proj, const glm::mat4& view)
     if (!m_chunkShader)
         return;
 
-    m_chunkShader->use();
+    m_chunkShader->Use();
 
     // Bind textures once — shared across all chunk draw calls
     glActiveTexture(GL_TEXTURE1);
@@ -1035,8 +1035,8 @@ void World::SetViewDistance(int chunks)
 World::MemoryStats World::GetMemoryStats() const
 {
     MemoryStats m;
-    m.chunks = chunks.size();
-    m.chunkBytes = chunks.size() * sizeof(Chunk);
+    m.chunks = m_chunks.size();
+    m.chunkBytes = m_chunks.size() * sizeof(Chunk);
 
     // GPU vertex buffers
     for (const auto& [_, mesh] : m_chunkMeshes)

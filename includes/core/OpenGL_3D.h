@@ -48,9 +48,9 @@ private:
 	// Key state structure
 	struct sKeyState
 	{
-		bool bPressed;
-		bool bReleased;
-		bool bHeld;
+		bool pressed;
+		bool released;
+		bool held;
 	} m_keys[MAX_KEYS] = {}, m_mouse[MAX_MOUSE_BUTTONS] = {};
 
 	// Arrays to store key states
@@ -129,7 +129,7 @@ protected:
 		SCROLL_DOWN = 4
 	};
 
-	bool bIsPaused = false;				// Engine pause flag, disables camera and stops view/projection matrix updates
+	bool paused = false;				// Engine pause flag, disables camera and stops view/projection matrix updates
 	bool shouldUpdateCamera = true;		// Set to false to disable camera controls and view/projection updates
 
 	// Call from Update(), the atomic m_cursorVisible flag toggles cursor visibility
@@ -182,12 +182,12 @@ public:
 	OpenGL_3D& operator=(const OpenGL_3D&) = delete;
 	OpenGL_3D& operator=(OpenGL_3D&&) = delete;
 
-	float fTimeSinceStart = 0.0f;
-	std::atomic<bool> bFirstMouse = true;
+	float timeSinceStart = 0.0f;
+	std::atomic<bool> firstMouse = true;
 
 	Camera camera;
-	glm::mat4 matProjection;
-	float fFov = 80.0f;
+	glm::mat4 projection;
+	float fov = 80.0f;
 
 	// Using a Uniform Buffer Object (UBO) to store the projection & view matrices 
 	// in VRAM allows multiple shaders to access this matrix directly, 

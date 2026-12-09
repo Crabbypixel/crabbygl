@@ -22,6 +22,6 @@ public:
     bool valid = false;             // has uploaded data?
 
 private:
-    unsigned int m_VAO = 0;
-    unsigned int m_VBO = 0;
+    unsigned int m_vao = 0;
+    unsigned int m_vbo = 0;
 };

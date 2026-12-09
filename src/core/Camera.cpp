@@ -3,25 +3,23 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-void Camera::Init(glm::vec3 vPos, glm::vec3 vFront, int screenWidth, int screenHeight)
+void Camera::Init(glm::vec3 startPos, glm::vec3 startFront, int screenWidth, int screenHeight)
 {
-	position = vPos;
+	position = startPos;
 	lastX = screenWidth / 2.0f;
 	lastY = screenHeight / 2.0f;
-
-	front = vFront;
-	m_matView = glm::lookAt(position, position + front, up);
+	front = startFront;
+	m_view = glm::lookAt(position, position + front, up);
 }
 
-const glm::mat4& Camera::getLookAt()
+const glm::mat4& Camera::GetLookAt()
 {
-	return m_matView;
+	return m_view;
 }
 
-// We essentially change vCamDir using pitch and yaw values
-void Camera::ProcessMouse(float fMousePosX, float fMousePosY, int screenWidth, int screenHeight, bool bFirstMouse)
+void Camera::ProcessMouse(float mouseX, float mouseY, int screenWidth, int screenHeight, bool firstMouse)
 {
-	if (bFirstMouse)
+	if (firstMouse)
 	{
 		lastX = screenWidth / 2.0f;
 		lastY = screenHeight / 2.0f;
@@ -29,15 +27,15 @@ void Camera::ProcessMouse(float fMousePosX, float fMousePosY, int screenWidth, i
 
 	else
 	{
-		float offsetX = fMousePosX - lastX;
-		float offsetY = lastY - fMousePosY;
+		float offsetX = mouseX - lastX;
+		float offsetY = lastY - mouseY;
 
-		lastX = fMousePosX;
-		lastY = fMousePosY;
+		lastX = mouseX;
+		lastY = mouseY;
 
-		float fSensitivity = 0.2f;
-		offsetX *= fSensitivity;
-		offsetY *= fSensitivity;
+		float sensitivity = 0.2f;
+		offsetX *= sensitivity;
+		offsetY *= sensitivity;
 
 		m_yaw += offsetX;
 		m_pitch += offsetY;
@@ -47,12 +45,12 @@ void Camera::ProcessMouse(float fMousePosX, float fMousePosY, int screenWidth, i
 		else if (m_pitch < -89.9f)
 			m_pitch = -89.9f;
 
-		glm::vec3 vDirection;
-		vDirection.x = cosf(glm::radians(m_yaw)) * cosf(glm::radians(m_pitch));
-		vDirection.y = sinf(glm::radians(m_pitch));
-		vDirection.z = sinf(glm::radians(m_yaw)) * cosf(glm::radians(m_pitch));
-		front = glm::normalize(vDirection);
+		glm::vec3 direction;
+		direction.x = cosf(glm::radians(m_yaw)) * cosf(glm::radians(m_pitch));
+		direction.y = sinf(glm::radians(m_pitch));
+		direction.z = sinf(glm::radians(m_yaw)) * cosf(glm::radians(m_pitch));
+		front = glm::normalize(direction);
 	}
 
-	m_matView = glm::lookAt(position, position + front, up);
+	m_view = glm::lookAt(position, position + front, up);
 }

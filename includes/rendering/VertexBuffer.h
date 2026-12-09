@@ -6,9 +6,9 @@ template<typename T = float>
 class VertexBuffer
 {
 private:
-	unsigned int m_VertexBufferID = 0;
-	size_t m_BufferBytes = 0;
-	size_t m_VertexCount = 0;
+	unsigned int m_vertexBufferID = 0;
+	size_t m_bufferBytes = 0;
+	size_t m_vertexCount = 0;
 public:
 	static constexpr size_t typeSize = sizeof(T);
 
@@ -20,72 +20,72 @@ public:
 	VertexBuffer& operator=(const VertexBuffer&) = delete;
 	VertexBuffer& operator=(VertexBuffer&&) = delete;
 
-	void generate(size_t vertexCount) noexcept;
+	void Generate(size_t vertexCount) noexcept;
 
-	void bind() const noexcept;
+	void Bind() const noexcept;
 
-	void unbind() const noexcept;
+	void Unbind() const noexcept;
 
-	void setBuffer(size_t bytes, const void* data) noexcept;
+	void SetBuffer(size_t bytes, const void* data) noexcept;
 
-	[[nodiscard]] size_t getVertexCount() const noexcept;
+	[[nodiscard]] size_t GetVertexCount() const noexcept;
 
-	size_t getBufferBytes() const noexcept;
+	size_t GetBufferBytes() const noexcept;
 
-	[[nodiscard]] unsigned int getID() const noexcept;
+	[[nodiscard]] unsigned int GetID() const noexcept;
 
 	~VertexBuffer() noexcept;
 };
 
 template<typename T>
-void VertexBuffer<T>::generate(size_t vertexCount) noexcept
+void VertexBuffer<T>::Generate(size_t vertexCount) noexcept
 {
-	m_VertexCount = vertexCount;
+	m_vertexCount = vertexCount;
 
-	glGenBuffers(1, &m_VertexBufferID);
-	glBindBuffer(GL_ARRAY_BUFFER, m_VertexBufferID);
+	glGenBuffers(1, &m_vertexBufferID);
+	glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferID);
 }
 
 template<typename T>
-void VertexBuffer<T>::bind() const noexcept
+void VertexBuffer<T>::Bind() const noexcept
 {
-	glBindBuffer(GL_ARRAY_BUFFER, m_VertexBufferID);
+	glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferID);
 }
 
 template<typename T>
-void VertexBuffer<T>::unbind() const noexcept
+void VertexBuffer<T>::Unbind() const noexcept
 {
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 template<typename T>
-void VertexBuffer<T>::setBuffer(size_t bytes, const void* data) noexcept
+void VertexBuffer<T>::SetBuffer(size_t bytes, const void* data) noexcept
 {
-	m_BufferBytes = bytes;
+	m_bufferBytes = bytes;
 	glBufferData(GL_ARRAY_BUFFER, bytes, data, GL_STATIC_DRAW);
 }
 
 template<typename T>
-size_t VertexBuffer<T>::getBufferBytes() const noexcept
+size_t VertexBuffer<T>::GetBufferBytes() const noexcept
 {
-	return m_BufferBytes;
+	return m_bufferBytes;
 }
 
 template<typename T>
-size_t VertexBuffer<T>::getVertexCount() const noexcept
+size_t VertexBuffer<T>::GetVertexCount() const noexcept
 {
-	return m_VertexCount;
+	return m_vertexCount;
 }
 
 template<typename T>
-unsigned int VertexBuffer<T>::getID() const noexcept
+unsigned int VertexBuffer<T>::GetID() const noexcept
 {
-	return m_VertexBufferID;
+	return m_vertexBufferID;
 }
 
 template<typename T>
 VertexBuffer<T>::~VertexBuffer() noexcept
 {
-	if (m_VertexBufferID != 0)
-		glDeleteBuffers(1, &m_VertexBufferID);
+	if (m_vertexBufferID != 0)
+		glDeleteBuffers(1, &m_vertexBufferID);
 }

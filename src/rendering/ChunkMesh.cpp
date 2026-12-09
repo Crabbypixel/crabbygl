@@ -9,14 +9,14 @@ void ChunkMesh::Upload(const std::vector<Vertex>& vertices) noexcept
     vertexCount = (int)vertices.size();
     if (vertexCount == 0) { valid = false; return; }
 
-    if (m_VAO == 0)
+    if (m_vao == 0)
     {
-        glGenVertexArrays(1, &m_VAO);
-        glGenBuffers(1, &m_VBO);
+        glGenVertexArrays(1, &m_vao);
+        glGenBuffers(1, &m_vbo);
     }
 
-    glBindVertexArray(m_VAO);
-    glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
+    glBindVertexArray(m_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
     glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vertex), vertices.data(), GL_DYNAMIC_DRAW);
 
     // 0: vertex pos (vec3)
@@ -56,14 +56,14 @@ void ChunkMesh::Draw() const
     if (!valid || vertexCount == 0)
         return;
 
-    glBindVertexArray(m_VAO);
+    glBindVertexArray(m_vao);
     glDrawArrays(GL_TRIANGLES, 0, vertexCount);
     glBindVertexArray(0);
 }
 
 void ChunkMesh::Destroy() noexcept
 {
-    if (m_VAO) { glDeleteVertexArrays(1, &m_VAO); m_VAO = 0; }
-    if (m_VBO) { glDeleteBuffers(1, &m_VBO);      m_VBO = 0; }
+    if (m_vao) { glDeleteVertexArrays(1, &m_vao); m_vao= 0; }
+    if (m_vbo) { glDeleteBuffers(1, &m_vbo);      m_vao = 0; }
     valid = false;
 }

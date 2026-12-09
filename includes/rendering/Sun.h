@@ -26,7 +26,7 @@ public:
 	float haloStrength = 0.2f;
 
 private:
-	unsigned int m_VAO = 0;
-	unsigned int m_VBO = 0;
+	unsigned int m_vao = 0;
+	unsigned int m_vbo = 0;
 	Shader m_shader;
 };

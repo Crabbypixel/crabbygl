@@ -92,7 +92,7 @@ void Inventory::ClearHeld() noexcept
 
 std::expected<void, std::string> Inventory::Load(const std::string& filepath)
 {
-	inventorySaveFilePath = filepath;
+	m_saveFilePath = filepath;
 
 	std::ifstream f(filepath, std::ios::binary);
 
@@ -123,7 +123,7 @@ std::expected<void, std::string> Inventory::Load(const std::string& filepath)
 std::expected<void, std::string> Inventory::Save()
 {
 	// Create whatever folder the save path names, not a hard-coded one
-	const std::filesystem::path path(inventorySaveFilePath);
+	const std::filesystem::path path(m_saveFilePath);
 	
 	std::error_code ec;
 	if (path.has_parent_path())

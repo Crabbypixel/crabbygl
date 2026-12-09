@@ -8,8 +8,8 @@
 
 void ChunkDebug::Init(const std::string& shaderFile)
 {
-    m_shader.load(shaderFile);
-    glUniformBlockBinding(m_shader.getID(), glGetUniformBlockIndex(m_shader.getID(), "Matrices"), 0);
+    m_shader.Load(shaderFile);
+    glUniformBlockBinding(m_shader.GetID(), glGetUniformBlockIndex(m_shader.GetID(), "Matrices"), 0);
 }
 
 void ChunkDebug::DrawChunkBoundary(const glm::vec3& playerPos)
@@ -65,8 +65,8 @@ void ChunkDebug::DrawChunkBoundary(const glm::vec3& playerPos)
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-    m_shader.use();
-    m_shader.setVec4("uColor", glm::vec4(1.0f, 1.0f, 0.0f, 1.0f));
+    m_shader.Use();
+    m_shader.SetVec4("uColor", glm::vec4(1.0f, 1.0f, 0.0f, 1.0f));
 
     glBindVertexArray(m_boxVAO);
     glLineWidth(2.0f);

@@ -36,12 +36,12 @@ public:
 private:
     enum Face
     {
-        TOP = 0,
-        BOTTOM = 1,
-        POS_X = 2,
-        NEG_X = 3,
-        POS_Z = 4,
-        NEG_Z = 5
+        Top = 0,
+        Bottom = 1,
+        PosX = 2,
+        NegX = 3,
+        PosZ = 4,
+        NegZ = 5
     };
     using GridArray = std::array<std::array<FaceCell, CX>, CY>;     // For heap-allocating the 2D grid array
 

@@ -14,14 +14,14 @@ private:
 	float m_pitch = 0.0f;
 	float m_yaw = -90.0f;
 
-	glm::mat4 m_matView;
+	glm::mat4 m_view;
 
 public:
 	Camera() = default;	
 
-	void Init(glm::vec3 vPos, glm::vec3 vFront, int screenWidth, int screenHeight);
-	const glm::mat4& getLookAt();
+	void Init(glm::vec3 startPos, glm::vec3 startFront, int screenWidth, int screenHeight);
+	const glm::mat4& GetLookAt();
 
-	// We essentially change vCamDir using pitch and yaw values
-	void ProcessMouse(float fMousePosX, float fMousePosY, int screenWidth, int screenHeight, bool bFirstMouse);
+	// We essentially change front using pitch and yaw values
+	void ProcessMouse(float mouseX, float mouseY, int screenWidth, int screenHeight, bool firstMouse);
 };

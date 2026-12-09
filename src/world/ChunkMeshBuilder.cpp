@@ -554,7 +554,7 @@ void ChunkMeshBuilder::EmitGreedyQuad(
     {
         const glm::vec4& dirtTint = GetDef(BlockType::DIRT).tint;
         const glm::vec4 grass = BiomeTint(ref.type, ref.biome);
-        tint = (face == BOTTOM) ? PackRGBA(dirtTint.r, dirtTint.g, dirtTint.b, dirtTint.a) : PackRGBA(grass.r, grass.g, grass.b, grass.a);
+        tint = (face == Face::Bottom) ? PackRGBA(dirtTint.r, dirtTint.g, dirtTint.b, dirtTint.a) : PackRGBA(grass.r, grass.g, grass.b, grass.a);
     }
 
     // Face-plane layer coord: positive normal, one step forward
@@ -783,7 +783,7 @@ void ChunkMeshBuilder::Build(
     const int chunkWX = chunk.chunkPos.x * CX;
     const int chunkWZ = chunk.chunkPos.y * CZ;
 
-    // Any two leaves: exactly one quad per shared plane (the negative-side block's TOP/+X/+Z), whatever the types
+    // Any two leaves: exactly one quad per shared plane (the negative-side block's Top/+X/+Z), whatever the types
     const auto isLeaf = [](BlockType t) noexcept
     {
         return t == BlockType::OAK_LEAVES || t == BlockType::BIRCH_LEAVES || t == BlockType::SPRUCE_LEAVES;
@@ -837,7 +837,7 @@ void ChunkMeshBuilder::Build(
                         shouldRenderFace = false;
 
                     if (isLeaf(blockType) && isLeaf(neighborBlock))
-                        shouldRenderFace = (face == TOP || face == POS_X || face == POS_Z);
+                        shouldRenderFace = (face == Face::Top || face == Face::PosX || face == Face::NegZ);
                 }
                 else
                 {
@@ -861,7 +861,7 @@ void ChunkMeshBuilder::Build(
                             shouldRenderFace = false;
 
                         if (isLeaf(blockType) && isLeaf(neighborBlock))
-                            shouldRenderFace = (face == TOP || face == POS_X || face == POS_Z);
+                            shouldRenderFace = (face == Face::Top || face == Face::PosX || face == Face::PosZ);
                     }
                     else 
                     {

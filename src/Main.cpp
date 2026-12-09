@@ -147,25 +147,25 @@ public:
 		camera.Init(player.GetPos(), playerSpawnViewDir, ScreenWidth(), ScreenHeight());
 
 		// Axes
-		axesVAO.generate();
-		axesVBO.generate(3);		// 3 floats per vertex
-		axesVBO.setBuffer(sizeof(line_vertices), (const void*)line_vertices);
-		axesLayout.setBufferLayout(axesVAO, axesVBO, 3, BufferType::FLOAT);
-		axesShader.load("assets/shaders/Line.glsl");
+		axesVAO.Generate();
+		axesVBO.Generate(3);		// 3 floats per vertex
+		axesVBO.SetBuffer(sizeof(line_vertices), (const void*)line_vertices);
+		axesLayout.SetBufferLayout(axesVAO, axesVBO, 3, BufferType::FLOAT);
+		axesShader.Load("assets/shaders/Line.glsl");
 
 		// Quad
-		quadVAO.generate();
-		quadVBO.generate(4);		// 4 floats per vertex
-		quadVBO.setBuffer(sizeof(quadVertices), (const void*)quadVertices);
-		quadLayout.setBufferLayout(quadVAO, quadVBO, 2, BufferType::FLOAT);			// 2 for NDC vertices
-		quadLayout.setBufferLayout(quadVAO, quadVBO, 2, BufferType::FLOAT);			// 2 for texture coords
+		quadVAO.Generate();
+		quadVBO.Generate(4);		// 4 floats per vertex
+		quadVBO.SetBuffer(sizeof(quadVertices), (const void*)quadVertices);
+		quadLayout.SetBufferLayout(quadVAO, quadVBO, 2, BufferType::FLOAT);			// 2 for NDC vertices
+		quadLayout.SetBufferLayout(quadVAO, quadVBO, 2, BufferType::FLOAT);			// 2 for texture coords
 
 		// Crosshair
-		crosshairVAO.generate();
-		crosshairVBO.generate(2);	// 2 floats per vertex
-		crosshairVBO.setBuffer(sizeof(crosshairVertices), (const void*)crosshairVertices);
-		crosshairLayout.setBufferLayout(crosshairVAO, crosshairVBO, 2, BufferType::FLOAT);	// 2 for positions (NDC)
-		crosshairShader.load("assets/shaders/Crosshair.glsl");
+		crosshairVAO.Generate();
+		crosshairVBO.Generate(2);	// 2 floats per vertex
+		crosshairVBO.SetBuffer(sizeof(crosshairVertices), (const void*)crosshairVertices);
+		crosshairLayout.SetBufferLayout(crosshairVAO, crosshairVBO, 2, BufferType::FLOAT);	// 2 for positions (NDC)
+		crosshairShader.Load("assets/shaders/Crosshair.glsl");
 
 		// Chunk boundaries
 		chunkDebug.Init("assets/shaders/ChunkDebug.glsl");
@@ -180,7 +180,7 @@ public:
 			Log::Warn("Inventory not loaded, starting empty: {}", loaded.error());
 
 		// ----- World ------------------------------------------------
-		chunkMeshShader.load("assets/shaders/ChunkMesh.glsl");
+		chunkMeshShader.Load("assets/shaders/ChunkMesh.glsl");
 
 		world.SetChunkShader(chunkMeshShader);
 		world.LoadAtlasTexture("assets/textures/textures.png");
@@ -188,7 +188,7 @@ public:
 		// ----- Sky, Sun & Moon ------------------------------------------------
 		sun.Init("assets/shaders/Sun.glsl");
 		moon.Init("assets/shaders/Sun.glsl");
-		skyShader.load("assets/shaders/Sky.glsl");
+		skyShader.Load("assets/shaders/Sky.glsl");
 
 		moon.size = 20.0f;
 		moon.coreColor = glm::vec3(0.85f, 0.88f, 0.95f);	// Pale blue-white
@@ -205,7 +205,7 @@ public:
 		{
 			// ----- Framebuffers ------------------------------------------------
 			// Generate and bind the framebuffer
-			framebufferShader.load("assets/shaders/Framebuffer.glsl");
+			framebufferShader.Load("assets/shaders/Framebuffer.glsl");
 
 			// Generate and bind the framebuffer
 			glGenFramebuffers(1, &framebuffer);
@@ -239,8 +239,8 @@ public:
 			// ----- UBOs ------------------------------------------------
 			// UBO: view/projection uploaded once per frame, shared by every shader
 			// Bind "Matrices" uniform to binding index 0 in every shader
-			glUniformBlockBinding(axesShader.getID(), glGetUniformBlockIndex(axesShader.getID(), "Matrices"), 0);
-			glUniformBlockBinding(chunkMeshShader.getID(), glGetUniformBlockIndex(chunkMeshShader.getID(), "Matrices"), 0);
+			glUniformBlockBinding(axesShader.GetID(), glGetUniformBlockIndex(axesShader.GetID(), "Matrices"), 0);
+			glUniformBlockBinding(chunkMeshShader.GetID(), glGetUniformBlockIndex(chunkMeshShader.GetID(), "Matrices"), 0);
 
 			ErrorLog();
 
@@ -288,7 +288,7 @@ public:
 		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 
 		// Clear colorbuffer
-		if (!bIsPaused)
+		if (!paused)
 			dayCycle.Update(dt);
 
 		const glm::vec3 horizon = dayCycle.HorizonColor();
@@ -305,20 +305,20 @@ public:
 		UserControls(dt);
 
 		// ----- Physics ------------------------------------------------
-		if (!bIsPaused)
+		if (!paused)
 		{
 			bool shouldUpdatePlayerMovement = !inventory.IsOpen();
 
 			player.Update(
 				dt,
 				camera.front,
-				GetKey('W').bHeld,
-				GetKey('S').bHeld,
-				GetKey('A').bHeld,
-				GetKey('D').bHeld,
-				GetKey(GLFW_KEY_SPACE).bHeld,
-				GetKey(GLFW_KEY_LEFT_SHIFT).bHeld,
-				GetKey(GLFW_KEY_LEFT_CONTROL).bHeld,
+				GetKey('W').held,
+				GetKey('S').held,
+				GetKey('A').held,
+				GetKey('D').held,
+				GetKey(GLFW_KEY_SPACE).held,
+				GetKey(GLFW_KEY_LEFT_SHIFT).held,
+				GetKey(GLFW_KEY_LEFT_CONTROL).held,
 				shouldUpdatePlayerMovement,
 				spectatorMode,
 				world
@@ -335,14 +335,14 @@ public:
 		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
 
 		// Select block
-		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::MIDDLE).bPressed && hit.hit)
+		if (!paused && shouldUpdateCamera && GetMouseButton(Mouse::MIDDLE).pressed && hit.hit)
 		{
 			BlockType picked = world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
 			inventory.AddBlock(picked);
 		}
 
 		// Break block
-		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::LEFT).bPressed && hit.hit)
+		if (!paused && shouldUpdateCamera && GetMouseButton(Mouse::LEFT).pressed && hit.hit)
 		{
 			bool isBlockBreakValid = world.BreakBlock(hit);
 
@@ -352,7 +352,7 @@ public:
 		}
 
 		// Place block
-		if (!bIsPaused && shouldUpdateCamera && GetMouseButton(Mouse::RIGHT).bPressed && (playerPos != raycastPlacePos) && (glm::ivec3(playerPos.x, playerPos.y + 1, playerPos.z) != raycastPlacePos) && hit.hit)
+		if (!paused && shouldUpdateCamera && GetMouseButton(Mouse::RIGHT).pressed && (playerPos != raycastPlacePos) && (glm::ivec3(playerPos.x, playerPos.y + 1, playerPos.z) != raycastPlacePos) && hit.hit)
 		{
 			bool isBlockPlaceValid = world.PlaceBlock(hit, inventory.GetHeldBlock());
 
@@ -362,7 +362,7 @@ public:
 		}
 
 		// Update world physics & world lighting
-		if (!bIsPaused)
+		if (!paused)
 		{
 			// Calculate profile for total physics updates
 			const auto t0 = std::chrono::steady_clock::now();
@@ -401,51 +401,51 @@ public:
 		gpuTimer.Begin(gpuRing);		
 
 		// Highlight targeted block
-		chunkMeshShader.use();
+		chunkMeshShader.Use();
 		if (hit.hit)
 		{
-			chunkMeshShader.setBool("u_isSelected", true);
-			chunkMeshShader.setIvec3("u_selectedBlock", hit.blockPos);
+			chunkMeshShader.SetBool("u_isSelected", true);
+			chunkMeshShader.SetIvec3("u_selectedBlock", hit.blockPos);
 		}
 		else
-			chunkMeshShader.setBool("u_isSelected", false);
+			chunkMeshShader.SetBool("u_isSelected", false);
 
 		// Toggle AO
-		chunkMeshShader.setBool("u_isAOEnabled", isAOEnabled);
+		chunkMeshShader.SetBool("u_isAOEnabled", isAOEnabled);
 
 		// ----- Sky ------------------------------------------------
 		// Sky - Day/night: per-frame uniforms only, world/lighting state untouched
-		chunkMeshShader.setFloat("u_skyFactor", dayCycle.SkyFactor());
-		chunkMeshShader.setFloat("u_minLight", minLight);
+		chunkMeshShader.SetFloat("u_skyFactor", dayCycle.SkyFactor());
+		chunkMeshShader.SetFloat("u_minLight", minLight);
 		
 		// Fog
 		const float fogEnd = glm::max(static_cast<float>(world.GetViewDist() * CX - 24), 8.0f);
-		chunkMeshShader.setVec3("u_cameraPos", camera.position);
-		chunkMeshShader.setFloat("u_fogEnd", fogEnd);
-		chunkMeshShader.setFloat("u_fogStart", fogEnd * 0.7f);
-		chunkMeshShader.setVec3("u_zenithColor", dayCycle.ZenithColor());
-		chunkMeshShader.setVec3("u_horizonColor", dayCycle.HorizonColor());
-		chunkMeshShader.setVec3("u_sunDir", dayCycle.SunDir());
-		chunkMeshShader.setVec4("u_sunsetColor", dayCycle.SunsetColor());
+		chunkMeshShader.SetVec3("u_cameraPos", camera.position);
+		chunkMeshShader.SetFloat("u_fogEnd", fogEnd);
+		chunkMeshShader.SetFloat("u_fogStart", fogEnd * 0.7f);
+		chunkMeshShader.SetVec3("u_zenithColor", dayCycle.ZenithColor());
+		chunkMeshShader.SetVec3("u_horizonColor", dayCycle.HorizonColor());
+		chunkMeshShader.SetVec3("u_sunDir", dayCycle.SunDir());
+		chunkMeshShader.SetVec4("u_sunsetColor", dayCycle.SunsetColor());
 
 		// Sky gradient + sunset fan
 		{
 			// This converts camera space coords containing rotation but no translation
-			const glm::mat4 skyView = glm::mat4(glm::mat3(camera.getLookAt()));
+			const glm::mat4 skyView = glm::mat4(glm::mat3(camera.GetLookAt()));
 
 			glDisable(GL_DEPTH_TEST);
 			glDepthMask(GL_FALSE);
 
-			skyShader.use();
-			skyShader.setMat4("uInvViewProj", glm::inverse(matProjection * skyView));
-			skyShader.setVec3("uZenithColor", dayCycle.ZenithColor());
-			skyShader.setVec3("uHorizonColor", dayCycle.HorizonColor());
-			skyShader.setVec3("uSunDir", dayCycle.SunDir());
-			skyShader.setVec4("uSunsetColor", dayCycle.SunsetColor());
-			skyShader.setFloat("uSkyAngle", dayCycle.CelestialAngle());
-			skyShader.setFloat("uStarStrength", dayCycle.StarStrength());
+			skyShader.Use();
+			skyShader.SetMat4("uInvViewProj", glm::inverse(projection * skyView));
+			skyShader.SetVec3("uZenithColor", dayCycle.ZenithColor());
+			skyShader.SetVec3("uHorizonColor", dayCycle.HorizonColor());
+			skyShader.SetVec3("uSunDir", dayCycle.SunDir());
+			skyShader.SetVec4("uSunsetColor", dayCycle.SunsetColor());
+			skyShader.SetFloat("uSkyAngle", dayCycle.CelestialAngle());
+			skyShader.SetFloat("uStarStrength", dayCycle.StarStrength());
 
-			quadVAO.bind();
+			quadVAO.Bind();
 			glDrawArrays(GL_TRIANGLES, 0, 6);
 
 			glDepthMask(GL_TRUE);
@@ -461,7 +461,7 @@ public:
 		// WebGL2 has no glPolygonMode: wireframe toggle is desktop-only (debug feature).
 		glPolygonMode(GL_FRONT_AND_BACK, shouldDrawAsWireframe ? GL_LINE : GL_FILL);
 #endif
-		world.DrawAll(matProjection, camera.getLookAt());
+		world.DrawAll(projection, camera.GetLookAt());
 #ifndef __EMSCRIPTEN__
 		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); // restore for UI/other draws
 #endif
@@ -510,7 +510,7 @@ public:
 				uiRenderer.DrawHighlightRect(highlightPos.x, highlightPos.y, 32, 32, glm::vec4(0.7f, 0.7f, 0.7f, 0.6f));
 
 				// Remove item if Q selected while hovering over inventory slot
-				if (GetKey('Q').bPressed)
+				if (GetKey('Q').pressed)
 				{
 					if (!inventory.GetDragItem().IsEmpty())
 						inventory.ClearHeld();
@@ -523,7 +523,7 @@ public:
 			float mouseY = ScreenHeight() - GetMousePosY();
 
 			// If item clicked while inventory is open
-			if (GetMouseButton(Mouse::LEFT).bPressed)
+			if (GetMouseButton(Mouse::LEFT).pressed)
 			{
 				int slot = UIRenderer::GetMouseInventorySlot(mouseX, mouseY);
 				if (slot >= 0) inventory.ClickSlot(slot);
@@ -543,9 +543,9 @@ public:
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 
-		quadVAO.bind();
-		framebufferShader.use();
-		framebufferShader.setInt("uScreenTexture", 0);
+		quadVAO.Bind();
+		framebufferShader.Use();
+		framebufferShader.SetInt("uScreenTexture", 0);
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
 
@@ -675,7 +675,7 @@ public:
 	{
 		// Fly & jump mechanics
 		{
-			if (GetKey(GLFW_KEY_SPACE).bPressed)
+			if (GetKey(GLFW_KEY_SPACE).pressed)
 			{
 				if (waitingForSecondTap)
 				{
@@ -714,11 +714,11 @@ public:
 		}
 
 		// Toggle rendering chunk borders
-		if (GetKey('G').bPressed)
+		if (GetKey('G').pressed)
 			chunkDebug.visible = !chunkDebug.visible;
 
 		// Toggle player inventory
-		if (GetKey('E').bPressed)
+		if (GetKey('E').pressed)
 		{
 			// If inventory closes, dump the held item on the inventory
 			if (inventory.IsOpen())
@@ -739,7 +739,7 @@ public:
 		}
 
 		// Remove item from hotbar
-		if (GetKey('Q').bPressed && !inventory.IsOpen())
+		if (GetKey('Q').pressed && !inventory.IsOpen())
 			inventory.RemoveFromSlot(inventory.GetHotbarIndex());
 
 		// Scroll hotbar cursor
@@ -749,29 +749,29 @@ public:
 			inventory.Scroll(-1);
 
 		// Toggle draw as wireframes or entire block
-		if (GetKey('J').bPressed)
+		if (GetKey('J').pressed)
 			shouldDrawAsWireframe = !shouldDrawAsWireframe;
 
 		// Toggle AO
-		if (GetKey('H').bPressed)
+		if (GetKey('H').pressed)
 			isAOEnabled = !isAOEnabled;
 
 		// Toggle daycycle update
-		if (GetKey('L').bPressed)
+		if (GetKey('L').pressed)
 			dayCycle.paused = !dayCycle.paused;
 
 		// Toggle profiler statistics
-		if (GetKey('K').bPressed)
+		if (GetKey('K').pressed)
 			openProfiler = !openProfiler;
 
 		// Toggle spectator mode
-		if (GetKey('X').bPressed)
+		if (GetKey('X').pressed)
 			spectatorMode = !spectatorMode;
 
-		if (GetKey(GLFW_KEY_F3).bPressed)
+		if (GetKey(GLFW_KEY_F3).pressed)
 			openDebugWindow = !openDebugWindow;
 
-		RequestCursor(bIsPaused || inventory.IsOpen());
+		RequestCursor(paused || inventory.IsOpen());
 	}
 
 	void DrawProfilerWindow()
@@ -861,31 +861,31 @@ public:
 
 	void InitShaders()
 	{
-		chunkMeshShader.use();
+		chunkMeshShader.Use();
 		// Fixed straight-down light: the day/night cycle only changes u_skyFactor, so faces keep the same shading all day
-		chunkMeshShader.setVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
-		chunkMeshShader.setVec3("u_ambient", glm::vec3(0.45f));
-		chunkMeshShader.setVec3("u_diffuse", glm::vec3(0.6f));
+		chunkMeshShader.SetVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
+		chunkMeshShader.SetVec3("u_ambient", glm::vec3(0.45f));
+		chunkMeshShader.SetVec3("u_diffuse", glm::vec3(0.6f));
 	}
 
 	void RenderAxis()
 	{
-		axesShader.use();
-		axesVAO.bind();
+		axesShader.Use();
+		axesVAO.Bind();
 
-		glm::mat4 matModel = glm::mat4(1.0f);
-		matModel = glm::scale(matModel, glm::vec3(5.0f, 5.0f, 5.0f));
-		axesShader.setMat4("matModel", matModel);
+		glm::mat4 model = glm::mat4(1.0f);
+		model = glm::scale(model, glm::vec3(5.0f, 5.0f, 5.0f));
+		axesShader.SetMat4("matModel", model);
 
 		// Increase line width
 		glLineWidth(2.0f);
 
 		// Draw axes lines
-		axesShader.setVec3("uColor", 1.0f, 0.0f, 0.0f);
+		axesShader.SetVec3("uColor", 1.0f, 0.0f, 0.0f);
 		glDrawArrays(GL_LINES, 0, 2);
-		axesShader.setVec3("uColor", 0.0f, 1.0f, 0.0f);
+		axesShader.SetVec3("uColor", 0.0f, 1.0f, 0.0f);
 		glDrawArrays(GL_LINES, 2, 2);
-		axesShader.setVec3("uColor", 0.0f, 0.0f, 1.0f);
+		axesShader.SetVec3("uColor", 0.0f, 0.0f, 1.0f);
 		glDrawArrays(GL_LINES, 4, 2);
 
 		// Set line width back to normal
@@ -897,9 +897,9 @@ public:
 		glDisable(GL_DEPTH_TEST);
 		glLineWidth(2.0f);
 
-		crosshairShader.use();
-		crosshairVAO.bind();
-		crosshairShader.setFloat("uAspect", static_cast<float>(ScreenWidth()) / static_cast<float>(ScreenHeight()));
+		crosshairShader.Use();
+		crosshairVAO.Bind();
+		crosshairShader.SetFloat("uAspect", static_cast<float>(ScreenWidth()) / static_cast<float>(ScreenHeight()));
 
 		glDrawArrays(GL_LINES, 0, 4);
 		glEnable(GL_DEPTH_TEST);
@@ -929,7 +929,7 @@ public:
 		// Check for any errors - debug
 		ErrorLog("Window::Destroy()");
 
-		Log::Info("Duration: {:.2f} s", fTimeSinceStart);
+		Log::Info("Duration: {:.2f} s", timeSinceStart);
 	}
 };
 

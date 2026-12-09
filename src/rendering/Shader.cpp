@@ -10,7 +10,7 @@ static const std::string GLSL_HEADER = "#version 300 es\nprecision highp float;\
 static const std::string GLSL_HEADER = "#version 330 core\n";
 #endif
 
-void Shader::load(const std::string& shaderPath)
+void Shader::Load(const std::string& shaderPath)
 {
 	std::ifstream stream(shaderPath);
 
@@ -87,87 +87,87 @@ void Shader::load(const std::string& shaderPath)
 		glDeleteShader(gs);
 }
 
-void Shader::use() const noexcept
+void Shader::Use() const noexcept
 {
 	glUseProgram(m_id);
 }
 
-void Shader::setBool(std::string_view name, bool value) noexcept
+void Shader::SetBool(std::string_view name, bool value) noexcept
 {
 	glUniform1i(GetUniformLocation(name), (int)value);
 }
 
-void Shader::setInt(std::string_view name, int value) noexcept
+void Shader::SetInt(std::string_view name, int value) noexcept
 {
 	glUniform1i(GetUniformLocation(name), value);
 }
 
-void Shader::setFloat(std::string_view name, float value) noexcept
+void Shader::SetFloat(std::string_view name, float value) noexcept
 {
 	glUniform1f(GetUniformLocation(name), value);
 }
 
-void Shader::setMat4(std::string_view name, const glm::mat4& mat) noexcept
+void Shader::SetMat4(std::string_view name, const glm::mat4& mat) noexcept
 {
 	glUniformMatrix4fv(GetUniformLocation(name), 1, GL_FALSE, glm::value_ptr(mat));
 }
 
-void Shader::setVec3(std::string_view name, float f1, float f2, float f3) noexcept
+void Shader::SetVec3(std::string_view name, float f1, float f2, float f3) noexcept
 {
 	glUniform3f(GetUniformLocation(name), f1, f2, f3);
 }
 
-void Shader::setVec3(std::string_view name, const glm::vec3& vec) noexcept
+void Shader::SetVec3(std::string_view name, const glm::vec3& vec) noexcept
 {
 	glUniform3f(GetUniformLocation(name), vec.x, vec.y, vec.z);
 }
 
-void Shader::setIvec3(std::string_view name, const glm::ivec3& ivec) noexcept
+void Shader::SetIvec3(std::string_view name, const glm::ivec3& ivec) noexcept
 {
 	glUniform3i(GetUniformLocation(name), ivec.x, ivec.y, ivec.z);
 }
 
-void Shader::setIvec3(std::string_view name, int i1, int i2, int i3) noexcept
+void Shader::SetIvec3(std::string_view name, int i1, int i2, int i3) noexcept
 {
 	glUniform3i(GetUniformLocation(name), i1, i2, i3);
 }
 
-void Shader::setVec4(std::string_view name, const glm::vec4& vec) noexcept
+void Shader::SetVec4(std::string_view name, const glm::vec4& vec) noexcept
 {
 	glUniform4f(GetUniformLocation(name), vec.x, vec.y, vec.z, vec.w);
 }
 
-void Shader::setVec4(std::string_view name, float f1, float f2, float f3, float f4) noexcept
+void Shader::SetVec4(std::string_view name, float f1, float f2, float f3, float f4) noexcept
 {
 	glUniform4f(GetUniformLocation(name), f1, f2, f3, f4);
 }
 
-void Shader::setIvec4(std::string_view name, const glm::ivec4& vec) noexcept
+void Shader::SetIvec4(std::string_view name, const glm::ivec4& vec) noexcept
 {
 	glUniform4i(GetUniformLocation(name), vec.x, vec.y, vec.z, vec.w);
 }
 
-void Shader::setIvec4(std::string_view name, int f1, int f2, int f3, int f4) noexcept
+void Shader::SetIvec4(std::string_view name, int f1, int f2, int f3, int f4) noexcept
 {
 	glUniform4i(GetUniformLocation(name), f1, f2, f3, f4);
 }
 
-void Shader::setVec2(std::string_view name, float f1, float f2) noexcept
+void Shader::SetVec2(std::string_view name, float f1, float f2) noexcept
 {
 	glUniform2f(GetUniformLocation(name), f1, f2);
 }
 
-void Shader::setVec2(std::string_view name, const glm::vec2& vec) noexcept
+void Shader::SetVec2(std::string_view name, const glm::vec2& vec) noexcept
 {
 	glUniform2f(GetUniformLocation(name), vec.x, vec.y);
 }
 
-void Shader::setIvec2(std::string_view name, const glm::ivec2& ivec) noexcept
+void Shader::SetIvec2(std::string_view name, const glm::ivec2& ivec) noexcept
 {
 	glUniform2i(GetUniformLocation(name), ivec.x, ivec.y);
 }
 
-void Shader::setIvec2(std::string_view name, int i1, int i2) noexcept
+void Shader::SetIvec2(std::string_view name, int i1, int i2) noexcept
 {
 	glUniform2i(GetUniformLocation(name), i1, i2);
 }
