@@ -20,6 +20,9 @@ imgui.ini
 saves/
 backups/
 
+# Game log
+crabbygl.log
+
 # CMake and Sanitizers
 build*/
 *.log

@@ -327,11 +327,10 @@ void World::LoadAtlasTexture(const char* path)
 {
     int w, h, channels;
     unsigned char* data = stbi_load(path, &w, &h, &channels, 0);
+    
+    // Without the block atlas every chunk renders black: making the game unplayable
     if (!data)
-    {
-        Log::Error("Atlas load failed: {}", path);
-        return;
-    }
+        throw std::runtime_error(std::format("Block atlas load failed: {}", path));
 
     unsigned int id;
     glGenTextures(1, &id);

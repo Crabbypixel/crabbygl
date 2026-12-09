@@ -19,6 +19,7 @@
 
 #include <string>
 #include <chrono>
+#include <exception>
 #include <atomic>
 #include <mutex>
 #include <vector>
@@ -109,6 +110,9 @@ private:
 
 	// Renderer thread only:
 	std::chrono::steady_clock::time_point m_frameLast{};
+
+	// Set by renderer thread if Setup()/Frame() threw, rethrown by Start() after join
+	std::exception_ptr m_rendererError;
 
 protected:
 	// GLFW window pointer
@@ -206,6 +210,8 @@ public:
 
 	void Start();
 
+	void ErrorLog(const std::string& str = "");
+
 protected:
 	// Virtual functions
 	// Has to be overridden by subclasses
@@ -217,6 +223,8 @@ protected:
 
 	// Private functions
 private:
+	[[noreturn]] void Error(const std::string& message);
+
 	void DisplayGPU();
 
 	// Called from main thread - captures key strokes

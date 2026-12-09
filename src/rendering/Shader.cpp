@@ -14,16 +14,12 @@ void Shader::load(const std::string& shaderPath)
 {
 	std::ifstream stream(shaderPath);
 
+	// A missing or broken shader renders the game unplayable: throw, RendererThread catches it once.
 	if (!stream.is_open())
-	{
-		Log::Error("{} not found", shaderPath);
-		glfwTerminate();
-		exit(0);
-	}
+		throw std::runtime_error(std::format("Shader '{}' not found", shaderPath));
 
 	// Each .glsl holds every stage in its own #ifdef SHADER_<STAGE> ... #endif block. Compile the whole
 	// file once per stage with that macro defined, and let the GLSL preprocessor pick the block.
-	// (The old line-by-line splitter wrote text above the first marker into ss[-1]: out-of-bounds UB)
 	const std::string source((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
 	bool isGeometryShaderPresent = source.find("#ifdef SHADER_GEOMETRY") != std::string::npos;
 
@@ -44,10 +40,7 @@ void Shader::load(const std::string& shaderPath)
 	// GLES 3.0 / WebGL2 has no geometry stage. No shader uses one today; fail loudly
 	// if one is added instead of rendering garbage.
 	if (isGeometryShaderPresent)
-	{
-		std::cerr << "[OpenGL Error] geometry shaders unsupported on web: " << shaderPath << std::endl;
-		isGeometryShaderPresent = false;
-	}
+		throw std::runtime_error(std::format("Shader '{}': geometry shaders are unsupported on web", shaderPath));
 #else
 	if (isGeometryShaderPresent)
 		gs = CompileShader(GL_GEOMETRY_SHADER, geometryShader, shaderPath);
@@ -75,16 +68,16 @@ void Shader::load(const std::string& shaderPath)
 		std::string message(length, '\0');
 		glGetProgramInfoLog(m_id, length, &length, message.data());
 
-		Log::Error("OpenGL linking error in '{}':\n{}", shaderPath, message);
-
 		glDeleteShader(vs);
 		glDeleteShader(fs);
 
 		if (isGeometryShaderPresent)
 			glDeleteShader(gs);
 
-		glfwTerminate();
-		exit(0);
+		glDeleteProgram(m_id);
+		m_id = 0;
+
+		throw std::runtime_error(std::format("Shader '{}' failed to link:\n{}", shaderPath, message));
 	}
 
 	glDeleteShader(vs);
@@ -223,22 +216,10 @@ unsigned int Shader::CompileShader(unsigned int type, const std::string& source,
 		std::string message(length, '\0');
 		glGetShaderInfoLog(shader, length, &length, message.data());
 
-		std::string_view stage = "unknown";
-		if (type == GL_VERTEX_SHADER)
-			stage = "vertex";
-		else if (type == GL_FRAGMENT_SHADER)
-			stage = "fragment";
-#ifndef __EMSCRIPTEN__
-		else if (type == GL_GEOMETRY_SHADER)
-			stage = "geometry";
-#endif
-
-		Log::Error("OpenGL failed to compile {} shader in '{}':\n{}", stage, shaderPath, message);
-
 		glDeleteShader(shader);
 
-		glfwTerminate();
-		exit(0);
+		const char* stage = (type == GL_VERTEX_SHADER) ? "vertex" : (type == GL_FRAGMENT_SHADER) ? "fragment" : "geometry";
+		throw std::runtime_error(std::format("Shader '{}': {} stage failed to compile:\n{}", shaderPath, stage, message));
 	}
 
 	return shader;

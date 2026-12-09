@@ -33,10 +33,7 @@ void UIRenderer::LoadIcons(const char* path)
 	int w, h, channels;
 	unsigned char* data = stbi_load(path, &w, &h, &channels, 0);
 	if (!data)
-	{
-		Log::Error("Atlas load failed: {}", path);
-		return;
-	}
+		throw std::runtime_error(std::format("Icon atlas load failed: {}", path));
 
 	unsigned int id;
 	glGenTextures(1, &id);
@@ -64,10 +61,7 @@ void UIRenderer::LoadASCII(const char* path)
 	unsigned char* data = stbi_load(path, &w, &h, &channels, 1); // 1 = force grayscale
 
 	if (!data)
-	{
-		Log::Error("Atlas load failed: {}", path);
-		return;
-	}
+		throw std::runtime_error(std::format("ASCII font load failed: {}", path));
 
 	unsigned int id;
 	glGenTextures(1, &id);
@@ -395,15 +389,12 @@ void UIRenderer::InitHotbar()
 	int width, height, nrChannels;
 	unsigned char* data = stbi_load("assets/textures/hotbar.png", &width, &height, &nrChannels, 0);
 
-	if (data)
-	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-		glGenerateMipmap(GL_TEXTURE_2D);
-	}
-	else
-	{
-		Log::Error("Failed to load texture: assets/textures/hotbar.png");
-	}
+	if (!data)
+		throw std::runtime_error("Texture load failed: assets/textures/hotbar.png");
+
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+	glGenerateMipmap(GL_TEXTURE_2D);
+
 	stbi_image_free(data);
 
 	// Load shader
@@ -464,15 +455,11 @@ void UIRenderer::InitHotbarCursor()
 	int width, height, nrChannels;
 	unsigned char* data = stbi_load("assets/textures/hotbar_selector.png", &width, &height, &nrChannels, 0);
 
-	if (data)
-	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-		glGenerateMipmap(GL_TEXTURE_2D);
-	}
-	else
-	{
-		Log::Error("Failed to load texture: assets/textures/hotbar_selector.png");
-	}
+	if (!data)
+		throw std::runtime_error("Texture load failed: assets/textures/hotbar_selector.png");
+
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+	glGenerateMipmap(GL_TEXTURE_2D);
 	stbi_image_free(data);
 
 	// Load shader
@@ -533,14 +520,10 @@ void UIRenderer::InitInventory()
 	int width, height, nrChannels;
 	unsigned char* data = stbi_load("assets/textures/player_inventory.png", &width, &height, &nrChannels, 0);
 
-	if (data)
-	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-	}
-	else
-	{
-		Log::Error("Failed to load texture: assets/textures/player_inventory.png");
-	}
+	if (!data)
+		throw std::runtime_error("Texture load failed: assets/textures/player_inventory.png");
+
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 	stbi_image_free(data);
 
 	// Load shader

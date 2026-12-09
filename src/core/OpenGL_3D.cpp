@@ -20,22 +20,97 @@ ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(int keycode, int scancode);
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#if !defined(__EMSCRIPTEN__) && !defined(NDEBUG)
+namespace
+{
+	/* OpenGL debug output (GL 4.3 core / GL_KHR_debug), debug builds on desktop only.
+	 * glad was generated for 3.3 with no extensions, so the one function and the enums it needs are
+	 * declared here and the function is loaded by hand. Enum names differ from the GL_ ones on purpose:
+	 * a later glad with KHR_debug would define those as macros and clash */
+	using DebugProc = void (APIENTRY*)(GLenum source, GLenum type, GLuint id, GLenum severity,
+		GLsizei length, const GLchar* message, const void* userParam);
+	using DebugMessageCallbackFn = void (APIENTRY*)(DebugProc callback, const void* userParam);
+
+	constexpr GLenum DEBUG_OUTPUT = 0x92E0;
+	constexpr GLenum DEBUG_OUTPUT_SYNCHRONOUS = 0x8242;
+	constexpr GLenum DEBUG_SEVERITY_HIGH = 0x9146;
+	constexpr GLenum DEBUG_SEVERITY_NOTIFICATION = 0x826B;
+	constexpr GLint CONTEXT_FLAG_DEBUG_BIT = 0x2;
+
+	void APIENTRY OnGLDebugMessage(GLenum, GLenum, GLuint id, GLenum severity, GLsizei, const GLchar* message, const void*)
+	{
+		// Notifications are driver chatter (buffer placement, shader recompiles), not problems
+		if (severity == DEBUG_SEVERITY_NOTIFICATION)
+			return;
+
+		if (severity == DEBUG_SEVERITY_HIGH)
+			LogError("GL [{}]: {}", id, message);
+		else
+			LogWarn("GL [{}]: {}", id, message);
+	}
+
+	// Call with the context current, after glad is loaded
+	void EnableGLDebugOutput()
+	{
+		GLint flags = 0;
+		glGetIntegerv(GL_CONTEXT_FLAGS, &flags);
+
+		const auto setCallback = reinterpret_cast<DebugMessageCallbackFn>(glfwGetProcAddress("glDebugMessageCallback"));
+		if (!(flags & CONTEXT_FLAG_DEBUG_BIT) || !setCallback)
+		{
+			LogInfo("GL debug output unavailable (no debug context or no GL_KHR_debug)");
+			return;
+		}
+
+		glEnable(DEBUG_OUTPUT);
+
+		// Synchronous: the callback runs inside the failing GL call, on the calling thread, so a
+		// breakpoint in OnGLDebugMessage shows the exact call site in the stack
+		glEnable(DEBUG_OUTPUT_SYNCHRONOUS);
+		setCallback(OnGLDebugMessage, nullptr);
+	}
+}
+#endif
+
 void OpenGL_3D::RendererThread()
 {
 	// We want the OpenGL context to be in the renderer thread (important!)
 	glfwMakeContextCurrent(window);
 
-	if (!Setup())
+	/* The one place renderer-thread exceptions are caught (startup failures: shader, asset, framebuffer).
+	 * An exception can't cross a thread on its own (escaping a thread function = std::terminate), so it
+	 * is stored here and rethrown by Start() on the main thread after the join, for main() to report */
+	try
+	{
+		if(!Setup())
+			m_bIsRunning = false;
+	}
+	catch (...)
+	{
+		// Setup() stopped halfway: Destroy() would save an inventory that was never loaded (overwriting
+		// the player's file) and shut down an ImGui backend that never started. Skip it; World's
+		// destructor still joins any workers Setup() had started.
+		m_rendererError = std::current_exception();
 		m_bIsRunning = false;
-
+		glfwMakeContextCurrent(nullptr);
+		return;
+	}
 	m_frameLast = std::chrono::steady_clock::now();
 
 	// Update projection matrix
 	UpdateProjectionMatrix();
 
-	// Run as fast as possible
-	while (m_bIsRunning)
-		Frame();
+	// Run as fast as possible. Setup() completed, so a throw here still runs Destroy() below (saves)
+	try
+	{
+		while (m_bIsRunning)
+			Frame();
+	}
+	catch (...)
+	{
+		m_rendererError = std::current_exception();
+		m_bIsRunning = false;
+	}
 
 	// Calls derived virtual function
 	Destroy();
@@ -216,7 +291,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 	// Without this GLFW failures are silent; the reason (no display, no matching GL visual, ...) is only reported here
 	glfwSetErrorCallback([](int code, const char* desc) { Log::Error("GLFW error {}: {}", code, desc); });
 	if (!glfwInit())
-		Log::Error("glfwInit failed");
+		Error("glfwInit failed");
 
 #ifdef __EMSCRIPTEN__
 	// WebGL2 == GLES 3.0. A "3.3 core" request has no meaning in the browser.
@@ -232,10 +307,16 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 	// Make the window non-resizable
 	glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);
 
+#if !defined(__EMSCRIPTEN__) && !defined(NDEBUG)
+	// Debug builds: ask for a debug context so the driver reports errors through the callback (EnableGLDebugOutput)
+	glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+#endif
+
+
 	// Create a window
 	window = glfwCreateWindow(m_width, m_height, m_sAppName.c_str(), NULL, NULL);
 	if (window == NULL)
-		Log::Error("Failed to create window.");
+		Error("Failed to create window.");
 
 	// Set window position on screen
 	glfwSetWindowPos(window, 360, 75);
@@ -254,7 +335,11 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 
 	// Load all function pointers using GLAD. Web links WebGL2 directly, nothing to load.
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
-		Log::Error("Failed to initialize GLAD");
+		Error("Failed to initialize GLAD");
+
+#ifndef NDEBUG
+	EnableGLDebugOutput();
+#endif
 #endif
 
 	// Set viewport and callback function when window gets resized 
@@ -306,9 +391,10 @@ void OpenGL_3D::Start()
 
 	// rAF callback is the function passed to window.requestAnimationFrame()
 	// that runs just before the browser performs its next screen repaint.
+	// A throw from Setup() leaves Start() and is caught in main(), like on desktop.
 	if (!Setup())
 	{
-		std::cerr << "Setup() failed\n";
+		Log::Error("Setup() failed");
 		return;
 	}
 	UpdateProjectionMatrix();
@@ -356,6 +442,10 @@ void OpenGL_3D::Start()
 
 	glfwDestroyWindow(window);
 	glfwTerminate();
+
+	// join() above makes the renderer's write to m_rendererError visible here
+	if (m_rendererError)
+		std::rethrow_exception(m_rendererError);
 #endif
 }
 
@@ -638,6 +728,22 @@ void OpenGL_3D::DisplayGPU()
 	std::println("Total Extensions       : {}", numExtensions);
 
 	std::println("\n=====================================\n");
+}
+
+void OpenGL_3D::ErrorLog(const std::string& str)
+{
+	GLenum err;
+	while ((err != glGetError()) != GL_NO_ERROR)
+		Log::Error("OpenGL error: {:04X} in: {}", err, str);
+}
+
+void OpenGL_3D::Error(const std::string& message)
+{
+	// Only ConstructWindow calls this, on the main thread before Start(): no renderer and no Setup()
+	// yet, so nothing to Destroy(). glfwTerminate also destroys a window created before the failure.
+	// main() catches the throw and returns EXIT_FAILURE: no exit() from inside the engine.
+	glfwTerminate();
+	throw std::runtime_error(message);
 }
 
 OpenGL_3D::~OpenGL_3D() {}

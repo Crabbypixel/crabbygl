@@ -104,9 +104,12 @@ public:
 	void End();
 
 private:
+#ifndef __EMSCRIPTEN__
+	// Web has no GL_TIME_ELAPSED (WebGL2 core), the methods are empty there
 	static constexpr int LAG = 4;			// Results are read LAG frames late
 	std::array<unsigned int, LAG> m_queries{};
 	std::array<bool, LAG> m_pending{};
 	int m_slot = 0;
 	bool m_active = false;
+#endif
 };

@@ -228,7 +228,7 @@ public:
 
 			// Check if the custom framebuffer is complete
 			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-				Log::Error("Framebuffer is not complete");
+				throw std::runtime_error("Framebuffer is not complete");
 
 			// Bind back to the default framebuffer
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -240,6 +240,8 @@ public:
 			// Bind "Matrices" uniform to binding index 0 in every shader
 			glUniformBlockBinding(axesShader.getID(), glGetUniformBlockIndex(axesShader.getID(), "Matrices"), 0);
 			glUniformBlockBinding(chunkMeshShader.getID(), glGetUniformBlockIndex(chunkMeshShader.getID(), "Matrices"), 0);
+
+			ErrorLog();
 
 			// Same for the other side
 			glGenBuffers(1, &uboMatrices);
@@ -923,17 +925,31 @@ public:
 		glDeleteRenderbuffers(1, &rbo);
 		glDeleteTextures(1, &textureColorBuffer);
 
-		Log::Info("\nDuration: {:.2f}s", fTimeSinceStart);
+		// Check for any errors - debug
+		ErrorLog("Window::Destroy()");
+
+		Log::Info("\nDuration: {:.2f} s", fTimeSinceStart);
 	}
 };
 
 int main()
 {
-	Window window;
-	window.ConstructWindow(1600, 900, "CrabbyGL");
-	window.Start();
+	/* The single endpoint for startup failures (window, GL loader, shader, asset, framebuffer).
+	 * ConstructWindow throws on the main thread; Setup() throws on the renderer thread, and
+	 * Start() rethrows it here after the join. Runtime failures (disk, saves) never throw:
+	 * they log and fall back where they happen */
+	try
+	{
+		Window window;
+		window.ConstructWindow(1600, 900, "CrabbyGL");
+		window.Start();
+	}
+	catch (const std::exception& e)
+	{
+		Log::Error("Fatal: {}", e.what());
+		return EXIT_FAILURE;
+	}
 
 	Log::Info("Goodbye!");
-
-	return 0;
+	return EXIT_SUCCESS;
 }

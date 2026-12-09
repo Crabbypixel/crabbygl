@@ -1118,9 +1118,6 @@
     <ClInclude Include="includes\world\RegionStore.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src\debug\Log.cpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="includes\debug\Log.h">
       <Filter>Header Files</Filter>
     </ClInclude>
