@@ -37,9 +37,6 @@ public:
 	RegionStore(const RegionStore&) = delete;
 	RegionStore& operator=(const RegionStore&) = delete;
 
-	// Retrieves a chunk blob from the chunk coords provided, a false return value means not stored or unreadable
-	//[[nodiscard]] bool Read(glm::ivec2 chunkPos, std::vector<uint8_t>& out);
-
 	// nullopt = nothing usable on disk (never saved, broken region, I/O error): the caller generates
 	[[nodiscard]] std::optional<std::vector<uint8_t>> Read(glm::ivec2 chunkPos);
 

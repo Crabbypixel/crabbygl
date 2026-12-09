@@ -254,7 +254,7 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
     return m_open.emplace(key, std::move(r)).first->second.get();
 }
 
-std::optional<std::vector<uint8_t>> RegionStore::Read(glm::ivec2 chunkPos
+std::optional<std::vector<uint8_t>> RegionStore::Read(glm::ivec2 chunkPos)
 {
     std::lock_guard lock(m_mutex);
 
