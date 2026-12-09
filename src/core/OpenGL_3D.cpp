@@ -733,7 +733,7 @@ void OpenGL_3D::DisplayGPU()
 void OpenGL_3D::ErrorLog(const std::string& str)
 {
 	GLenum err;
-	while ((err != glGetError()) != GL_NO_ERROR)
+	while ((err = glGetError()) != GL_NO_ERROR)
 		Log::Error("OpenGL error: {:04X} in: {}", err, str);
 }
 
