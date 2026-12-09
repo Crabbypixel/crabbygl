@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include <optional>
 
 // Stores opaque chunk blobs (ChunkCodec output) in region files of 32x32 chunks.
 // Knows nothing about blocks: it only maps chunk coord -> bytes
@@ -37,7 +38,10 @@ public:
 	RegionStore& operator=(const RegionStore&) = delete;
 
 	// Retrieves a chunk blob from the chunk coords provided, a false return value means not stored or unreadable
-	[[nodiscard]] bool Read(glm::ivec2 chunkPos, std::vector<uint8_t>& out);
+	//[[nodiscard]] bool Read(glm::ivec2 chunkPos, std::vector<uint8_t>& out);
+
+	// nullopt = nothing usable on disk (never saved, broken region, I/O error): the caller generates
+	[[nodiscard]] std::optional<std::vector<uint8_t>> Read(glm::ivec2 chunkPos);
 
 	// Copy-on-write store of one blob, a false return means IO error
 	bool Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob);

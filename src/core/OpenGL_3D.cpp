@@ -315,7 +315,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 
 	// Create a window
 	window = glfwCreateWindow(m_width, m_height, m_sAppName.c_str(), nullptr, nullptr);
-	if (window == NULL)
+	if (window == nullptr)
 		Error("Failed to create window.");
 
 	// Set window position on screen

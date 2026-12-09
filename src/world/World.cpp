@@ -188,12 +188,12 @@ void World::AutosaveTick()
 
 bool World::LoadChunkFromDisk(Chunk& chunk, glm::ivec2 coord)
 {
-    std::vector<uint8_t> blob;
-    if (!m_regions.Read(coord, blob))
+    const std::optional<std::vector<uint8_t>> blob = m_regions.Read(coord);
+    if (!blob)
         return false;                   // never saved: the caller generates it
 
     // DecodeBlocks leaves the chunk untouched on failure, so the caller's GenerateChunk starts from clean air
-    if (auto decoded = chunk.DecodeBlocks(blob); !decoded)
+    if (auto decoded = chunk.DecodeBlocks(*blob); !decoded)
     {
         Log::Warn("Saved chunk {},{} rejected ({}), regenerating", coord.x, coord.y, decoded.error());
         return false;

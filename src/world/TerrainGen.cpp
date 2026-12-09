@@ -268,12 +268,12 @@ namespace
     {
         switch (surface)
         {
-            caseGRASS_BLOCK: return BlockType::DIRT;
-            caseSNOW:        return height >= STONE_LINE ? BlockType::STONE : BlockType::DIRT;   // snow caps sit on rock
-            caseDIRT:
-            caseCLAY:
-            caseSAND:
-            caseGRAVEL:      return surface;            // sand, gravel, clay and dirt are their own subsurface
+            case BlockType::GRASS_BLOCK: return BlockType::DIRT;
+            case BlockType::SNOW:        return height >= STONE_LINE ? BlockType::STONE : BlockType::DIRT;   // snow caps sit on rock
+            case BlockType::DIRT:
+            case BlockType::CLAY:
+            case BlockType::SAND:
+            case BlockType::GRAVEL:      return surface;            // sand, gravel, clay and dirt are their own subsurface
             default:                     return BlockType::STONE;
         }
     }

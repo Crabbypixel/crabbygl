@@ -7,6 +7,10 @@
 #include <string>
 #include <fstream>
 #include <sstream>
+#include <string_view>
+#include <unordered_map>
+#include <functional>
+#include <cstddef>
 
 class Shader
 {

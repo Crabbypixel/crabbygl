@@ -254,21 +254,21 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
     return m_open.emplace(key, std::move(r)).first->second.get();
 }
 
-bool RegionStore::Read(glm::ivec2 chunkPos, std::vector<uint8_t>& out)
+std::optional<std::vector<uint8_t>> RegionStore::Read(glm::ivec2 chunkPos
 {
     std::lock_guard lock(m_mutex);
 
     Region* r = Get(RegionOf(chunkPos), false);
 
     if (!r || r->broken)
-        return false;
+        return std::nullopt;
 
     const Entry e = r->table[IndexOf(chunkPos)];
     
-    if (e.firstSector == 0)     // invalid
-        return false;
+    if (e.firstSector == 0)     // never saved
+        return std::nullopt;
 
-    out.resize(e.byteLength);
+    std::vector<uint8_t> out(e.byteLength);
 
     r->file.clear();
     r->file.seekg(std::streamoff(e.firstSector) * std::streamoff(SECTOR));
@@ -277,10 +277,11 @@ bool RegionStore::Read(glm::ivec2 chunkPos, std::vector<uint8_t>& out)
     if (!r->file)
     {
         r->file.clear();
-        return false;
+        Log::Warn("Region file failed for chunk {}, {}", chunkPos.x, chunkPos.y);
+        return std::nullopt;
     }
 
-    return true;
+    return out;     // moves into optional, no copy
 }
 
 bool RegionStore::Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob)

@@ -790,7 +790,7 @@ public:
 		ImGui::Text("Frames: %d", frameStats.n);
 		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
 
-		const float chunksPerSec = jobsPerSecond[static_cast<size_t>(Job::Terrain)] + jobsPerSecond[std::to_underlying(Job::DiskLoad)];
+		const float chunksPerSec = jobsPerSecond[std::to_underlying(Job::Terrain)] + jobsPerSecond[std::to_underlying(Job::DiskLoad)];
 		ImGui::Text("Gen:  %4.0f chunks/s  util %3.0f%%  queue %d", chunksPerSec, std::min(genUtil, 9.99f) * 100.0f, queues.load);
 		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[std::to_underlying(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
 		ImGui::Text("Save: %4.0f chunks/s  pending %d", jobsPerSecond[std::to_underlying(Job::DiskSave)], queues.save);
