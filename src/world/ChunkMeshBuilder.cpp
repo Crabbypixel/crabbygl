@@ -837,7 +837,7 @@ void ChunkMeshBuilder::Build(
                         shouldRenderFace = false;
 
                     if (isLeaf(blockType) && isLeaf(neighborBlock))
-                        shouldRenderFace = (face == Face::Top || face == Face::PosX || face == Face::NegZ);
+                        shouldRenderFace = (face == Face::Top || face == Face::PosX || face == Face::PosZ);
                 }
                 else
                 {
