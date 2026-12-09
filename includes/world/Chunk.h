@@ -32,13 +32,12 @@ private:
 		return (y * CX * CZ) + (x * CZ) + z;
 	}
 
-	// Light buffer - most significant 4 bits for skylight, least significant 4 bits for block light
-	// Single color (white) block light
-	uint8_t lightMap[CX][CY][CZ];
+public:
+	using LightArray = uint8_t[CX][CY][CZ];
 
-	// Friends read/write lightMap directly
-	friend class ChunkMeshBuilder;
-	friend class LightingSystem;
+	// Light buffer - most significant 4 bits for skylight, least significant 4 bits for block light
+	// Single color (white) block light. Packing is the chunk's job: everyone else goes through the accessors below 
+	LightArray lightMap;
 
 public:
 	explicit Chunk(glm::ivec2 pos) : chunkPos(pos) { memset(lightMap, 0, sizeof(lightMap)); }
@@ -68,7 +67,18 @@ public:
 	BlockType Set(int x, int y, int z, BlockType type);		// Returns the block it replaced
 	void SetUnchecked(int x, int y, int z, BlockType type);
 
-	[[nodiscard]] uint8_t GetLightMap(int x, int y, int z) const noexcept { return lightMap[x][y][z]; }
+	/* Light access. Nothing here locks: same contract as GetUnchecked/SetUnchecked.
+	 * The caller either holds chunkMutex (shared to read, unique to write: LightingSystem's write lock,
+	 * the mesh workers' shared locks) or owns a chunk no other thread can see yet (load worker). */
+	[[nodiscard]] uint8_t GetLightMap(int x, int y, int z) const noexcept { return lightMap[x][y][z]; }			  // both nibbles, for the vertex
+	[[nodiscard]] int GetTorchlight(int x, int y, int z) const noexcept { return lightMap[x][y][z] & 0xF; }		  // lower nibble
+	[[nodiscard]] int GetSunlight(int x, int y, int z) const noexcept { return (lightMap[x][y][z] >> 4) & 0xF; }  // higher nibble
+	void SetTorchlightUnlocked(int x, int y, int z, int val) noexcept { lightMap[x][y][z] = (lightMap[x][y][z] & 0xF0) | static_cast<uint8_t>(val); }
+	void SetSunlightUnlocked(int x, int y, int z, int val) noexcept { lightMap[x][y][z] = (lightMap[x][y][z] & 0xF) | static_cast<uint8_t>(val) << 4; }
+
+	// Whole array, for LightingSystem::BuildLocalLight only: a load worker's private chunk, before staging.
+	// Its BFS works on both nibbles at once; per-element setters would only obscure it
+	[[nodiscard]] LightArray& LightData() noexcept { return lightMap; }
 
 	// Save path: copy under shared lock, so the caller can encode with no chunk lock held
 	void CopyBlocks(BlockArray& out) const;

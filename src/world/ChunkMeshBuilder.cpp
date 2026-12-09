@@ -520,7 +520,7 @@ void ChunkMeshBuilder::AddTranslucentFace(
             .tileBase    = (uint8_t)blockInfo.faces[face],
             .tileOverlay = (uint8_t)blockInfo.overlay,
             .packed      = packed,
-            .lightValue  = chunk.lightMap[chunkLocalPos.x][chunkLocalPos.y][chunkLocalPos.z],
+            .lightValue  = chunk.GetLightMap(chunkLocalPos.x, chunkLocalPos.y, chunkLocalPos.z),
             .tint        = PackRGBA(1.0f, 1.0f, 1.0f, blockInfo.tint.a),
         });
     }
@@ -809,7 +809,7 @@ void ChunkMeshBuilder::Build(
         if (IsCross(blockType)) [[unlikely]]
         {
             // Final rendering call for rendering cross items
-            EmitCross(outVertices, {chunkWX + x, y, chunkWZ + z}, chunk.lightMap[x][y][z], blockType, chunk.biome[x][z]);
+            EmitCross(outVertices, {chunkWX + x, y, chunkWZ + z}, chunk.GetLightMap(x, y, z), blockType, chunk.biome[x][z]);
             continue;
         }
 

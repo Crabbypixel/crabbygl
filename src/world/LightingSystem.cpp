@@ -141,8 +141,8 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 			const glm::ivec3 borderPos = (side.borderPos.x != -1) ? glm::ivec3(side.borderPos.x, y, i) : glm::ivec3(i, y, side.borderPos.y);
 			const glm::ivec3 edgePos = (side.edgePos.x != -1) ? glm::ivec3(side.edgePos.x, y, i) : glm::ivec3(i, y, side.edgePos.y);
 			
-			const int nTorch = GetTorchLight(neighborChunk, borderPos.x, borderPos.y, borderPos.z);
-			const int eTorch = GetTorchLight(chunk,			edgePos.x,	 edgePos.y,   edgePos.z);
+			const int nTorch = GetTorchlight(neighborChunk, borderPos.x, borderPos.y, borderPos.z);
+			const int eTorch = GetTorchlight(chunk,			edgePos.x,	 edgePos.y,   edgePos.z);
 			const int nSun	 = GetSunlight(neighborChunk,	borderPos.x, borderPos.y, borderPos.z);
 			const int eSun	 = GetSunlight(chunk,			edgePos.x,   edgePos.y,   edgePos.z);
 
@@ -153,7 +153,7 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 			// In: neighbor -> this chunk
 			if (!edgeOpaque && nTorch > 1 && eTorch < nTorch - 1)
 			{
-				SetTorchLightUnsafe(chunk, edgePos.x, edgePos.y, edgePos.z, nTorch - 1);
+				SetTorchlightUnsafe(chunk, edgePos.x, edgePos.y, edgePos.z, nTorch - 1);
 				MarkVisited(chunk);
 				m_torchlightBFSQueue.emplace(Encode(edgePos.x, edgePos.y, edgePos.z), chunk);
 			}
@@ -191,7 +191,7 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 void LightingSystem::BuildLocalLight(Chunk& chunk)
 {
 	thread_local std::vector<uint16_t> q;		// Per-worker, no alloc after warm-up
-	auto& L = chunk.lightMap;					// Zeroed by chunk ctor
+	auto& L = chunk.LightData();				// Zeroed by chunk ctor
 
 	// ----- Sunlight, pass 1: straight-down columns (at build height limit) -----
 	int height[CX][CZ];					// y of the first opaque block from the top, -1 = open column
@@ -292,15 +292,15 @@ void LightingSystem::NotifyBlockPlaced(int wx, int wy, int wz, BlockType type)
 
 	if (emission > 0)
 	{
-		SetTorchLight(chunk, local.x, local.y, local.z, emission);
+		SetTorchlight(chunk, local.x, local.y, local.z, emission);
 		Touch(chunk, local.x, local.z);
 		m_torchlightBFSQueue.emplace(Encode(local.x, local.y, local.z), chunk);
 	}
 
 	else if (IsOpaque(type))
 	{
-		int existingLightLevel = GetTorchLight(chunk, local.x, local.y, local.z);
-		SetTorchLight(chunk, local.x, local.y, local.z, 0);
+		int existingLightLevel = GetTorchlight(chunk, local.x, local.y, local.z);
+		SetTorchlight(chunk, local.x, local.y, local.z, 0);
 		Touch(chunk, local.x, local.z);
 		m_torchlightRemovalBFSQueue.emplace(Encode(local.x, local.y, local.z), existingLightLevel, chunk);
 
@@ -328,9 +328,9 @@ void LightingSystem::NotifyBlockRemoved(int wx, int wy, int wz)
 	uint16_t index = Encode(local.x, local.y, local.z);
 
 	// Torchlight
-	int lightValue = GetTorchLight(chunk, local.x, local.y, local.z);
+	int lightValue = GetTorchlight(chunk, local.x, local.y, local.z);
 	m_torchlightRemovalBFSQueue.emplace(index, lightValue, chunk);
-	SetTorchLight(chunk, local.x, local.y, local.z, 0);
+	SetTorchlight(chunk, local.x, local.y, local.z, 0);
 	Touch(chunk, local.x, local.z);
 
 	// Sunlight
@@ -376,7 +376,7 @@ void LightingSystem::PropagateTorch()
 		glm::ivec3 local = { DecodeX(index), DecodeY(index), DecodeZ(index) };
 
 		// Get light level of this pos
-		int lightLevel = GetTorchLight(chunk, local.x, local.y, local.z);
+		int lightLevel = GetTorchlight(chunk, local.x, local.y, local.z);
 
 		// Look at all adjacent voxels to this position
 		// If its light level is 2 or more levels less than
@@ -411,10 +411,10 @@ void LightingSystem::PropagateTorch()
 			// Change light levels and add into queue
 			// Only propagate light into non-opaque blocks
 			if (!IsOpaque(adjacentBlockChunk->GetUnchecked(adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z))
-				&& GetTorchLight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z) + 2 <= lightLevel)
+				&& GetTorchlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z) + 2 <= lightLevel)
 			{
 				// Set torch light of adjacent block
-				SetTorchLight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z, lightLevel - 1);
+				SetTorchlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z, lightLevel - 1);
 				Touch(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.z);
 
 				// Add adjacent block into queue
@@ -480,12 +480,12 @@ void LightingSystem::RemoveTorch()
 				else if (adjacentBlockPos.z == CZ) adjacentBlockPos.z = 0;
 			}
 
-			int neighborLevel = GetTorchLight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z);
+			int neighborLevel = GetTorchlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z);
 			
 			if (neighborLevel != 0 && neighborLevel < lightLevel)
 			{
 				// Set adjacent block light level
-				SetTorchLight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z, 0);
+				SetTorchlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z, 0);
 				Touch(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.z);
 				m_torchlightRemovalBFSQueue.emplace(Encode(adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z), neighborLevel, adjacentBlockChunk);
 			}
@@ -666,29 +666,29 @@ void LightingSystem::RemoveSunlight()
 }
 
 // Get bits 0000XXXX
-int LightingSystem::GetTorchLight(Chunk* chunk, int x, int y, int z)
+int LightingSystem::GetTorchlight(Chunk* chunk, int x, int y, int z)
 {
 	if (!chunk)
 		return 0;
 
-	return chunk->lightMap[x][y][z] & 0xF;
+	return chunk->GetTorchlight(x, y, z);
 }
 
 // Set bits 0000XXXX
-void LightingSystem::SetTorchLight(Chunk* chunk, int x, int y, int z, int val)
+void LightingSystem::SetTorchlight(Chunk* chunk, int x, int y, int z, int val)
 {
 	if (!chunk)
 		return;
 	
 	AcquireWriteLock(chunk);
-	chunk->lightMap[x][y][z] = (chunk->lightMap[x][y][z] & 0xF0) | static_cast<uint8_t>(val);
+	chunk->SetTorchlightUnlocked(x, y, z, val);
 }
-void LightingSystem::SetTorchLightUnsafe(Chunk* chunk, int x, int y, int z, int val)
+void LightingSystem::SetTorchlightUnsafe(Chunk* chunk, int x, int y, int z, int val)
 {
 	if (!chunk)
 		return;
 
-	chunk->lightMap[x][y][z] = (chunk->lightMap[x][y][z] & 0xF0) | static_cast<uint8_t>(val);
+	chunk->SetTorchlightUnlocked(x, y, z, val);
 }
 
 // Get bits XXXX0000
@@ -697,7 +697,7 @@ int LightingSystem::GetSunlight(Chunk* chunk, int x, int y, int z)
 	if (!chunk)
 		return 0;
 
-	return (chunk->lightMap[x][y][z] >> 4) & 0xF;
+	return chunk->GetSunlight(x, y, z);
 }
 
 // Set bits XXXX0000
@@ -707,12 +707,12 @@ void LightingSystem::SetSunlight(Chunk* chunk, int x, int y, int z, int val)
 		return;
 
 	AcquireWriteLock(chunk);
-	chunk->lightMap[x][y][z] = (chunk->lightMap[x][y][z] & 0xF) | (static_cast<uint8_t>(val) << 4);
+	chunk->SetSunlightUnlocked(x, y, z, val);
 }
 void LightingSystem::SetSunlightUnsafe(Chunk* chunk, int x, int y, int z, int val)
 {
 	if (!chunk)
 		return;
 
-	chunk->lightMap[x][y][z] = (chunk->lightMap[x][y][z] & 0xF) | (static_cast<uint8_t>(val) << 4);
+	chunk->SetSunlightUnlocked(x, y, z, val);
 }
