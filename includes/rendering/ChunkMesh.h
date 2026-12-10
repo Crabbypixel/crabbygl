@@ -10,7 +10,7 @@ public:
     ChunkMesh() = default;
 	~ChunkMesh() noexcept { Destroy(); }
 
-	// No copying or moving - OpenGL resources should be unique and not duplicated
+	// No copying or moving - OpenGL resources should be unique and not duplicated.
 	ChunkMesh(const ChunkMesh&) = delete;
 	ChunkMesh& operator=(const ChunkMesh&) = delete;
 

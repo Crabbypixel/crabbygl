@@ -14,7 +14,7 @@
 
 namespace
 {
-	// One row per key: the parser, the range check and the default file are all driven by this table
+	// One row per key: the parser, the range check and the default file are all driven by this table.
 	struct Field
 	{
 		std::string_view key;
@@ -38,6 +38,7 @@ namespace
 
 	std::string_view Trim(std::string_view s)
 	{
+		// '\r' too: a CRLF file read on Linux keeps it at the end of every line.
 		constexpr std::string_view SPACE = " \t\r";
 
 		const size_t first = s.find_first_not_of(SPACE);
@@ -48,6 +49,9 @@ namespace
 		return s.substr(first, last - first + 1);
 	}
 
+	// from_chars: no locale, no exceptions, and the whole value must be 
+	// consumed, so "16abc" is rejected instead of silently read as 16.
+	// "nan" parses as a float but slips through std::clamp (every comparison is false): reject it here.
 	template<class T>
 	bool ParseNumber(std::string_view text, T& out)
 	{
@@ -62,7 +66,7 @@ namespace
 		return false;
 	}
 
-	// Parse one value into its member. Bad value keeps the default; out of range is clamped
+	// Parse one value into its member. Bad value keeps the default; out of range is clamped.
 	void Apply(Settings& s, const Field& field, std::string_view text, const std::string& file, int lineNumber)
 	{
 		std::visit([&](auto member)
@@ -98,7 +102,7 @@ namespace
 
 #ifndef __EMSCRIPTEN__
 	// Default file, generated from FIELDS so it always matches the struct's defaults.
-	// Desktop only: the web build's filesystem is in-memory and gone on reload, so a file there helps nobody
+	// Desktop only: the web build's filesystem is in-memory and gone on reload, so a file there helps nobody.
 	void WriteDefaults(const std::filesystem::path& path)
 	{
 		const Settings defaults;
@@ -137,7 +141,7 @@ Settings Settings::Load(const std::filesystem::path& path)
 		return s;
 	}
 
-	const std::string fileName = path.filename().string();	// For warnings: "config.ini:12: ..."
+	const std::string fileName = path.filename().string();	// for warnings: "config.ini:12: ..."
 
 	std::string line;
 	int lineNumber = 0;
@@ -145,7 +149,7 @@ Settings Settings::Load(const std::filesystem::path& path)
 	{
 		++lineNumber;
 
-		// Strip the comment first, so "fov = 90  # wider" works
+		// Strip the comment first, so "fov = 90  # wider" works.
 		std::string_view text = line;
 		text = Trim(text.substr(0, text.find('#')));
 		if (text.empty())

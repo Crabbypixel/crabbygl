@@ -1,4 +1,4 @@
-// Thread names: see the header comment in World.h
+// Thread names: see the header comment in World.h.
 #include "world/MeshScheduler.h"
 #include "world/ChunkMeshBuilder.h"
 
@@ -42,11 +42,11 @@ void MeshScheduler::Schedule(ChunkMap& chunks, glm::ivec2 playerChunk)
         return it != chunks.end() ? it->second.get() : nullptr;
         };
 
-    // Phase 1: Enqueue dirty chunks to mesh workers
+    // Phase 1: Enqueue dirty chunks to mesh workers.
     // There are two places where sorting chunks on player position is important: (1) Here in phase 1, and (2) in phase 2 (few lines down below)
     // (1) Sort chunks relative to player in this phase as we prioritize to mesh the chunks nearest to player to load closer chunks faster.
     // Collected and sorted BEFORE taking the locks: `chunks` and `dirty` are renderer-only, and while the
-    // locks are held no mesh worker can pop a job or release its guards
+    // locks are held no mesh worker can pop a job or release its guards.
     std::vector<glm::ivec2> chunksPosSortedToPlayer;
     chunksPosSortedToPlayer.reserve(chunks.size());
 
@@ -54,7 +54,7 @@ void MeshScheduler::Schedule(ChunkMap& chunks, glm::ivec2 playerChunk)
         if (c->dirty)
             chunksPosSortedToPlayer.push_back(pos);
 
-    // Sort relative to player
+    // Sort relative to player.
     std::sort(chunksPosSortedToPlayer.begin(), chunksPosSortedToPlayer.end(), [&](glm::ivec2 a, glm::ivec2 b) {
         const glm::ivec2 da = a - playerChunk, db = b - playerChunk;
         return da.x * da.x + da.y * da.y < db.x * db.x + db.y * db.y;
@@ -77,13 +77,13 @@ void MeshScheduler::Schedule(ChunkMap& chunks, glm::ivec2 playerChunk)
             if (m_chunkMeshUsageGuards.contains(chunkPos))
                 continue;
 
-            // Protect coord (and +8 neighbors) from unload/deletion later by the main thread
+            // Protect coord (and +8 neighbors) from unload/deletion later by the main thread.
             m_chunkMeshUsageGuards[chunkPos]++;
             for (auto& neighborPos : NEIGHBOR_OFFSETS)
-                ++m_chunkMeshUsageGuards[chunkPos + neighborPos];    // We check if this coord is present in worker thread, no need to check now
+                ++m_chunkMeshUsageGuards[chunkPos + neighborPos];    // we check if this coord is present in worker thread, no need to check now
 
-            // Do this to ensure the worker thread can access the chunk data without worrying about concurrent deletion by the main thread
-            // ChunkMeshBuilder reads neighbor chunks for face culling, AO and light at chunk borders
+            // Do this to ensure the worker thread can access the chunk data without worrying about concurrent deletion by the main thread.
+            // ChunkMeshBuilder reads neighbor chunks for face culling, AO and light at chunk borders.
             MeshJob job;
             job.coord = chunkPos;
             job.chunk = chunk;
@@ -103,7 +103,7 @@ void MeshScheduler::Schedule(ChunkMap& chunks, glm::ivec2 playerChunk)
     }
 
     // Wake up workers only if there's a job, if only one job was queued,
-    // notify one worker else notify all workers and pick up jobs
+    // notify one worker else notify all workers and pick up jobs.
     if (jobsPushed == 1)
         m_meshJobCV.notify_one();
     else if (jobsPushed > 1)
@@ -114,9 +114,9 @@ void MeshScheduler::Drain(glm::ivec2 playerChunk, MeshUploads& opaqueOut, MeshUp
 {
     // Phase 2: Drain mesh staging, move the meshes from the staging region to local main thread memory
     // (2) Sort chunks relative to player here as well since the relative ordering done by sorting last time might have changed
-    // now due to different mesh workers
+    // now due to different mesh workers.
     
-    // Drain the nearest chunks to player
+    // Drain the nearest chunks to player.
     auto drainNearest = [&](auto& staging, auto& out)
     {
         std::vector<glm::ivec2> ready;
@@ -125,7 +125,7 @@ void MeshScheduler::Drain(glm::ivec2 playerChunk, MeshUploads& opaqueOut, MeshUp
         for (auto& [c, _] : staging)
             ready.push_back(c);
 
-        // Everything staged is uploaded this frame, nearest first
+        // Everything staged is uploaded this frame, nearest first.
         std::sort(ready.begin(), ready.end(), [&](const glm::ivec2& a, const glm::ivec2& b) {
             const glm::ivec2 da = a - playerChunk, db = b - playerChunk;
             return da.x * da.x + da.y * da.y < db.x * db.x + db.y * db.y;
@@ -174,26 +174,26 @@ void MeshScheduler::MeshWorkerLoop()
     {
         // Contains information about chunk coord, pointers to 
         // current chunk and all its 8 neighbors 
-        // (no need to access map, this results in reduced hashing)
+        // (no need to access map, this results in reduced hashing).
 
-        // 1. Obtain chunk to mesh
+        // 1. Obtain chunk to mesh.
         MeshJob job;
         {
             std::unique_lock lock(m_meshJobMutex);
-            m_meshJobCV.wait(lock, [&] {          // Wake on a job or on shutdown
+            m_meshJobCV.wait(lock, [&] {          // wake on a job or on shutdown
                 return !m_meshJobQueue.empty() || m_shutdown;
                 });
 
-            // Exit on shutdown even with work left: a mesh that is never drawn needs no building
+            // Exit on shutdown even with work left: a mesh that is never drawn needs no building.
             if (m_shutdown)
                 break;
 
-            // Pop out a mesh job from the queue for further processing: generate mesh
+            // Pop out a mesh job from the queue for further processing: generate mesh.
             job = m_meshJobQueue.front();
             m_meshJobQueue.pop();
         }
 
-        // 2. Now chunk coord is owned, build the vertices
+        // 2. Now chunk coord is owned, build the vertices.
         {
             opaqueVerts.clear();
             waterVerts.clear();
@@ -213,7 +213,7 @@ void MeshScheduler::MeshWorkerLoop()
             }
         }
 
-        // 3. Push built vertices to staging
+        // 3. Push built vertices to staging.
         {
             std::lock_guard lock(m_meshStagingMutex);
 
@@ -227,7 +227,7 @@ void MeshScheduler::MeshWorkerLoop()
             m_waterMeshStaging[job.coord] = std::move(toStageWaterVerts);
         }
 
-        // 4. Decrement refcounts, so that the chunk can be unloaded (unguard now)
+        // 4. Decrement refcounts, so that the chunk can be unloaded (unguard now).
         {
             std::lock_guard lock(m_chunkMeshUsageGuardMutex);
 

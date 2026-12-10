@@ -15,14 +15,14 @@ class ChunkMeshBuilder
 public:
     ChunkMeshBuilder() = default;
 
-    // Non-copyable, non-movable
+    // Non-copyable, non-movable.
 	ChunkMeshBuilder(const ChunkMeshBuilder&) = delete;
 	ChunkMeshBuilder(ChunkMeshBuilder&&) = delete;
 	ChunkMeshBuilder& operator=(const ChunkMeshBuilder&) = delete;
 	ChunkMeshBuilder& operator=(ChunkMeshBuilder&&) = delete;
 
-    // Builds mesh for chunk, queries world for cross-chunk neighbors
-    // The pointers point to neighboring chunks, caching for performance (no need of map lookups)
+    // Builds mesh for chunk, queries world for cross-chunk neighbors.
+    // The pointers point to neighboring chunks, caching for performance (no need of map lookups).
     static void Build(
         const Chunk& chunk,
         const Chunk* nPX, const Chunk* nNX,
@@ -43,7 +43,7 @@ private:
         PosZ = 4,
         NegZ = 5
     };
-    using GridArray = std::array<std::array<FaceCell, CX>, CY>;     // For heap-allocating the 2D grid array
+    using GridArray = std::array<std::array<FaceCell, CX>, CY>;     // for heap-allocating the 2D grid array
 
     static void AddTranslucentFace(
         std::vector<Vertex>& verts,

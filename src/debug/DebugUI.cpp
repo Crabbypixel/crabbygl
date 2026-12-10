@@ -13,7 +13,7 @@
 void DebugUI::Init()
 {
 	// ImGui context + GLFW backend are created on the main thread (OpenGL_3D::Start);
-	// only the GL backend belongs here, where the context is current
+	// only the GL backend belongs here, where the context is current.
 #ifdef __EMSCRIPTEN__
 	ImGui_ImplOpenGL3_Init("#version 300 es");
 #else
@@ -28,12 +28,12 @@ void DebugUI::Shutdown()
 
 void DebugUI::NewFrame(float dt, int screenWidth, int screenHeight)
 {
-	// ImGui - new frame settings
+	// ImGui - new frame settings.
 	ImGui_ImplOpenGL3_NewFrame();
 	// Replaces ImGui_ImplGlfw_NewFrame() : it polls glfwGetCursorPos / glfwGetInputMode from this (non - main)
-	// thread, racing glfwPollEvents, all it provided is either already queued (input) or known here
+	// thread, racing glfwPollEvents, all it provided is either already queued (input) or known here.
 	ImGuiIO& io = ImGui::GetIO();
-	io.DisplaySize = ImVec2((float)screenWidth, (float)screenHeight);	// Window is non-resizable
+	io.DisplaySize = ImVec2((float)screenWidth, (float)screenHeight);	// window is non-resizable
 	io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;							// NewFrame asserts > 0
 	ImGui::NewFrame();
 }
@@ -74,7 +74,7 @@ void DebugUI::Draw(Game& game, Renderer& renderer, FrameProfiler& profiler)
 			solarAngle = 180.0f - solarAngle;
 		ImGui::Text("Solar angle: %.2f degrees", solarAngle);
 
-		// Offsets from the current block, not absolute coordinates
+		// Offsets from the current block, not absolute coordinates.
 		ImGui::InputInt("Offset X", &teleportX);
 		ImGui::InputInt("Offset Y", &teleportY);
 		ImGui::InputInt("Offset Z", &teleportZ);

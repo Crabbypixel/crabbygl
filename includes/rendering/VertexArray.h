@@ -10,7 +10,7 @@ private:
 public:
 	VertexArray() = default;
 
-	// Non-copyable, non-movable
+	// Non-copyable, non-movable.
 	VertexArray(const VertexArray&) = delete;
 	VertexArray(VertexArray&&) = delete;
 	VertexArray& operator=(const VertexArray&) = delete;

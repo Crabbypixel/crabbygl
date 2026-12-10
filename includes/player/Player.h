@@ -8,7 +8,7 @@ class Player
 public:
     Player() = default;
 
-    // Player is unique, immovable and non-copyable
+    // Player is unique, immovable and non-copyable.
     Player(const Player&) = delete;
     Player(Player&&) = delete;
     Player& operator=(const Player&) = delete;

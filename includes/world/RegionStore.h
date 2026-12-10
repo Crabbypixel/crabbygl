@@ -14,7 +14,7 @@
 #include <optional>
 
 // Stores opaque chunk blobs (ChunkCodec output) in region files of 32x32 chunks.
-// Knows nothing about blocks: it only maps chunk coord -> bytes
+// Knows nothing about blocks: it only maps chunk coord -> bytes.
 //
 // File  saves/region/r.<rx>.<rz>.cgr
 //   sector 0     prologue: "CGRG", u16 version, zero padding
@@ -37,21 +37,21 @@ public:
 	RegionStore(const RegionStore&) = delete;
 	RegionStore& operator=(const RegionStore&) = delete;
 
-	// nullopt = nothing usable on disk (never saved, broken region, I/O error): the caller generates
+	// nullopt = nothing usable on disk (never saved, broken region, I/O error): the caller generates.
 	[[nodiscard]] std::optional<std::vector<uint8_t>> Read(glm::ivec2 chunkPos);
 
-	// Copy-on-write store of one blob, a false return means IO error
+	// Copy-on-write store of one blob, a false return means IO error.
 	bool Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob);
 
 private:
-	// Represents the location of one saved chunk inside a region file
+	// Represents the location of one saved chunk inside a region file.
 	struct Entry
 	{
 		uint32_t firstSector = 0;		// sector number of where this encoded blob lies within the region file
 		uint32_t byteLength = 0;		// number of bytes occupied by encoded blob
 	};
 
-	// The in-memory representation of an open region file
+	// The in-memory representation of an open region file.
 	struct Region
 	{
 		std::fstream file;
@@ -67,16 +67,16 @@ private:
 	  * Ensure m_mutex is held before calling. */
 	Region* Get(glm::ivec2 region, bool create);
 
-	// Load a region file from disk into cache
+	// Load a region file from disk into cache.
 	bool Load(Region& r, const std::filesystem::path& path);
 	
-	// Removes the region with oldest timestamp in memory
+	// Removes the region with oldest timestamp in memory.
 	void EvictOldest();
 
-	// Merge 2 32-bit coords into one 64-bit int
+	// Merge 2 32-bit coords into one 64-bit int.
 	static uint64_t Key(glm::ivec2 v) noexcept { return (uint64_t(uint32_t(v.x)) << 32) | uint32_t(v.y); }
 	
-	// Return filename string for a given region coord
+	// Return filename string for a given region coord.
 	std::filesystem::path PathOf(glm::ivec2 region) const;
 
 	std::mutex m_mutex;

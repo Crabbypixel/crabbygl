@@ -23,7 +23,7 @@ void Shader::Load(const std::string& shaderPath)
 	const std::string source((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
 	bool isGeometryShaderPresent = source.find("#ifdef SHADER_GEOMETRY") != std::string::npos;
 
-	// #version must stay the first line, so the stage macro goes right after the header
+	// #version must stay the first line, so the stage macro goes right after the header.
 	const std::string vertexShader = GLSL_HEADER + "#define SHADER_VERTEX\n" + source;
 	const std::string fragmentShader = GLSL_HEADER + "#define SHADER_FRAGMENT\n" + source;
 	std::string geometryShader;
@@ -172,7 +172,7 @@ void Shader::SetIvec2(std::string_view name, int i1, int i2) noexcept
 	glUniform2i(GetUniformLocation(name), i1, i2);
 }
 
-// Private utility function - to get uniform location with caching
+// Private utility function - to get uniform location with caching.
 int Shader::GetUniformLocation(std::string_view name) noexcept
 {
 	auto it = m_uniformLocationCache.find(name);
@@ -181,7 +181,7 @@ int Shader::GetUniformLocation(std::string_view name) noexcept
 		return it->second;
 
 	// Miss: glGetUniformLocation needs a NUL-terminated string and a string_view isn't one.
-	// Build the std::string here only, once per name; it becomes the cache key
+	// Build the std::string here only, once per name; it becomes the cache key.
 	std::string key(name);
 	const int location = glGetUniformLocation(m_id, key.c_str());
 
@@ -192,7 +192,7 @@ int Shader::GetUniformLocation(std::string_view name) noexcept
 	return location;
 }
 
-// Private utility function - to compile vertex and fragment shader
+// Private utility function - to compile vertex and fragment shader.
 unsigned int Shader::CompileShader(unsigned int type, const std::string& source, const std::string& shaderPath)
 {
 	unsigned int shader = glCreateShader(type);

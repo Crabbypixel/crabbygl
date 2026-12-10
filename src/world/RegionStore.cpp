@@ -10,12 +10,12 @@
 
 namespace
 {
-    // File format identifier present in every starting sector of a region file, used for validation
+    // File format identifier present in every starting sector of a region file, used for validation.
 	constexpr char MAGIC[4] = { 'C', 'G', 'R', 'G' };
 
 	constexpr std::size_t HEADER_BYTES = RegionStore::FIRST_DATA_SECTOR * RegionStore::SECTOR;  // size of reserved header area
 
-    // Split a 32-bit integer into 4 bytes (in little-endian)
+    // Split a 32-bit integer into 4 bytes (in little-endian).
 	void Put32(uint8_t* p, uint32_t v)
 	{
 		p[0] = uint8_t(v);
@@ -24,13 +24,13 @@ namespace
 		p[3] = uint8_t(v >> 24);
 	}
 
-    // Reverse of Put32()
+    // Reverse of Put32().
 	uint32_t Get32(const uint8_t* p)
 	{
 		return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 	}
 
-    // Convert chunk coords to region coords
+    // Convert chunk coords to region coords.
     // Arithmetic right shift maps negative chunk coordinates to the correct
     // floor-divided region. Bitwise AND extracts the local coordinate in [0, 31].
     // For example, chunk coordinate -1 belongs to region -1, not region 0.
@@ -39,26 +39,26 @@ namespace
 		return { c.x >> RegionStore::REGION_SHIFT, c.y >> RegionStore::REGION_SHIFT };
 	}
     
-    // Extracts the chunk's local X and Z coordinates inside the 32×32 region
+    // Extracts the chunk's local X and Z coordinates inside the 32×32 region.
 	int IndexOf(glm::ivec2 c)   
 	{ 
 		return (c.y & (RegionStore::REGION_SIDE - 1)) * RegionStore::REGION_SIDE + (c.x & (RegionStore::REGION_SIDE - 1));
 	}
 
-    // Returns how many sectors are required for a blob
+    // Returns how many sectors are required for a blob.
 	size_t SectorsFor(size_t bytes)
 	{
 		return (bytes + RegionStore::SECTOR - 1) / RegionStore::SECTOR;
 	}
 
-    // Returns byte position of a particular chunk entry in the location table, each entry occupies 8 bytes
+    // Returns byte position of a particular chunk entry in the location table, each entry occupies 8 bytes.
 	std::streamoff TableOffset(int index)
 	{ 
 		return std::streamoff(RegionStore::SECTOR + size_t(index) * 8);
 	}
 
 	// Exactly "r.<int>.<int>". from_chars: no locale, no exceptions, and MSVC's /sdl (on in this
-	// project) doesn't reject it the way it rejects sscanf (C4996 as error)
+	// project) doesn't reject it the way it rejects sscanf (C4996 as error).
 	bool ParseRegionStem(const std::string& s, int& rx, int& rz)
 	{
         // File name should be in the format: 'r.<integer>.<integer>'.
@@ -66,7 +66,7 @@ namespace
 		if (s.size() < 5 || s[0] != 'r' || s[1] != '.')
 			return false;
 
-        // Parse first and second integers into rx and rz
+        // Parse first and second integers into rx and rz.
 		const char* end = s.data() + s.size();
 		const auto [p1, e1] = std::from_chars(s.data() + 2, end, rx);
 
@@ -80,11 +80,11 @@ namespace
 
 RegionStore::RegionStore(std::filesystem::path dir) : m_dir(std::move(dir))
 {
-    // Ensure directory exists, else create one
+    // Ensure directory exists, else create one.
 	std::error_code ec;
 	std::filesystem::create_directories(m_dir, ec);
 
-	// Scan existing files in the directory, insert into m_onDisk if it's a cgr file
+	// Scan existing files in the directory, insert into m_onDisk if it's a cgr file.
 	for (const auto& e : std::filesystem::directory_iterator(m_dir, ec))
 	{
 		if (e.path().extension() != ".cgr")
@@ -135,11 +135,11 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
 
     const size_t fileSectors = static_cast<std::size_t>(fileBytes) / SECTOR;    // a torn tail (partial sector) is ignored
 
-    // Mark first 3 sectors as reserved
+    // Mark first 3 sectors as reserved.
     r.used.assign(std::max<size_t>(fileSectors, FIRST_DATA_SECTOR), false);
     std::fill_n(r.used.begin(), FIRST_DATA_SECTOR, true);
 
-    // Iterate over all 1024 table entries
+    // Iterate over all 1024 table entries.
     for (int i = 0; i < ENTRIES; ++i)
     {
         Entry e{ Get32(&header[SECTOR + i * 8]), Get32(&header[SECTOR + i * 8 + 4]) };
@@ -148,13 +148,13 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
             continue;
 
         // Validate before trusting: an entry past EOF, inside the header, oversized or overlapping
-        // another entry is dropped (that chunk regenerates) instead of reading garbage later
+        // another entry is dropped (that chunk regenerates) instead of reading garbage later.
         const size_t n = SectorsFor(e.byteLength);
 
         bool ok = 
             e.firstSector >= FIRST_DATA_SECTOR &&           // chunk blob should not point to the reserved header
             e.byteLength > 0 &&                             // no empty blobs
-            e.byteLength <= ChunkCodec::MAX_BLOB_SIZE &&    // blob should not have an unreasonbly big size
+            e.byteLength <= ChunkCodec::MAX_BLOB_SIZE &&    // blob should not have an unreasonably big size
             size_t(e.firstSector) + n <= fileSectors;       // said allocation should lie entirely within physically complete sectors
         
         // Detect overlapping allocations
@@ -167,7 +167,7 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
             continue;
         }
 
-        // Mark valid sectors and retain the entry
+        // Mark valid sectors and retain the entry.
         for (size_t s = 0; s < n; ++s)
             r.used[e.firstSector + s] = true;
 
@@ -182,21 +182,21 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
 {
     const uint64_t key = Key(region);
 
-    // Check if region is already open - fast path
+    // Check if region is already open - fast path.
     if (auto it = m_open.find(key); it != m_open.end())
     {
         it->second->lastUse = ++m_clock;
         return it->second.get();
     }
 
-    // If not open, check if exists on disk
+    // If not open, check if exists on disk.
     const bool exists = m_onDisk.contains(key);
 
-    // If DNE and if creation is not allowed, just return
+    // If DNE and if creation is not allowed, just return.
     if (!exists && !create)
         return nullptr;                         // the common case for generated chunks: no syscall at all
 
-    // Here: DNE but creation is allowed, so create a region and return
+    // Here: DNE but creation is allowed, so create a region and return.
     
     // Construct the path 
     std::filesystem::path path = PathOf(region);
@@ -249,7 +249,7 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
         return nullptr;
     }
 
-    // Update LRU and insert into cache
+    // Update LRU and insert into cache.
     r->lastUse = ++m_clock;
     return m_open.emplace(key, std::move(r)).first->second.get();
 }
@@ -291,17 +291,17 @@ bool RegionStore::Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob)
 
     std::lock_guard lock(m_mutex);
 
-    // Lock and get the owning region
+    // Lock and get the owning region.
     Region* r = Get(RegionOf(chunkPos), true);
 
     if (!r || r->broken)
         return false;
 
-    // Find the old allocation index and its entry
+    // Find the old allocation index and its entry.
     const int index = IndexOf(chunkPos);
     const Entry old = r->table[index];
 
-    // Calculate the number of new sectors
+    // Calculate the number of new sectors.
     const size_t n = SectorsFor(blob.size());
 
     // Find a contiguous free allocation
@@ -317,11 +317,11 @@ bool RegionStore::Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob)
         }
     }
 
-    // If there isn't enough contiguous space in between, resize to fit
+    // If there isn't enough contiguous space in between, resize to fit.
     if (start + n > r->used.size())
         r->used.resize(start + n, false);   // append at EOF (start == old size, so the file has no gap)
 
-    // 1. Blob goes into free sectors, padded to whole sectors so EOF stays sector-aligned for the next append
+    // 1. Blob goes into free sectors, padded to whole sectors so EOF stays sector-aligned for the next append.
     static const std::array<char, SECTOR> ZERO_PADDING{};
     r->file.clear();
     r->file.seekp(std::streamoff(start) * std::streamoff(SECTOR));
@@ -329,10 +329,10 @@ bool RegionStore::Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob)
     r->file.write(ZERO_PADDING.data(), std::streamsize(n * SECTOR - blob.size()));
 
     // flush() = hand to the OS NOW, so the blob reaches the OS before the table entry that points at it.
-    // Without it both sit in the stream buffer and could reach the OS in any order
+    // Without it both sit in the stream buffer and could reach the OS in any order.
     r->file.flush();
 
-    // 2. Commit point: the 8-byte entry in the table
+    // 2. Commit point: the 8-byte entry in the table.
     uint8_t entry[8];
     Put32(entry, uint32_t(start));
     Put32(entry + 4, uint32_t(blob.size()));
@@ -350,19 +350,19 @@ bool RegionStore::Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob)
         return false;
     }
 
-    // 3. Only now is the old copy garbage
-    // Mark the newly added sectors used
+    // 3. Only now is the old copy garbage.
+    // Mark the newly added sectors used.
     for (std::size_t s = 0; s < n; ++s)
         r->used[start + s] = true;
 
     if (old.firstSector != 0)
     {
-        // Old sector exists, mark the sectors unused
+        // Old sector exists, mark the sectors unused.
         for (std::size_t s = 0; s < SectorsFor(old.byteLength); ++s)
             r->used[old.firstSector + s] = false;
     }
 
-    // Update the table to point to the newly allocated sector
+    // Update the table to point to the newly allocated sector.
     r->table[index] = { uint32_t(start), uint32_t(blob.size()) };
 
     return true;

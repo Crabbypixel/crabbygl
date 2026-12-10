@@ -1,4 +1,4 @@
-// stb_image is header-only everywhere else (UIRenderer): its implementation is compiled once, here
+// stb_image is header-only everywhere else (UIRenderer): its implementation is compiled once, here.
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb/stb_image.h"
 
@@ -11,7 +11,7 @@
 #include <stdexcept>
 
 // ----- Frustum Culling ------------------------------------------------
-// Calculate planes
+// Calculate planes.
 void Frustum::Extract(const glm::mat4& vp)
 {
     planes[0] = glm::vec4(vp[0][3] + vp[0][0], vp[1][3] + vp[1][0], vp[2][3] + vp[2][0], vp[3][3] + vp[3][0]); // left
@@ -56,7 +56,7 @@ void ChunkRenderer::LoadAtlasTexture(const char* path)
     int w, h, channels;
     unsigned char* data = stbi_load(path, &w, &h, &channels, 0);
 
-    // Without the block atlas every chunk renders black: making the game unplayable
+    // Without the block atlas every chunk renders black: making the game unplayable.
     if (!data)
         throw std::runtime_error(std::format("Block atlas load failed: {}", path));
 
@@ -89,7 +89,7 @@ void ChunkRenderer::AddChunk(glm::ivec2 coord)
 
 void ChunkRenderer::RemoveChunk(glm::ivec2 coord)
 {
-    // erase alone: ~ChunkMesh calls Destroy() and operator[] would first create a mesh that isn't there
+    // erase alone: ~ChunkMesh calls Destroy() and operator[] would first create a mesh that isn't there.
     m_chunkMeshes.erase(coord);
     m_waterMeshes.erase(coord);
 }
@@ -127,7 +127,7 @@ void ChunkRenderer::Draw(const glm::mat4& proj, const glm::mat4& view)
 
     m_chunkShader->Use();
 
-    // Bind textures once — shared across all chunk draw calls
+    // Bind textures once — shared across all chunk draw calls.
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, m_atlasTexture);
 
@@ -152,7 +152,7 @@ void ChunkRenderer::Draw(const glm::mat4& proj, const glm::mat4& view)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     // Since depth writes are off, blend order is now draw order: nearer water gets painted
-    // over farther water. Per chunk sort is enough because water-water faces are culled
+    // over farther water. Per chunk sort is enough because water-water faces are culled.
     const glm::vec3 camPos = glm::vec3(glm::inverse(view)[3]);
 
     m_waterDrawList.clear();

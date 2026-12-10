@@ -14,7 +14,7 @@ public:
 
 	VertexBuffer() = default;
 
-	// Non-copyable, non-movable
+	// Non-copyable, non-movable.
 	VertexBuffer(const VertexBuffer&) = delete;
 	VertexBuffer(VertexBuffer&&) = delete;
 	VertexBuffer& operator=(const VertexBuffer&) = delete;

@@ -20,7 +20,7 @@ private:
 public:
 	BufferLayout() : m_location{ 0 }, m_stride{ 0 } {}
 
-	// Non-copyable, non-movable
+	// Non-copyable, non-movable.
 	BufferLayout(const BufferLayout&) = delete;
 	BufferLayout(BufferLayout&&) = delete;
 	BufferLayout& operator=(const BufferLayout&) = delete;

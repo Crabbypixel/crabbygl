@@ -18,7 +18,7 @@ public:
 	Shader() = default;
 	~Shader();
 
-	// Non-copyable, non-movable
+	// Non-copyable, non-movable.
 	Shader(const Shader&) = delete;
 	Shader(Shader&&) = delete;
 	Shader& operator=(const Shader&) = delete;
@@ -50,7 +50,7 @@ public:
 
 private:
 	// Transparent hash (is_transparent + std::equal_to<>): find() takes the string_view as is,
-	// no std::string built per lookup (C++20 heterogeneous lookup)
+	// no std::string built per lookup (C++20 heterogeneous lookup).
 	struct StringHash
 	{
 		using is_transparent = void;
@@ -60,7 +60,7 @@ private:
 	unsigned int m_id = 0;
 	std::unordered_map<std::string, int, StringHash, std::equal_to<>> m_uniformLocationCache;
 
-	// Cached; warns once per missing name, on the first lookup (not every frame)
+	// Cached; warns once per missing name, on the first lookup (not every frame).
 	int GetUniformLocation(std::string_view name) noexcept;
 	unsigned int CompileShader(unsigned int type, const std::string& source, const std::string& shaderPath);
 };

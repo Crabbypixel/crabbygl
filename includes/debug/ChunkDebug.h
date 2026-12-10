@@ -10,7 +10,7 @@ class ChunkDebug
 public:
     ChunkDebug() = default;
 
-	// Disable copy and move semantics to prevent accidental copying of OpenGL resources
+	// Disable copy and move semantics to prevent accidental copying of OpenGL resources.
 	ChunkDebug(const ChunkDebug&) = delete;
 	ChunkDebug(ChunkDebug&&) = delete;
 	ChunkDebug& operator=(const ChunkDebug&) = delete;

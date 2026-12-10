@@ -1,6 +1,6 @@
 #pragma once
 
-// inline constexpr: one definition program-wide even if several .cpp files include this header
+// inline constexpr: one definition program-wide even if several .cpp files include this header.
 
 // Axes
 inline constexpr float line_vertices[] = {
@@ -25,7 +25,7 @@ inline constexpr float crosshairVertices[] = {
 	 0.0f,  0.01f
 };
 
-// Vertex attributes for a quad that fills the entire screen in Normalized Device Coordinates
+// Vertex attributes for a quad that fills the entire screen in Normalized Device Coordinates.
 inline constexpr float quadVertices[] = {
 	// positions   // texCoords
 	-1.0f,  1.0f,  0.0f, 1.0f,

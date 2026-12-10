@@ -27,34 +27,34 @@ class Renderer
 {
 public:
 	// Throws on a missing shader, texture or an incomplete framebuffer (caught in RendererThread).
-	// Creates the Matrices UBO into uboMatrices: OpenGL_3D owns that handle and deletes it after Destroy()
+	// Creates the Matrices UBO into uboMatrices: OpenGL_3D owns that handle and deletes it after Destroy().
 	Renderer(int screenWidth, int screenHeight, unsigned int& uboMatrices);
 	~Renderer();
 
-	// Owns GL objects: never copied
+	// Owns GL objects: never copied.
 	Renderer(const Renderer&) = delete;
 	Renderer& operator=(const Renderer&) = delete;
 
-	// World draws its chunks with this shader (World::SetChunkShader)
+	// World draws its chunks with this shader (World::SetChunkShader).
 	[[nodiscard]] Shader& ChunkShader() noexcept { return chunkMeshShader; }
 	[[nodiscard]] ChunkDebug& GetChunkDebug() noexcept { return chunkDebug; }
 
-	// Bind the off-screen framebuffer and clear it to the horizon color
+	// Bind the off-screen framebuffer and clear it to the horizon color.
 	void BeginFramebuffer(const DayNightCycle& dayCycle);
 
-	// Chunk shader uniforms, sky, sun & moon, world, chunk borders, axes
+	// Chunk shader uniforms, sky, sun & moon, world, chunk borders, axes.
 	void DrawWorld(Game& game, Camera& camera, const glm::mat4& projection);
 
-	// UI pass: crosshair and hotbar
+	// UI pass: crosshair and hotbar.
 	void BeginUI(const Inventory& inventory);
 
-	// Inventory screen + icons + hovered-slot highlight + the dragged item on top
+	// Inventory screen + icons + hovered-slot highlight + the dragged item on top.
 	void DrawInventory(const Inventory& inventory, float mouseX, float mouseY);
  
-	// End the UI pass and draw the framebuffer texture to the screen
+	// End the UI pass and draw the framebuffer texture to the screen.
 	void EndFramebuffer();
 
-	// Toggles (keys in Window, sliders in DebugUI)
+	// Toggles (keys in Window, sliders in DebugUI).
 	float minLight = 0.115f;
 	bool isAOEnabled = true;
 	bool shouldDrawAsWireframe = false;

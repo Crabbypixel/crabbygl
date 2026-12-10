@@ -13,16 +13,16 @@ namespace
 	constexpr glm::ivec3 DOWN{ 0, -1, 0 };
 	constexpr glm::ivec3 HORIZONTAL[4] = { { 1,0,0 },{ -1,0,0 },{ 0,0,1 },{ 0,0,-1 } };
 
-	// Water can move into these
+	// Water can move into these.
 	bool IsReplaceable(BlockType t) noexcept { return t == BlockType::AIR || IsCross(t); }
 
 	// A floor water can rest and spread, if water below is NOT a floor: flowing water
-	// sitting on water must not skate across the surface
+	// sitting on water must not skate across the surface.
 	bool BlocksFlow(BlockType t) noexcept { return !IsReplaceable(t) && !IsWater(t); }
 
 	bool IsSource(BlockType t) { return t == BlockType::WATER; }
 
-	// Returns 0 for source and falling, 1 to 7 for flowing water
+	// Returns 0 for source and falling, 1 to 7 for flowing water.
 	int FlowDistance(BlockType t) noexcept
 	{
 		if (t == BlockType::WATER || t == BlockType::WATER_FALLING)
@@ -36,7 +36,7 @@ namespace
 		return static_cast<BlockType>(static_cast<int>(BlockType::WATER_FLOWING_1) + dist - 1);
 	}
 
-	// Used for merging - prioritize the better-fed flowing water when two proposals hit the same cell
+	// Used for merging - prioritize the better-fed flowing water when two proposals hit the same cell.
 	int Strength(BlockType t)
 	{
 		if (t == BlockType::WATER) return 9;
@@ -51,11 +51,11 @@ namespace
 
 int WorldPhysics::Update(float dt)
 {
-	// After a long stall (expensive frame), simulate this many steps only
-	// This makes the world to briefly run slow instead of fast-forwarding or spiralling
+	// After a long stall (expensive frame), simulate this many steps only.
+	// This makes the world briefly run slow instead of fast-forwarding or spiralling.
 	static constexpr int MAX_TICKS_PER_FRAME = 5;
 
-	// Only report stalls of 1s+; shorter hitches are normal and would spam the log
+	// Only report stalls of 1s+; shorter hitches are normal and would spam the log.
 	static constexpr int SKIP_LOG_THRESHOLD = static_cast<int>(TICK_RATE);
 
 	m_accumulator += dt;
@@ -68,7 +68,7 @@ int WorldPhysics::Update(float dt)
 		++ticks;
 	}
 
-	// If dt becomes too large, the physics updates won't catch up (missed ticks) as we cap on max ticks one frame can run
+	// If dt becomes too large, the physics updates won't catch up (missed ticks) as we cap on max ticks one frame can run.
 	// So set accumulator to zero to skip those missed ticks, else things will spiral out of control.
 	if (m_accumulator >= TICK_DT)
 	{
@@ -97,10 +97,10 @@ void WorldPhysics::Tick()
 	++m_tickCount;
 
 	// Process each dirty block and determine if it needs to fall due to gravity, and if so, 
-	// update the world and mark any affected blocks as dirty for the next tick
+	// update the world and mark any affected blocks as dirty for the next tick.
 	for (const glm::ivec3& pos : m_dirtyBlocks)
 	{
-		// Get the block type at the current position
+		// Get the block type at the current position.
 		BlockType type = Read(pos);
 
 		// Check if gravity block
@@ -111,21 +111,21 @@ void WorldPhysics::Tick()
 		glm::ivec3 belowPos = { pos.x, pos.y - 1, pos.z };
 		BlockType belowType = Read(belowPos);
 
-		// If the block below is air, fall down else continue
+		// If the block below is air, fall down else continue.
 		if (belowType != BlockType::AIR && !IsWater(belowType))
 			continue;
 
-		// The below block is air, so move the gravity block down by one and mark the new position dirty for the next tick
+		// The below block is air, so move the gravity block down by one and mark the new position dirty for the next tick.
 		m_world->SetBlock(pos.x, pos.y, pos.z, BlockType::AIR);
 		m_world->SetBlock(belowPos.x, belowPos.y, belowPos.z, type);
 
-		// Falling blocks can trigger additional falling blocks above them on subsequent ticks
+		// Falling blocks can trigger additional falling blocks above them on subsequent ticks.
 		// Mark the source position dirty so the block above gets re-evaluated,
-		// and mark the block below the new position dirty for future gravity updates
+		// and mark the block below the new position dirty for future gravity updates.
 		m_nextDirtyBlocks.insert(pos + UP);
 		m_nextDirtyBlocks.insert(belowPos);
 
-		// Vacated cells can be flooded now, displaced water lost a cell
+		// Vacated cells can be flooded now, displaced water lost a cell.
 		DirtyWaterAround(pos);
 		DirtyWaterAround(belowPos);
 	}
@@ -161,7 +161,7 @@ BlockType WorldPhysics::Read(const glm::ivec3& p) const
 
 void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 {
-	// Renderer thread is the only writer, so unlocked reads of this chunk and its neighbors are race-free here
+	// Renderer thread is the only writer, so unlocked reads of this chunk and its neighbors are race-free here.
 	const int baseX = chunk.chunkPos.x * CX;
 	const int baseZ = chunk.chunkPos.y * CZ;
 	const glm::ivec2 c = chunk.chunkPos;
@@ -171,20 +171,20 @@ void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 	 * neighbor edited since generation can be out of balance. Waking at-rest water costs one full
 	 * evaluation per cell for nothing (thousands per ocean chunk), which was the tick spike on streaming.
 	 * INVARIANT: generator output must stay hydrostatically stable (e.g. caves below sea level must be
-	 * water-filled or sealed). Break it and generated chunks need the full wake again */
+	 * water-filled or sealed). Break it and generated chunks need the full wake again. */
 	auto mayFlow = [&](const glm::ivec2& nCoord)
 		{
 			const Chunk* n = m_world->GetChunk(nCoord.x * CX, nCoord.y * CZ);
 			return n && (n->fromDisk || n->modified);
 		};
 
-	// A face needs waking if either side may hold water that isn't at rest
+	// A face needs waking if either side may hold water that isn't at rest.
 	const bool wakeNX = chunk.fromDisk || mayFlow(c + glm::ivec2(-1, 0));
 	const bool wakePX = chunk.fromDisk || mayFlow(c + glm::ivec2(1, 0));
 	const bool wakeNZ = chunk.fromDisk || mayFlow(c + glm::ivec2(0, -1));
 	const bool wakePZ = chunk.fromDisk || mayFlow(c + glm::ivec2(0, 1));
 
-	// Disk chunks only: interior cells next to an opening; their border cells are always woken
+	// Disk chunks only: interior cells next to an opening; their border cells are always woken.
 	auto isOpenAround = [&](int x, int y, int z)
 		{
 			if (y > 0 && IsReplaceable(chunk.GetUnchecked(x, y - 1, z))) return true;
@@ -208,14 +208,14 @@ void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 					const bool onBorder = (x == 0 || x == CX - 1 || z == 0 || z == CZ - 1);
 
 					// Flowing water from disk keeps its level (it's in the id) but must re-verify its feed;
-					// stable cells cost one evaluation and drop out. Deep ocean sources are never touched
+					// stable cells cost one evaluation and drop out. Deep ocean sources are never touched.
 					if (!IsSource(t) || onBorder || isOpenAround(x, y, z))
 						m_nextWaterDirty.insert({ baseX + x, y, baseZ + z });
 				}
 	}
 	else if (wakeNX || wakePX || wakeNZ || wakePZ)
 	{
-		// Generated: interior is at rest, only faces touching a possibly-flowing neighbor matter
+		// Generated: interior is at rest, only faces touching a possibly-flowing neighbor matter.
 		for (int y = 0; y < CY; ++y)
 			for (int x = 0; x < CX; ++x)
 				for (int z = 0; z < CZ; ++z)
@@ -227,7 +227,7 @@ void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 				}
 	}
 
-	// Water in already-loaded neighbors that touches this chunk saw a wall (Read) until now
+	// Water in already-loaded neighbors that touches this chunk saw a wall (Read) until now.
 	auto wakeColumn = [&](const glm::ivec2& nCoord, int lx0, int lx1, int lz0, int lz1)
 		{
 			const Chunk* n = m_world->GetChunk(nCoord.x * CX, nCoord.y * CZ);
@@ -251,7 +251,7 @@ void WorldPhysics::OnChunkLoaded(const Chunk& chunk)
 
 void WorldPhysics::DirtyWaterAround(const glm::ivec3& p)
 {
-	// The cell itself (may be water) plus every neighbor that may flow into it or lost its feed
+	// The cell itself (may be water) plus every neighbor that may flow into it or lost its feed.
 	m_nextWaterDirty.insert(p);
 	m_nextWaterDirty.insert(p + UP);
 	m_nextWaterDirty.insert(p + DOWN);
@@ -270,22 +270,22 @@ bool WorldPhysics::SpreadSideways(const glm::ivec3& p, BlockType type) const
 {
 	const BlockType	below = Read(p + DOWN);
 
-	// Water that can fall down always falls, does not spread sideways
+	// Water that can fall down always falls, does not spread sideways.
 	if (IsReplaceable(below))
 		return false;
 
-	// Sources spread over anything, flowing/falling water over a real floor
+	// Sources spread over anything, flowing/falling water over a real floor.
 	return IsSource(type) || BlocksFlow(below);
 }
 
 void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) const
 {
 	// Flow only toward the nearest drop within DROP_SEARCH_RADIUS:
-	// if no drop is in reach, flow in every open direction
-	// One BFS over a small fixed grid, each cell tagged with which first step(s) reach it
+	// if no drop is in reach, flow in every open direction.
+	// One BFS over a small fixed grid, each cell tagged with which first step(s) reach it.
 
 	constexpr int R = DROP_SEARCH_RADIUS;
-	constexpr int W = 2 * R + 1;		// Grid centered on p: grid(R,R) == world p
+	constexpr int W = 2 * R + 1;		// grid centered on p: grid(R,R) == world p
 
 	uint8_t mask[W][W] = {};		// bit i = reachable on a shortest path whose first step is horizontal[i]
 	int8_t depth[W][W];				// -1 unvisited, -2 wall, else steps from p
@@ -300,7 +300,7 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 	glm::ivec2 frontier[W * W];
 	int frontierCount = 0;
 
-	// Depth 1: the four neighbors, each tagged with its own direction bit
+	// Depth 1: the four neighbors, each tagged with its own direction bit.
 	for (int i = 0; i < 4; ++i)
 	{
 		outDirs[i] = false;
@@ -315,9 +315,9 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 	}
 
 	if (frontierCount == 0)
-		return;		// Boxed in
+		return;		// boxed in
 
-	depth[R][R] = 0;	// Never route back through the origin
+	depth[R][R] = 0;	// never route back through the origin
 
 	uint8_t open = 0;
 	for (int k = 0; k < frontierCount; ++k)
@@ -325,7 +325,7 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 
 	for (int d = 1; d <= R && frontierCount > 0; ++d)
 	{
-		// Any drop at this depth? The union of their first steps is the answer
+		// Any drop at this depth? The union of their first steps is the answer.
 		uint8_t dropMask = 0;
 		for (int k = 0; k < frontierCount; ++k)
 		{
@@ -341,7 +341,7 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 			return;
 		}
 
-		// Expand to depth d + 1
+		// Expand to depth d + 1.
 		glm::ivec2 next[W * W];
 		int nextCount = 0;
 		for (int k = 0; k < frontierCount; ++k)
@@ -357,7 +357,7 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 				{
 					if (!passable(Read({ p.x + nx - R, p.y, p.z + nz - R })))
 					{
-						depth[nx][nz] = -2;		// Wall, don't re-read
+						depth[nx][nz] = -2;		// wall, don't re-read
 						continue;
 					}
 
@@ -365,7 +365,7 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 					next[nextCount++] = { nx, nz };
 				}
 
-				// Equal-length paths from different first steps both count
+				// Equal-length paths from different first steps both count.
 				if (depth[nx][nz] == d + 1)
 					mask[nx][nz] |= mask[g.x][g.y];
 			}
@@ -376,7 +376,7 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 		frontierCount = nextCount;
 	}
 
-	// No drop in reach: spread everywhere open
+	// No drop in reach: spread everywhere open.
 	for (int i = 0; i < 4; ++i)
 		outDirs[i] = (open >> i) & 1u;
 }
@@ -386,14 +386,14 @@ void WorldPhysics::ComputeOutflow(const glm::ivec3& p, BlockType state)
 	const glm::ivec3 belowPos = p + DOWN;
 	const BlockType	belowBlock = Read(belowPos);
 
-	// Falling has a priority and excludes sideways spread: a source on a ledge makes waterfall, not spread
+	// Falling has a priority and excludes sideways spread: a source on a ledge makes waterfall, not spread.
 	if (IsReplaceable(belowBlock))
 	{
 		ProposeWrite(belowPos, BlockType::WATER_FALLING);
 		return;
 	}
 
-	// If doesn't spread sideways, return
+	// If it doesn't spread sideways, return.
 	if (!SpreadSideways(p, state))
 		return;
 
@@ -413,7 +413,7 @@ void WorldPhysics::ComputeOutflow(const glm::ivec3& p, BlockType state)
 		const glm::ivec3 n = p + HORIZONTAL[i];
 		const BlockType t = Read(n);
 
-		// Upgrade weaker flowing water if a stronger one exists, a second source can raise this flow
+		// Upgrade weaker flowing water if a stronger one exists, a second source can raise this flow.
 		const bool isFlowWeaker = IsWater(t) && !IsSource(t) && t != BlockType::WATER_FALLING && FlowDistance(t) > nextFlow;
 		if (IsReplaceable(t) || isFlowWeaker)
 			ProposeWrite(n, nextWaterFlow);
@@ -423,28 +423,28 @@ void WorldPhysics::ComputeOutflow(const glm::ivec3& p, BlockType state)
 void WorldPhysics::TickWater()
 {
 	// Swap first: everything collected since the last step is this step's work, and anything this step 
-	// dirties lands in the fresh set for the next step, similar to sand/gravel physics
+	// dirties lands in the fresh set for the next step, similar to sand/gravel physics.
 	std::swap(m_waterDirty, m_nextWaterDirty);
 	m_nextWaterDirty.clear();
 
-	// Phase 1: Evaulate against pre-step world, no writes here
+	// Phase 1: Evaluate against pre-step world, no writes here.
 	for (const glm::ivec3& pos : m_waterDirty)
 	{
 		const BlockType currentCell = Read(pos);
-		if (!IsWater(currentCell))		// Air cells get water through their neighbors' outflow
+		if (!IsWater(currentCell))		// air cells get water through their neighbors' outflow
 			continue;
 
-		// Sources are fixed, everything else re-derives its state from its neighbors
+		// Sources are fixed, everything else re-derives its state from its neighbors.
 		const BlockType	state = IsSource(currentCell) ? currentCell : ComputeWaterState(pos);
 		if (state != currentCell)
-			ProposeWrite(pos, state);		// May be air, loses to any neighbor feeding this cell
+			ProposeWrite(pos, state);		// may be air, loses to any neighbor feeding this cell
 
 		if (state != BlockType::AIR)
-			ComputeOutflow(pos, state);		// Push from the NEW state, so a weakening cell pushes weaker water
+			ComputeOutflow(pos, state);		// push from the NEW state, so a weakening cell pushes weaker water
 	}
 	m_waterDirty.clear();
 
-	// Phase 2: Apply merged writes
+	// Phase 2: Apply merged writes.
 	for (const auto& [pos, type] : m_waterWrites)
 	{
 		if (!m_world->GetChunk(pos.x, pos.z))
@@ -455,14 +455,14 @@ void WorldPhysics::TickWater()
 
 		m_world->SetBlock(pos.x, pos.y, pos.z, type);
 		DirtyWaterAround(pos);
-		m_nextDirtyBlocks.insert(pos + UP);			// For sand/gravel resting on a cell that just turned air or water
+		m_nextDirtyBlocks.insert(pos + UP);			// for sand/gravel resting on a cell that just turned air or water
 	}
 	m_waterWrites.clear();
 }
 
 BlockType WorldPhysics::ComputeWaterState(const glm::ivec3& p) const
 {
-	/* Works using pull model: A non-source cell is whatever the neighbors can sustain.
+	/* Works using a pull model: a non-source cell is whatever the neighbors can sustain.
 	*  Removing a source therefore drains its flow one step at a time with no BFS, and
 	*  two sources feeding one cell never fight, it is already resolved previously.
 	* */
@@ -481,7 +481,7 @@ BlockType WorldPhysics::ComputeWaterState(const glm::ivec3& p) const
 			++adjacentSources;
 
 		// Only neighbors that actually spread sideways can feel this cell: a neighbor that is
-		// falling through air or flowing on top of water doesn't push water out to its sides
+		// falling through air or flowing on top of water doesn't push water out to its sides.
 		if (IsWater(t) && SpreadSideways(n, t))
 			best = std::min(best, FlowDistance(t));
 	}

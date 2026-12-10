@@ -29,7 +29,7 @@ RaycastHit RaycastDDA(const glm::vec3& origin, const glm::vec3& direction, const
 
 	glm::vec3 absInvDir = glm::abs(invDir);
 
-	// Distance to the first block boundary
+	// Distance to the first block boundary.
 	glm::vec3 tMax{ 0 };
 
 	tMax.x = (step.x > 0 ? (currentBlock.x + 1.0f - start.x) : (start.x - currentBlock.x)) * absInvDir.x;
@@ -55,7 +55,7 @@ RaycastHit RaycastDDA(const glm::vec3& origin, const glm::vec3& direction, const
 			return result;
 		}
 
-		// Advance along the smallest axis -> next block
+		// Advance along the smallest axis -> next block.
 		if (tMax.x <= tMax.y && tMax.x <= tMax.z)
 		{
 			currentBlock.x += step.x;

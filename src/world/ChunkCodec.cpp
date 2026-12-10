@@ -7,11 +7,11 @@
 namespace
 {
 	// Run = [u8 type][u16 length - 1]. Storing length-1 lets one run cover the whole
-    // 65536-block chunk (an all-air chunk is 3 bytes) without widening to u32
+    // 65536-block chunk (an all-air chunk is 3 bytes) without widening to u32.
     constexpr size_t RUN_SIZE = 3;
     constexpr size_t MAX_RUN = 65536;
 
-    // Table built at compile time; no init-order or thread-safety questions at runtime    
+    // Table built at compile time; no init-order or thread-safety questions at runtime.    
     constexpr std::array<uint32_t, 256> CRC_TABLE = []
     {
         std::array<uint32_t, 256> t{};
@@ -25,10 +25,10 @@ namespace
         return t;
     }();
 
-    // Writes a 16-bit integer into 2 consecutive bytes in little-endian
+    // Writes a 16-bit integer into 2 consecutive bytes in little-endian.
     void Put16(std::vector<uint8_t>& o, uint16_t v) { o.push_back(uint8_t(v)); o.push_back(uint8_t(v >> 8)); }
 
-    // Writes a 32-bit integer into four consecutive bytes in little-endian
+    // Writes a 32-bit integer into four consecutive bytes in little-endian.
     void Put32(uint8_t* p, uint32_t v)
     { 
         p[0] = uint8_t(v);
@@ -37,10 +37,10 @@ namespace
         p[3] = uint8_t(v >> 24);
     }
 
-    // Gets a 16-bit integer from 2 consecutive bytes in little-endian
+    // Gets a 16-bit integer from 2 consecutive bytes in little-endian.
     uint16_t Get16(const uint8_t* p) { return uint16_t(p[0] | (p[1] << 8)); }
 
-    // Gets a 32-bit integer from 4 consecutive bytes in little-endian
+    // Gets a 32-bit integer from 4 consecutive bytes in little-endian.
     uint32_t Get32(const uint8_t* p) { return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24); }
 }
 
@@ -59,7 +59,7 @@ std::vector<uint8_t> ChunkCodec::Encode(const Blocks& blocks)
     out.resize(HEADER_SIZE, 0);         // header filled in last, once CRC/length are known
 
     // Array is YXZ, so runs follow Z rows, then X, then Y layers:
-    // whole air layers above the terrain collapse into a single run
+    // whole air layers above the terrain collapse into a single run.
     size_t i = 0;
     while (i < blocks.size())
     {
@@ -73,7 +73,7 @@ std::vector<uint8_t> ChunkCodec::Encode(const Blocks& blocks)
         i = j;
     }
 
-    /* First 4 bytes contains the header
+    /* First 4 bytes contain the header:
     *  Byte 0: Codec
     *  Byte 1-3: Reserved, currently zero
     *  Byte 4-7: CRC32 checksum of payload
@@ -89,7 +89,7 @@ std::vector<uint8_t> ChunkCodec::Encode(const Blocks& blocks)
 
 std::expected<void, std::string_view> ChunkCodec::Decode(std::span<const uint8_t> blob, Blocks& out)
 {
-    // Span carries pointer + size together: the two cannot be passed out of step
+    // Span carries pointer + size together: the two cannot be passed out of step.
     const uint8_t* data = blob.data();
     const std::size_t size = blob.size();
 
@@ -97,7 +97,7 @@ std::expected<void, std::string_view> ChunkCodec::Decode(std::span<const uint8_t
         return std::unexpected("shorter than header");
 
     // Reserved bytes must be zero: a future format gets a new codec id instead of
-    // silently reusing these, so an old build never misreads a newer blob
+    // silently reusing these, so an old build never misreads a newer blob.
     if (data[0] != CODEC_RLE || data[1] != 0 || data[2] != 0 || data[3] != 0)
         return std::unexpected("unknown codec or reserved bytes set");
 
@@ -114,7 +114,7 @@ std::expected<void, std::string_view> ChunkCodec::Decode(std::span<const uint8_t
     // Pass 1: validate everything without writing. A valid CRC only proves the bytes
     // are what WE wrote - a bug or an old enum layout could still produce a bad id.
     // Two passes instead of a scratch array: a 64 KiB local would blow the 64 KiB
-    // default pthread stack on Emscripten
+    // default pthread stack on Emscripten.
     constexpr uint8_t TYPE_LIMIT = static_cast<uint8_t>(BlockType::MAX_VALUE);
     size_t total = 0;
     for (size_t p = 0; p < payloadLen; p += RUN_SIZE)
@@ -130,7 +130,7 @@ std::expected<void, std::string_view> ChunkCodec::Decode(std::span<const uint8_t
     if (total != CHUNK_VOLUME)                  // short chunk = junk tail; reject, don't half-fill
         return std::unexpected("runs short of chunk volume");
 
-    // Pass 2: write, cannot fail now
+    // Pass 2: write, cannot fail now.
     size_t i = 0;
     for (size_t p = 0; p < payloadLen; p += RUN_SIZE)
     {

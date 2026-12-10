@@ -37,19 +37,19 @@ public:
 	void RequestStop();		// the worker still writes everything queued before it exits
 	void Join();
 
-	// snapshot + clear unsaved + enqueue
+	// Snapshot + clear unsaved + enqueue.
 	void QueueSave(Chunk& chunk);
 
-	// Every autosave interval, queue a save for every chunk with unsaved edits (render thread)
+	// Every autosave interval, queue a save for every chunk with unsaved edits (render thread).
 	void AutosaveTick(ChunkMap& chunks);
 
-	// Shutdown: write every unsaved chunk directly. Workers must already be joined
+	// Shutdown: write every unsaved chunk directly. Workers must already be joined.
 	void SaveAllNow(ChunkMap& chunks);
 
-	// Disk IO: Used by load workers. False = never saved or rejected: the caller generates the chunk
+	// Disk IO: Used by load workers. False = never saved or rejected: the caller generates the chunk.
 	[[nodiscard]] bool LoadFromDisk(Chunk& chunk, glm::ivec2 coord);
 
-	// Copy, so the caller's view loop runs without holding the save mutex
+	// Copy, so the caller's view loop runs without holding the save mutex.
 	[[nodiscard]] std::unordered_map<glm::ivec2, int, IVec2Hash> SavesInFlight();
 
 	// For profiler
@@ -58,11 +58,11 @@ public:
 private:
     // -------- Save worker --------
     // Region files under saves/region, written by the save worker (and by UnloadChunks at shutdown,
-    // after the workers are joined); read by load workers. Its own mutex makes that safe
+    // after the workers are joined); read by load workers. Its own mutex makes that safe.
     RegionStore m_regions;
 
     // A save job is a snapshot of the blocks, not the chunk: the chunk can stay in the map
-    // (autosave) or be destroyed right away (unload) while the worker encodes the copy
+    // (autosave) or be destroyed right away (unload) while the worker encodes the copy.
     struct SaveJob
     {
         glm::ivec2 coord;
@@ -78,21 +78,21 @@ private:
     // loading a chunk because the loaded chunk must have the saves of the two snapshots previously queued.
     std::unordered_map<glm::ivec2, int, IVec2Hash> m_savesInFlight;
 
-    // Global atomic shutdown flag for workers to exit
-    // Set under m_chunkSaveMutex, so the worker can't miss it between its check and its wait
+    // Global atomic shutdown flag for workers to exit.
+    // Set under m_chunkSaveMutex, so the worker can't miss it between its check and its wait.
     std::atomic<bool> m_shutdown{ false };
 
-    // Encode + store. Save worker, or the render thread at shutdown after workers are joined
+    // Encode + store. Save worker, or the render thread at shutdown after workers are joined.
     bool WriteBlocks(glm::ivec2 coord, const BlockArray& blocks);
 
-    // Autosave: renderer thread only
+    // Autosave: renderer thread only.
     static constexpr std::chrono::seconds AUTOSAVE_INTERVAL{ 30 };
     std::chrono::steady_clock::time_point m_lastAutosave = std::chrono::steady_clock::now();
 
-    // Use a single thread for saving chunks to disk
+    // Use a single thread for saving chunks to disk.
     std::thread m_chunkSaveWorker;
     void SaveWorkerLoop();
 
-    // For profiling. Owned by World (the profiler drains every sink from one array)
+    // For profiling. Owned by World (the profiler drains every sink from one array).
     SampleSink& m_saveSink;
 };

@@ -60,7 +60,7 @@ void ChunkDebug::DrawChunkBoundary(const glm::vec3& playerPos)
         glBindVertexArray(0);
     }
 
-    // Update verts every frame (player moves)
+    // Update verts every frame (player moves).
     glBindBuffer(GL_ARRAY_BUFFER, m_boxVBO);
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
     glBindBuffer(GL_ARRAY_BUFFER, 0);

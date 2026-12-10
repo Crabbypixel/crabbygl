@@ -26,7 +26,7 @@ namespace
 	/* OpenGL debug output (GL 4.3 core / GL_KHR_debug), debug builds on desktop only.
 	 * glad was generated for 3.3 with no extensions, so the one function and the enums it needs are
 	 * declared here and the function is loaded by hand. Enum names differ from the GL_ ones on purpose:
-	 * a later glad with KHR_debug would define those as macros and clash */
+	 * a later glad with KHR_debug would define those as macros and clash. */
 	using DebugProc = void (APIENTRY*)(GLenum source, GLenum type, GLuint id, GLenum severity,
 		GLsizei length, const GLchar* message, const void* userParam);
 	using DebugMessageCallbackFn = void (APIENTRY*)(DebugProc callback, const void* userParam);
@@ -39,7 +39,7 @@ namespace
 
 	void APIENTRY OnGLDebugMessage(GLenum, GLenum, GLuint id, GLenum severity, GLsizei, const GLchar* message, const void*)
 	{
-		// Notifications are driver chatter (buffer placement, shader recompiles), not problems
+		// Notifications are driver chatter (buffer placement, shader recompiles), not problems.
 		if (severity == DEBUG_SEVERITY_NOTIFICATION)
 			return;
 
@@ -49,7 +49,7 @@ namespace
 			Log::Warn("GL [{}]: {}", id, message);
 	}
 
-	// Call with the context current, after glad is loaded
+	// Call with the context current, after glad is loaded.
 	void EnableGLDebugOutput()
 	{
 		GLint flags = 0;
@@ -65,7 +65,7 @@ namespace
 		glEnable(DEBUG_OUTPUT);
 
 		// Synchronous: the callback runs inside the failing GL call, on the calling thread, so a
-		// breakpoint in OnGLDebugMessage shows the exact call site in the stack
+		// breakpoint in OnGLDebugMessage shows the exact call site in the stack.
 		glEnable(DEBUG_OUTPUT_SYNCHRONOUS);
 		setCallback(OnGLDebugMessage, nullptr);
 	}
@@ -74,12 +74,12 @@ namespace
 
 void OpenGL_3D::RendererThread()
 {
-	// We want the OpenGL context to be in the renderer thread (important!)
+	// We want the OpenGL context to be in the renderer thread (important!).
 	glfwMakeContextCurrent(window);
 
 	/* The one place renderer-thread exceptions are caught (startup failures: shader, asset, framebuffer).
 	 * An exception can't cross a thread on its own (escaping a thread function = std::terminate), so it
-	 * is stored here and rethrown by Start() on the main thread after the join, for main() to report */
+	 * is stored here and rethrown by Start() on the main thread after the join, for main() to report. */
 	try
 	{
 		if(!Setup())
@@ -100,7 +100,7 @@ void OpenGL_3D::RendererThread()
 	// Update projection matrix
 	UpdateProjectionMatrix();
 
-	// Run as fast as possible. Setup() completed, so a throw here still runs Destroy() below (saves)
+	// Run as fast as possible. Setup() completed, so a throw here still runs Destroy() below (saves).
 	Log::Info("Started");
 	try
 	{
@@ -116,14 +116,14 @@ void OpenGL_3D::RendererThread()
 	// Calls derived virtual function
 	Destroy();
 
-	// Not in destructor since by then the context is dead
+	// Not in destructor since by then the context is dead.
 	glDeleteBuffers(1, &uboMatrices);
 
-	// Give the window context back to the main thread
+	// Give the window context back to the main thread.
 	glfwMakeContextCurrent(nullptr);
 }
 
-// Runs every frame
+// Runs every frame.
 bool OpenGL_3D::Frame()
 {
 	// FPS calculation
@@ -135,26 +135,26 @@ bool OpenGL_3D::Frame()
 	timeSinceStart += fElapsedTime;
 
 	// Capture mouse positions into a per-frame stable snapshot and query from this
-	// GetMousePosX() and GetMousePosY() return this stable snapshot
+	// GetMousePosX() and GetMousePosY() return this stable snapshot.
 	m_mousePosXFrame = m_mousePosX.load(std::memory_order_relaxed);
 	m_mousePosYFrame = m_mousePosY.load(std::memory_order_relaxed);
 
-	// Capture scroll atomic once per frame into a stable snapshot
-	// This also resets the atomic to 0, so the main thread can update it for the next frame without worrying about synchronization
+	// Capture scroll atomic once per frame into a stable snapshot.
+	// This also resets the atomic to 0, so the main thread can update it for the next frame without worrying about synchronization.
 	m_mouseScrollFrame = m_mouseScroll.exchange(0, std::memory_order_relaxed);
 
-	// Capture key buffer to thread-local key buffer
+	// Capture key buffer to thread-local key buffer.
 	bool localKeyRaw[MAX_KEYS];
 	{
 		std::lock_guard lock(m_keyMutex);
 		std::memcpy(localKeyRaw, m_keyRaw, sizeof(m_keyRaw));
 	}
 
-	// Update key and mouse states on each frame, they may be used later by the programmer
-	// 1. Update key states
+	// Update key and mouse states on each frame, they may be used later by the programmer.
+	// 1. Update key states.
 	for (int i = 0; i < MAX_KEYS; ++i)
 	{
-		m_keyNewState[i] = localKeyRaw[i];		// Use the raw state (captured by the main thread callback)
+		m_keyNewState[i] = localKeyRaw[i];		// use the raw state (captured by the main thread callback)
 
 		m_keys[i].pressed = false;
 		m_keys[i].released = false;
@@ -176,10 +176,10 @@ bool OpenGL_3D::Frame()
 		m_keyOldState[i] = m_keyNewState[i];
 	}
 
-	// 2. Update mouse states
+	// 2. Update mouse states.
 	for (int i = 0; i < MAX_MOUSE_BUTTONS; ++i)
 	{
-		// Drain the atomic button held states into the new state array for processing
+		// Drain the atomic button held states into the new state array for processing.
 		m_mouseNewState[i] = m_bMouseButtonHeld[i].load(std::memory_order_relaxed);
 
 		m_mouse[i].pressed = false;
@@ -227,11 +227,11 @@ bool OpenGL_3D::Frame()
 		m_bIsRunning = false;
 	}
 
-	// Control inputs - Change Projection and View matrices & handle keyboard inputs
+	// Control inputs - Change Projection and View matrices & handle keyboard inputs.
 	UpdateCameraControls(fElapsedTime);
 
 	// Swap buffers, this GLFW function is thread-safe to call from renderer thread
-	// web: no-op, the browser presents when the rAF callback returns
+	// Web: no-op, the browser presents when the rAF callback returns.
 	glfwSwapBuffers(window);
 
 	return m_bIsRunning;
@@ -248,7 +248,7 @@ void OpenGL_3D::UpdateCameraControls(float fElapsedTime)
 			UpdateProjectionMatrix();
 		}
 
-		// Zoom out if the 'C' key is released
+		// Zoom out if the 'C' key is released.
 		else if (GetKey('C').released)
 		{
 			fov = defaultFov;
@@ -259,7 +259,7 @@ void OpenGL_3D::UpdateCameraControls(float fElapsedTime)
 		camera.ProcessMouse(GetMousePosX(), GetMousePosY(), ScreenWidth(), ScreenHeight(), firstMouse.load(std::memory_order_relaxed));
 	}
 
-	// If both camera updates and pause are disabled, use the last mouse position to update the view matrix, so that the camera doesn't "jump" when resuming
+	// If both camera updates and pause are disabled, use the last mouse position to update the view matrix, so that the camera doesn't "jump" when resuming.
 	if (!shouldUpdateCamera && !paused)
 		camera.ProcessMouse(camera.lastX, camera.lastY, ScreenWidth(), ScreenHeight(), firstMouse.load(std::memory_order_relaxed));
 
@@ -287,8 +287,8 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, b
 	m_width = width;
 	m_height = height;
 
-	// Initialize GLFW and initialize OpenGL to version 3.3
-	// Without this GLFW failures are silent; the reason (no display, no matching GL visual, ...) is only reported here
+	// Initialize GLFW and initialize OpenGL to version 3.3.
+	// Without this GLFW failures are silent; the reason (no display, no matching GL visual, ...) is only reported here.
 	glfwSetErrorCallback([](int code, const char* desc) { Log::Error("GLFW error {}: {}", code, desc); });
 	if (!glfwInit())
 		Error("glfwInit failed");
@@ -308,7 +308,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, b
 	glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);
 
 #if !defined(__EMSCRIPTEN__) && !defined(NDEBUG)
-	// Debug builds: ask for a debug context so the driver reports errors through the callback (EnableGLDebugOutput)
+	// Debug builds: ask for a debug context so the driver reports errors through the callback (EnableGLDebugOutput).
 	glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
 #endif
 
@@ -321,13 +321,13 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, b
 	// Set window position on screen
 	glfwSetWindowPos(window, 360, 75);
 
-	// Make the GL context current on this thread
+	// Make the GL context current on this thread.
 	glfwMakeContextCurrent(window);
 
 	// Disable cursor
 	glfwSetCursorPos(window, m_width / 2.0f, m_height / 2.0f);
 
-	// vsync off = uncapped frame rate for profiling (config.ini)
+	// vsync off = uncapped frame rate for profiling (config.ini).
 #ifndef __EMSCRIPTEN__
 	// Web: frame pacing is requestAnimationFrame (set by emscripten_set_main_loop);
 	// calling this before the main loop exists only logs a warning.
@@ -342,16 +342,16 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, b
 #endif
 #endif
 
-	// Set viewport and callback function when window gets resized 
+	// Set viewport and callback function when window gets resized. 
 	glViewport(0, 0, m_width, m_height);
 
 	// Enable z-buffer
-	glEnable(GL_DEPTH_TEST);          // Enable depth testing
+	glEnable(GL_DEPTH_TEST);          // enable depth testing
 	glDepthFunc(GL_LESS);
 
 	// Make the image loading library flip textures on load by default since 
 	// OpenGL's texture coordinate system has the y-axis going 
-	// upwards, while images usually have it downwards
+	// upwards, while images usually have it downwards.
 	stbi_set_flip_vertically_on_load(true);
 
 	// Display GPU info
@@ -362,8 +362,8 @@ void OpenGL_3D::Start()
 {
 	m_bIsRunning = true;
 
-	// Will be transferred to the renderer thread, so that the callbacks can access the OpenGL_3D instance
-	// For now the main thread will handle the callbacks to initialize the mouse position and scroll wheel until the renderer thread is ready to take over
+	// Will be transferred to the renderer thread, so that the callbacks can access the OpenGL_3D instance.
+	// For now the main thread will handle the callbacks to initialize the mouse position and scroll wheel until the renderer thread is ready to take over.
 	glfwSetWindowUserPointer(window, this);
 
 	// Set callbacks
@@ -374,7 +374,7 @@ void OpenGL_3D::Start()
 	glfwSetCharCallback(window, char_callback);
 	glfwSetWindowFocusCallback(window, focus_callback);
 
-	/* ImGui platform backend lives on the main thread : Init / Shutdown call GLFW functions that are
+	/* ImGui platform backend lives on the main thread: Init / Shutdown call GLFW functions that are
 	 * main-thread-only (error callback, cursor creation). install_callbacks=false: our callbacks
 	 * above queue events instead (see DrainUiEvents). Renderer thread still owns the GL backend.
 	 */
@@ -419,7 +419,7 @@ void OpenGL_3D::Start()
 	emscripten_set_main_loop_arg(&OpenGL_3D::WebTick, this, 0, true);
 #else
 
-	// Make the window context null before calling the renderer thread
+	// Make the window context null before calling the renderer thread.
 	glfwMakeContextCurrent(nullptr);
 
 	// Start the renderer
@@ -428,22 +428,22 @@ void OpenGL_3D::Start()
 	m_lastCursorVisible = m_cursorVisible.load(std::memory_order_relaxed);
 	ApplyCursorMode(m_lastCursorVisible);
 
-	// While the renderer thread is running, the main thread handles poll events
+	// While the renderer thread is running, the main thread handles poll events.
 	while (m_bIsRunning)
 		MainThreadTick();
 
-	// Wait until the renderer thread exits
+	// Wait until the renderer thread exits.
 	if (rendererThread.joinable())
 		rendererThread.join();
 
 	// Cleanup functions
-	// Renderer has shut down the GL backend (Destroy) before exiting
+	// Renderer has shut down the GL backend (Destroy) before exiting.
 	ImGui::DestroyContext();
 
 	glfwDestroyWindow(window);
 	glfwTerminate();
 
-	// join() above makes the renderer's write to m_rendererError visible here
+	// join() above makes the renderer's write to m_rendererError visible here.
 	if (m_rendererError)
 		std::rethrow_exception(m_rendererError);
 #endif
@@ -483,7 +483,7 @@ void OpenGL_3D::MainThreadTick()
 	}
 #endif
 
-	// Only change when a state mutation occurs
+	// Only change when a state mutation occurs.
 	bool currentCursorVisible = m_cursorVisible.load(std::memory_order_relaxed);
 	if (currentCursorVisible != m_lastCursorVisible)
 	{
@@ -492,7 +492,7 @@ void OpenGL_3D::MainThreadTick()
 	}
 
 #ifndef __EMSCRIPTEN__
-	// Initiate shutdown when window is closed
+	// Initiate shutdown when window is closed.
 	if (glfwWindowShouldClose(window))
 		m_bIsRunning = false;
 #endif
@@ -504,7 +504,7 @@ void OpenGL_3D::MainThreadTick()
 void OpenGL_3D::ApplyCursorMode(bool visible)
 {
 #ifdef __EMSCRIPTEN__
-	/* Browsers grant pointer lock only inside a user-gesture handler (click/key),this runs 
+	/* Browsers grant pointer lock only inside a user-gesture handler (click/key), this runs 
 	 * from the rAF tick, so a direct request is rejected. DeferUntilInEventHandler=1
      * queues it and Emscripten performs it inside the next click/keydown on the page. */
 	if (visible)
@@ -532,12 +532,12 @@ EM_BOOL OpenGL_3D::PointerLockChanged(int, const EmscriptenPointerlockChangeEven
 void OpenGL_3D::PollKeys()
 {
 	std::lock_guard lock(m_keyMutex);
-	// Codes below GLFW_KEY_SPACE aren't keys; glfwGetKey rejects them with GLFW_INVALID_ENUM
+	// Codes below GLFW_KEY_SPACE aren't keys; glfwGetKey rejects them with GLFW_INVALID_ENUM.
 	for (int i = GLFW_KEY_SPACE; i < MAX_KEYS; ++i)
 		m_keyRaw[i] = (glfwGetKey(window, i) == GLFW_PRESS);
 }
 
-// Callback functions for GLFW
+// Callback functions for GLFW.
 void OpenGL_3D::mouse_callback(GLFWwindow* window, double xPos, double yPos)
 {
 	OpenGL_3D* instance = static_cast<OpenGL_3D*>(glfwGetWindowUserPointer(window));
@@ -547,7 +547,7 @@ void OpenGL_3D::mouse_callback(GLFWwindow* window, double xPos, double yPos)
 	instance->firstMouse = false;
 
 	// Queued a click must be replayed at the position it happened:
-	// i.e. after the move that preceded it, or ImGui hit-tests last frame's position
+	// i.e. after the move that preceded it, or ImGui hit-tests last frame's position.
 	// Same for other callbacks
 	instance->PushUiEvent({ .type = UiEvent::Type::CursorPos, .x = xPos, .y = yPos });
 }
@@ -575,7 +575,7 @@ void OpenGL_3D::mouse_button_callback(GLFWwindow* window, int button, int action
 
 void OpenGL_3D::key_callback(GLFWwindow* window, int key, int scancode, int action, int mods)
 {
-	// Game keys are still polled in PollKeys(): this path feeds ImGui only
+	// Game keys are still polled in PollKeys(): this path feeds ImGui only.
 	if (action == GLFW_REPEAT)
 		return;
 	static_cast<OpenGL_3D*>(glfwGetWindowUserPointer(window))->PushUiEvent({ .type = UiEvent::Type::Key, .a = key, .b = scancode, .c = action, .d = mods });
@@ -613,7 +613,7 @@ void OpenGL_3D::DrainUiEvents()
 			case UiEvent::Type::Key:
 			{
 				// Modifiers from the event itself: the backend's version calls glfwGetKey -> 
-				// reads GLFW's key array from this thread while the main thread writes it
+				// reads GLFW's key array from this thread while the main thread writes it.
 				io.AddKeyEvent(ImGuiMod_Ctrl, (e.d & GLFW_MOD_CONTROL) != 0);
 				io.AddKeyEvent(ImGuiMod_Shift, (e.d & GLFW_MOD_SHIFT) != 0);
 				io.AddKeyEvent(ImGuiMod_Alt, (e.d & GLFW_MOD_ALT) != 0);
@@ -630,7 +630,7 @@ void OpenGL_3D::DrainUiEvents()
 	}
 }
 
-// GPU Debug and Information
+// GPU Debug and Information.
 void OpenGL_3D::DisplayGPU()
 {
 	const char* renderer = (const char*)glGetString(GL_RENDERER);
@@ -638,7 +638,7 @@ void OpenGL_3D::DisplayGPU()
 	const char* version = (const char*)glGetString(GL_VERSION);
 	const char* glslVersion = (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION);
 
-	// Check before printing: formatting a null const char* is UB
+	// Check before printing: formatting a null const char* is UB.
 	if (!renderer || !vendor || !version || !glslVersion)
 	{ 
 		Log::Error("OpenGL not initialized, no GPU info");
@@ -681,7 +681,7 @@ void OpenGL_3D::DisplayGPU()
 	std::println("[Features]");
 	std::println("Compute Shader Support : {}", (computeSupported ? "YES" : "NO"));
 	
-	// Extensions count (also used by the vendor memory queries below)
+	// Extensions count (also used by the vendor memory queries below).
 	GLint numExtensions = 0;
 	glGetIntegerv(GL_NUM_EXTENSIONS, &numExtensions);
 
@@ -695,7 +695,7 @@ void OpenGL_3D::DisplayGPU()
 	};
 
 	 // glad was generated with no extensions, so the vendor enums are defined here.
-	 // Values come from the extension specs; querying them without the extension is a GL error, hence the check
+	 // Values come from the extension specs; querying them without the extension is a GL error, hence the check.
 	constexpr GLenum GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX = 0x9048;
 	constexpr GLenum GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX = 0x9049;
 	constexpr GLenum TEXTURE_FREE_MEMORY_ATI = 0x87FC;
@@ -714,7 +714,7 @@ void OpenGL_3D::DisplayGPU()
 		std::println("Available VRAM (MB)    : {}", availMemKB / 1024);
 	}
 
-	// Free texture memory(AMD)
+	// Free texture memory (AMD)
 	if (hasExtension("GL_ATI_meminfo"))
 	{
 		GLint memInfo[4] = {};

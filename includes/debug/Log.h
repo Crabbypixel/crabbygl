@@ -11,7 +11,7 @@ namespace Log
 {
 	enum class Level { Info, Warn, Error };
 
-	// Writes "[level] message" + newline to stderr under one mutex
+	// Writes "[level] message" + newline to stderr under one mutex.
 	void Write(Level level, std::string_view message);
 
 	template<class... Args>

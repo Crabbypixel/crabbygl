@@ -21,7 +21,7 @@
 size_t ProcessMemoryBytes()
 {
 #if defined(__EMSCRIPTEN__)
-	// The wasm heap only grows, so this is the high-water mark, not what is in use right now
+	// The wasm heap only grows, so this is the high-water mark, not what is in use right now.
 	return emscripten_get_heap_size();
 #elif defined(_WIN32)
 	PROCESS_MEMORY_COUNTERS pmc{};
@@ -29,7 +29,7 @@ size_t ProcessMemoryBytes()
 		return pmc.WorkingSetSize;
 	return 0;
 #else
-	// /proc/self/statm: "size resident shared ..." in pages; resident = RSS
+	// /proc/self/statm: "size resident shared ..." in pages; resident = RSS.
 	std::FILE* f = std::fopen("/proc/self/statm", "r");
 	if (!f)
 		return 0;
@@ -94,7 +94,7 @@ void SampleSink::Drain(std::vector<float>& out)
 	out.swap(m_pending);
 }
 
-// WebGL2 has no core timer queries
+// WebGL2 has no core timer queries.
 void GpuTimer::Init()
 {
 #ifndef __EMSCRIPTEN__

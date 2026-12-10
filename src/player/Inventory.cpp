@@ -6,7 +6,7 @@
 #include <fstream>
 #include <system_error>
 
-// Updates hotbar cursor
+// Updates hotbar cursor.
 void Inventory::Scroll(int delta) noexcept
 {
 	m_hotbarIndex = (m_hotbarIndex + delta + HOTBAR_SIZE) % HOTBAR_SIZE;
@@ -14,7 +14,7 @@ void Inventory::Scroll(int delta) noexcept
 
 bool Inventory::AddBlock(BlockType type)
 {
-	// Try adding to the current hotbar index
+	// Try adding to the current hotbar index.
 	if (m_slots[m_hotbarIndex].IsEmpty())
 	{
 		m_slots[m_hotbarIndex] = { type, 1 };
@@ -37,7 +37,7 @@ bool Inventory::AddBlock(BlockType type)
 		}
 	}
 
-	// If not present, add new
+	// If not present, add new.
 	for (int i = 0; i < INVENTORY_SIZE; ++i)
 	{
 		auto& slot = m_slots[i];
@@ -99,14 +99,14 @@ std::expected<void, std::string> Inventory::Load(const std::string& filepath)
 	if (!f)
 		return std::unexpected(std::format("can't open '{}' (first run?)", filepath));
 
-	// Read into a scratch copy: a short or corrupt file must not leave m_slots half-overwritten
+	// Read into a scratch copy: a short or corrupt file must not leave m_slots half-overwritten.
 	std::array<ItemStack, INVENTORY_SIZE> loaded{};
 	f.read(reinterpret_cast<char*>(loaded.data()), INVENTORY_SIZE * sizeof(ItemStack));
 
 	if (f.gcount() != static_cast<std::streamsize>(INVENTORY_SIZE * sizeof(ItemStack)))
 		return std::unexpected(std::format("'{}' is {} bytes, expected {}", filepath, f.gcount(), INVENTORY_SIZE * sizeof(ItemStack)));
 
-	// The file is raw bytes: a type past the registry would index BLOCK_DEFS out of bounds (UB)
+	// The file is raw bytes: a type past the registry would index BLOCK_DEFS out of bounds (UB).
 	for (ItemStack& slot : loaded)
 	{
 		if (static_cast<uint8_t>(slot.type) >= static_cast<uint8_t>(BlockType::MAX_VALUE) || slot.count > MAX_STACK)
@@ -122,7 +122,7 @@ std::expected<void, std::string> Inventory::Load(const std::string& filepath)
 
 std::expected<void, std::string> Inventory::Save()
 {
-	// Create whatever folder the save path names, not a hard-coded one
+	// Create whatever folder the save path names, not a hard-coded one.
 	const std::filesystem::path path(m_saveFilePath);
 	
 	std::error_code ec;

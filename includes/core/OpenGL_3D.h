@@ -1,6 +1,6 @@
 #pragma once
 
-// IMPORTANT: GLAD must be included BEFORE GLFW
+// IMPORTANT: GLAD must be included BEFORE GLFW.
 #include "rendering/GL.h"
 #include <GLFW/glfw3.h>
 
@@ -41,11 +41,11 @@ private:
 	// Atomic variable for running console
 	std::atomic<bool> m_bIsRunning{ false };
 
-	// Maximum number of keys supported in GLFW
+	// Maximum number of keys supported in GLFW.
 	static constexpr int MAX_MOUSE_BUTTONS = 3;
 	static constexpr int MAX_KEYS = GLFW_KEY_LAST + 1;		// GLFW_KEY_LAST is a valid key, arrays are indexed by key code
 
-	// Key state structure
+	// Key state structure.
 	struct sKeyState
 	{
 		bool pressed;
@@ -57,33 +57,33 @@ private:
 	short m_keyNewState[MAX_KEYS] = { 0 };
 	short m_keyOldState[MAX_KEYS] = { 0 };
 
-	// True when main thread finishes writing into the buffer and ready to swap
-	std::mutex m_keyMutex;				// Locks access to m_keyRaw
-	bool m_keyRaw[MAX_KEYS] = {};		// Main thread writes, renderer thread swap to local buffer using mutex
+	// True when main thread finishes writing into the buffer and ready to swap.
+	std::mutex m_keyMutex;				// locks access to m_keyRaw
+	bool m_keyRaw[MAX_KEYS] = {};		// main thread writes, renderer thread swaps to local buffer using mutex
 
 	// Mouse variables
 	// Mouse button state
 	short m_mouseOldState[MAX_MOUSE_BUTTONS] = { 0 };
 	short m_mouseNewState[MAX_MOUSE_BUTTONS] = { 0 };
 
-	// Mouse position - varies all the time
+	// Mouse position - varies all the time.
 	std::atomic<float> m_mousePosX = 0.0f;
 	std::atomic<float> m_mousePosY = 0.0f;
 
-	// Per frame mouse positions as m_mousePos may vary per frame (as it is updated from main thread)
+	// Per frame mouse positions as m_mousePos may vary per frame (as it is updated from main thread).
 	float m_mousePosXFrame = 0.0f;
 	float m_mousePosYFrame = 0.0f;
 
 	// Mouse scroll wheel
-	// Written by main-thread GLFW callbacks, read by renderer thread
-	// Must be atomic to avoid undefined behavior and compiler register-caching
+	// Written by main-thread GLFW callbacks, read by renderer thread.
+	// Must be atomic to avoid undefined behavior and compiler register-caching.
 	std::atomic<int>  m_mouseScroll{ 0 };
 	std::atomic<bool> m_bMouseButtonHeld[MAX_MOUSE_BUTTONS]{ false };  // per-button
 
 	// Renderer-thread-only snapshot for m_mouseScroll, updated once per frame 
-	// by exchange(0) to drain the atomic into a stable value for the frame
+	// by exchange(0) to drain the atomic into a stable value for the frame.
 	// This can be read only once as reading this will cause it to reset to 0,
-	// as the main thread can update the scroll at any time, we want to flush out asap
+	// as the main thread can update the scroll at any time, we want to flush out asap.
 	int m_mouseScrollFrame = 0;
 
 	/* ImGui input forwarding
@@ -95,31 +95,31 @@ private:
 	struct UiEvent
 	{
 		enum class Type : uint8_t { Key, Char, CursorPos, MouseButton, Scroll, Focus } type;
-		int a = 0, b = 0, c = 0, d = 0;		// Key: key, scancode, action, mods | Char: codepoint | MouseButton: button, action | Focus: focused
-		double x = 0.0, y = 0.0;			// Scroll offsets | Cursor position
+		int a = 0, b = 0, c = 0, d = 0;		// key: key, scancode, action, mods | Char: codepoint | MouseButton: button, action | Focus: focused
+		double x = 0.0, y = 0.0;			// scroll offsets | Cursor position
 	};
-	std::mutex m_uiEventMutex;				// Guards m_uiEvents only; held for one push_back or one swap
-	std::vector<UiEvent> m_uiEvents;		// Main thread appends
-	std::vector<UiEvent> m_uiEventsDrain;	// Renderer-thread-only: swap target so neither side reallocates every frame
+	std::mutex m_uiEventMutex;				// guards m_uiEvents only; held for one push_back or one swap
+	std::vector<UiEvent> m_uiEvents;		// main thread appends
+	std::vector<UiEvent> m_uiEventsDrain;	// renderer-thread-only: swap target so neither side reallocates every frame
 
 	void PushUiEvent(const UiEvent& e);
 
-	// Atomic variable for cursor visibility - renderer writes, main reads
+	// Atomic variable for cursor visibility - renderer writes, main reads.
 	std::atomic<bool> m_cursorVisible{ false };
 
-	bool m_lastCursorVisible{ false };		// Main thread only: last mode applied via glfwSetInputMode
+	bool m_lastCursorVisible{ false };		// main thread only: last mode applied via glfwSetInputMode
 
 	// Renderer thread only:
 	std::chrono::steady_clock::time_point m_frameLast{};
 
-	// Set by renderer thread if Setup()/Frame() threw, rethrown by Start() after join
+	// Set by renderer thread if Setup()/Frame() threw, rethrown by Start() after join.
 	std::exception_ptr m_rendererError;
 
 protected:
 	// GLFW window pointer
 	GLFWwindow* window;
 
-	// Mouse state structure
+	// Mouse state structure.
 	enum class Mouse
 	{
 		LEFT = 0,
@@ -129,18 +129,18 @@ protected:
 		SCROLL_DOWN = 4
 	};
 
-	bool paused = false;				// Engine pause flag, disables camera and stops view/projection matrix updates
-	bool shouldUpdateCamera = true;		// Set to false to disable camera controls and view/projection updates
+	bool paused = false;				// engine pause flag, disables camera and stops view/projection matrix updates
+	bool shouldUpdateCamera = true;		// set to false to disable camera controls and view/projection updates
 
-	// Call from Update(), the atomic m_cursorVisible flag toggles cursor visibility
-	// GLFW only allows cursor visibility to be changed from the main thread
+	// Call from Update(), the atomic m_cursorVisible flag toggles cursor visibility.
+	// GLFW only allows cursor visibility to be changed from the main thread.
 	void RequestCursor(bool visible) noexcept { m_cursorVisible.store(visible, std::memory_order_relaxed); }
 
-	// Renderer thread: call once per frame before ImGui::NewFrame()
+	// Renderer thread: call once per frame before ImGui::NewFrame().
 	void DrainUiEvents();
 
 private:
-	// Main renderer thread which constantly renders to the screen
+	// Main renderer thread which constantly renders to the screen.
 	void RendererThread();
 
 	/* One renderer iteration: input snapshot -> Update() -> camera -> swap.
@@ -150,23 +150,23 @@ private:
 	 * Returns m_bIsRunning; false once Update() asked to stop. */
 	bool Frame();
 
-	// One main-thread iteration : title, cursor mode, quit checks, glfwPollEvents, PollKeys
-	// Desktop: Start() loops it. Web: WebTick calls it right before Frame
+	// One main-thread iteration : title, cursor mode, quit checks, glfwPollEvents, PollKeys.
+	// Desktop: Start() loops it. Web: WebTick calls it right before Frame.
 	void MainThreadTick();
 
-	// Main thread only: show/capture the mouse
-	// Desktop: glfwSetInputMode; Web: browser pointer lock, which must be granted inside a user gesture
+	// Main thread only: show/capture the mouse.
+	// Desktop: glfwSetInputMode; Web: browser pointer lock, which must be granted inside a user gesture.
 	void ApplyCursorMode(bool visible);
 
 #ifdef __EMSCRIPTEN__
-	// emscripten_set_main_loop_arg callback; p = this
+	// emscripten_set_main_loop_arg callback; p = this.
 	static void WebTick(void* p);
 
-	// Browser dropped/granted pointer lock (e.g. user pressed ESC); p = this
+	// Browser dropped/granted pointer lock (e.g. user pressed ESC); p = this.
 	static EM_BOOL PointerLockChanged(int eventType, const EmscriptenPointerlockChangeEvent* e, void* p);
 #endif
 
-	// Update key and mouse states and update camera parameters
+	// Update key and mouse states and update camera parameters.
 	void UpdateCameraControls(float fElapsedTime);
 
 	// Update projection matrix UBOs
@@ -176,7 +176,7 @@ private:
 	void UpdateViewMatrix();
 
 public:
-	// No copying or moving - the window and OpenGL context should be unique and not duplicated
+	// No copying or moving - the window and OpenGL context should be unique and not duplicated.
 	OpenGL_3D(const OpenGL_3D&) = delete;
 	OpenGL_3D(OpenGL_3D&&) = delete;
 	OpenGL_3D& operator=(const OpenGL_3D&) = delete;
@@ -192,8 +192,8 @@ public:
 
 	// Using a Uniform Buffer Object (UBO) to store the projection & view matrices 
 	// in VRAM allows multiple shaders to access this matrix directly, 
-	// eliminating the need for repeated CPU - GPU calls each time
-	// Created in Setup() by the derived class (Main.cpp)
+	// eliminating the need for repeated CPU - GPU calls each time.
+	// Created in Setup() by the derived class (Main.cpp).
 	unsigned int uboMatrices = 0;	// 0 until Setup() creates it: glDeleteBuffers ignores 0, so a failed Setup() cleans up safely
 
 	[[nodiscard]] int ScreenWidth() const noexcept { return m_width; }
@@ -216,11 +216,11 @@ public:
 
 protected:
 	// Virtual functions
-	// Has to be overridden by subclasses
+	// Has to be overridden by subclasses.
 	virtual bool Setup() = 0;
 	virtual bool Update(float fElapsedTime) = 0;
 
-	// Optional to override
+	// Optional to override.
 	virtual void Destroy() {}
 
 	// Private functions
@@ -229,7 +229,7 @@ private:
 
 	void DisplayGPU();
 
-	// Called from main thread - captures key strokes
+	// Called from main thread - captures key strokes.
 	void PollKeys();
 
 	// Callback functions used by GLFW

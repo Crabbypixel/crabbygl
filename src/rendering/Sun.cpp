@@ -25,7 +25,7 @@ void Sun::Init(const std::string& shaderFile)
 
 	m_shader.Load(shaderFile);
 	
-	// Set up UBO for this shader
+	// Set up UBO for this shader.
 	glUniformBlockBinding(m_shader.GetID(), glGetUniformBlockIndex(m_shader.GetID(), "Matrices"), 0);
 	
 	glGenVertexArrays(1, &m_vao);
@@ -43,14 +43,14 @@ void Sun::Draw(const glm::vec3& cameraPos, const glm::vec3& lightDir)
 {
 	const glm::vec3 toSun = -glm::normalize(lightDir);
 
-	// Camera-anchored -> no parallax, reads as infinitely far
+	// Camera-anchored -> no parallax, reads as infinitely far.
 	const glm::vec3 sunPos = cameraPos + toSun * distance;
 
-	// Sun orbits in XY plane, Z is normal to sun's direction, never degenerate
+	// Sun orbits in XY plane, Z is normal to sun's direction, never degenerate.
 	const glm::vec3 right = glm::normalize(glm::cross(toSun, glm::vec3(0.0f, 0.0f, 1.0f)));
 	const glm::vec3 up = glm::cross(right, toSun);
 
-	// Sun is always drawn before the terrain with no depth - terrain overdraws it
+	// Sun is always drawn before the terrain with no depth - terrain overdraws it.
 	glDisable(GL_DEPTH_TEST);
 	glDepthMask(GL_FALSE);
 	glEnable(GL_BLEND);

@@ -1,4 +1,4 @@
-// Thread names: see the header comment in World.h
+// Thread names: see the header comment in World.h.
 #include "world/BlockType.h"
 #include "world/Chunk.h"
 #include "world/Raycast.h"
@@ -14,13 +14,13 @@ World::World() : m_worldPhysics(this), m_lightingSystem(this), m_terrainGen(1337
 
 World::~World()
 {
-	// If exception path or early exit, call StopAllWorkers to ensure clean shutdown
+	// If exception path or early exit, call StopAllWorkers to ensure clean shutdown.
     if (!m_loader.StopRequested())
         StopAllWorkers();
 }
 
 // ----- Coord helpers ------------------------------------------------
-// Get chunk coord from world coords
+// Get chunk coord from world coords.
 glm::ivec2 World::ChunkCoord(float worldX, float worldZ)
 {
     return {
@@ -29,10 +29,10 @@ glm::ivec2 World::ChunkCoord(float worldX, float worldZ)
     };
 }
 
-// Get local chunk coord from world coords
+// Get local chunk coord from world coords.
 glm::ivec3 World::ChunkLocalCoord(int worldX, int worldY, int worldZ)
 {
-    // & (CX - 1) == floor-mod for a power of two, negatives included (-1 -> 15)
+    // & (CX - 1) == floor-mod for a power of two, negatives included (-1 -> 15).
     return {
         worldX & (CX - 1),
         worldY,
@@ -69,7 +69,7 @@ BlockType World::GetBlock(int worldX, int worldY, int worldZ) const
         return BlockType::AIR;
 
     auto l = ChunkLocalCoord(worldX, worldY, worldZ);
-    return chunk->Get(l.x, l.y, l.z);               // Locks before accessing
+    return chunk->Get(l.x, l.y, l.z);               // locks before accessing
 }
 
 void World::SetBlock(int worldX, int worldY, int worldZ, BlockType type)
@@ -86,7 +86,7 @@ void World::SetBlock(int worldX, int worldY, int worldZ, BlockType type)
 
     // Every block write (player, falling sand, water) goes through here, so lighting is told here.
     // Light only depends on opacity and emission: a change that keeps both (air <-> water, flower -> air)
-    // needs no BFS. Called after Set() returned, so the chunk lock is already released
+    // needs no BFS. Called after Set() returned, so the chunk lock is already released.
     const bool lightChanged = IsOpaque(old) != IsOpaque(type) || GetDef(old).lightEmission != GetDef(type).lightEmission;
 
     if (lightChanged)
@@ -124,7 +124,7 @@ bool World::PlaceBlock(const RaycastHit& hit, BlockType type)
 
     BlockType hitBlockType = GetBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
 
-	// Prevent placing beside non-solid blocks (cross-face blocks like grass, flowers, etc.)
+	// Prevent placing beside non-solid blocks (cross-face blocks like grass, flowers, etc.).
     if (IsCross(hitBlockType))
         return false;
 
@@ -142,7 +142,7 @@ bool World::PlaceBlock(const RaycastHit& hit, BlockType type)
         return true;
     };
 
-    // Log blocks have directional variants based on placement face
+    // Log blocks have directional variants based on placement face.
     orientLog(BlockType::OAK_LOG_X, BlockType::OAK_LOG_Y, BlockType::OAK_LOG_Z) ||
         orientLog(BlockType::BIRCH_LOG_X, BlockType::BIRCH_LOG_Y, BlockType::BIRCH_LOG_Z) ||
         orientLog(BlockType::SPRUCE_LOG_X, BlockType::SPRUCE_LOG_Y, BlockType::SPRUCE_LOG_Z);
@@ -217,7 +217,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     };
 
 	// Optimization: If the player is still in the same chunk as last update, and all chunks in the view distance are
-    // already loaded (or queued for loading), then skip the entire function to avoid unnecessary load/unload operations
+    // already loaded (or queued for loading), then skip the entire function to avoid unnecessary load/unload operations.
     if (playerChunkCoord == m_lastPlayerChunk)
     {
         bool hasAllChunksLoaded = true;
@@ -231,15 +231,15 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
                 glm::ivec2 c = { playerChunkCoord.x + dx, playerChunkCoord.y + dz };
 
-                // If player chunk is NOT found in both core chunk data OR queued data for loading -> not loaded
-                // Else, proceed with load/unload below
+                // If player chunk is NOT found in both core chunk data OR queued data for loading -> not loaded.
+                // Else, proceed with load/unload below.
                 if (!m_chunks.contains(c) && !m_loader.IsReserved(c))
                     hasAllChunksLoaded = false;
             }
         }
 
 		// If the player is still in the same chunk and all chunks in the view distance are loaded
-        // (or yet to be loaded in the queue), then no need to load/unload anything, directly skip the entire function
+        // (or yet to be loaded in the queue), then no need to load/unload anything, directly skip the entire function.
         if (hasAllChunksLoaded)
             return;
     }
@@ -249,13 +249,13 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     }
 
     // ----- Unload ------------------------------------------------
-    // Make list of chunks to unload
+    // Make list of chunks to unload.
     std::vector<glm::ivec2> chunksToUnload;
     for (auto& [chunkCoord, _] : m_chunks)
     {
         glm::ivec2 d = chunkCoord - playerChunkCoord;
         
-		// If chunk is outside the unload distance, mark for unload
+		// If chunk is outside the unload distance, mark for unload.
         if (d.x * d.x + d.y * d.y > m_unloadDist * m_unloadDist)
             chunksToUnload.push_back(chunkCoord);
     }
@@ -263,14 +263,14 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     // Actually unload
     for (auto& chunkCoord : chunksToUnload)
     {
-        // Guard check: Defer unloading if the chunk is being meshed
+        // Guard check: Defer unloading if the chunk is being meshed.
         if (m_meshScheduler.IsPinned(chunkCoord))
-            continue;           // Deferred, retry unloading this chunk next time when worker is done
+            continue;           // deferred, retry unloading this chunk next time when worker is done
 
-        // Now unload from memory but first save modified chunks to disk
+        // Now unload from memory but first save modified chunks to disk.
         auto it = m_chunks.find(chunkCoord);
 
-        // Snapshot now; the chunk itself is destroyed below on this thread as usual
+        // Snapshot now; the chunk itself is destroyed below on this thread as usual.
         if (it != m_chunks.end() && it->second->unsaved)
             m_storageHandler.QueueSave(*it->second);
 
@@ -286,30 +286,30 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     // and none can start, since only the renderer thread queues saves.
     const std::unordered_map<glm::ivec2, int, IVec2Hash> savesInFlight = m_storageHandler.SavesInFlight();
 
-    // Make list of chunks to load
+    // Make list of chunks to load.
     std::vector<glm::ivec2> chunksToLoad;
     {
         for (int dx = -m_viewDist; dx <= m_viewDist; ++dx)
         {
             for (int dz = -m_viewDist; dz <= m_viewDist; ++dz)
             {
-                // If chunk is outside the view distance, skip
+                // If chunk is outside the view distance, skip.
                 if (dx * dx + dz * dz > m_viewDist * m_viewDist)
                     continue;
 
                 // Candidate chunk coord to load
                 glm::ivec2 chunkCoord = { playerChunkCoord.x + dx, playerChunkCoord.y + dz };
 
-                // If chunk coord isn't present, push to load list
+                // If chunk coord isn't present, push to load list.
                 // But if the coord is present in save in-flight list - if coord 
-                // is queued for saving or in process of saving to disk, then defer
+                // is queued for saving or in process of saving to disk, then defer.
                 if (!m_chunks.contains(chunkCoord) && !savesInFlight.contains(chunkCoord))
                     chunksToLoad.push_back(chunkCoord);
             }
         }
     }
 
-	// Sort based on the distance to player - closer chunks get loaded first for better player experience
+	// Sort based on the distance to player - closer chunks get loaded first for better player experience.
     std::sort(chunksToLoad.begin(), chunksToLoad.end(), [&](glm::ivec2 a, glm::ivec2 b) { return distSq(a) < distSq(b); });
 
     // Actually load
@@ -319,12 +319,12 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 void World::CommitGeneratedChunks()
 {
     // Move the chunks from the staging region (done by loading workers)
-    // to local main thread memory - directly accessing staging region leads to data races
+    // to local main thread memory - directly accessing staging region leads to data races.
     ChunkMap queued;
     m_loader.TakeFinished(queued);
 
-    // Actually move to the core chunk data
-    // Mark the chunks dirty for meshing
+    // Actually move to the core chunk data.
+    // Mark the chunks dirty for meshing.
     for (auto& [coord, chunkPtr] : queued)
     {
         chunkPtr->modified = false;
@@ -334,7 +334,7 @@ void World::CommitGeneratedChunks()
         m_chunks[coord] = std::move(chunkPtr);
         m_chunkRenderer.AddChunk(coord);
 
-        // Seed this chunk's light from its 4 axial neighbors
+        // Seed this chunk's light from its 4 axial neighbors.
         // Add current chunk
         m_lightingSystem.InitChunkLight(m_chunks.find(coord)->second.get());
 
@@ -342,7 +342,7 @@ void World::CommitGeneratedChunks()
         m_worldPhysics.OnChunkLoaded(*m_chunks.find(coord)->second);
 
         // Dirty all 8 neighbors now that this chunk is in the live map: they may have been
-        // meshed with a null pointer for it, so they rebuild with real neighbor data
+        // meshed with a null pointer for it, so they rebuild with real neighbor data.
 
         for (auto& off : NEIGHBOR_OFFSETS)
         {
@@ -353,10 +353,10 @@ void World::CommitGeneratedChunks()
         }
 
         /*
-         * Release the chunk from chunk reservations only AFTER loading and staging is complete
+         * Release the chunk from chunk reservations only AFTER loading and staging is complete.
          *
          * m_chunkLoadReservations prevents the main thread from re-scheduling
-         * a coord that is already in-flight (queued or sitting in staging)
+         * a coord that is already in-flight (queued or sitting in staging).
          *
          * If the worker erased the reservation inside the thread itself, a race opens:
          *   Worker  -> pushes to staging, erases reservation
@@ -373,21 +373,21 @@ void World::CommitGeneratedChunks()
     }
 
     // Drain border seeds NOW so SyncRenderer meshes fully lit chunks (no dark first mesh, no double mesh),
-    // and so the lighting queues never carry Chunk* across next frame's unload
+    // and so the lighting queues never carry Chunk* across next frame's unload.
     if(!queued.empty())
         m_lightingSystem.Update();
 }
 
 void World::SyncRenderer()
 {
-    // Phase 1: Enqueue dirty chunks to mesh workers
+    // Phase 1: Enqueue dirty chunks to mesh workers.
     m_meshScheduler.Schedule(m_chunks, m_playerChunk);
 
-    // Phase 2: Drain mesh staging, move the meshes from staging region to local main thread memory
+    // Phase 2: Drain mesh staging, move the meshes from staging region to local main thread memory.
     MeshUploads meshUploads, waterMeshUploads;
     m_meshScheduler.Drain(m_playerChunk, meshUploads, waterMeshUploads);
 
-    // Phase 3: Upload meshes to the GPU
+    // Phase 3: Upload meshes to the GPU.
     m_chunkRenderer.Upload(meshUploads, waterMeshUploads);
 }
 
@@ -397,7 +397,7 @@ void World::DrawAll(const glm::mat4& proj, const glm::mat4& view)
 }
 
 // ----- Multithreading ------------------------------------------------
-// Start and Stop workers
+// Start and Stop workers.
 void World::StartChunkLoadWorkers(int count)
 {
     m_loader.Start(count);
@@ -411,9 +411,9 @@ void World::StartMeshWorkers(int count)
 void World::StopAllWorkers()
 {
     // Initiate shutdown
-    m_loader.RequestStop();             // Sets its flag under the load job mutex and wakes the load workers
-    m_storageHandler.RequestStop();     // Like m_meshScheduler below; the save worker still drains its queue
-    m_meshScheduler.RequestStop();      // Sets its own flag under its own job mutex and wakes its workers
+    m_loader.RequestStop();             // sets its flag under the load job mutex and wakes the load workers
+    m_storageHandler.RequestStop();     // like m_meshScheduler below; the save worker still drains its queue
+    m_meshScheduler.RequestStop();      // sets its own flag under its own job mutex and wakes its workers
 
     // Join the save worker
     m_storageHandler.Join();
@@ -432,7 +432,7 @@ void World::SetViewDistance(int chunks)
 
     // UpdateChunkStreaming skips its full pass while the player stays in one chunk and everything
     // in view is loaded, which is exactly the case after shrinking: force one pass to unload
-    // as if the player had just crossed a border
+    // as if the player had just crossed a border.
     m_lastPlayerChunk = { INT_MAX, INT_MAX };
 }
 

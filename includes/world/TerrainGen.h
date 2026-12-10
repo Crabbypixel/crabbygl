@@ -15,7 +15,7 @@ enum class BlockType : uint8_t;
 class TerrainGen
 {
 public:
-    // Salts: one per noise layer so layers never share a field
+    // Salts: one per noise layer so layers never share a field.
     enum class Salt : uint32_t
     {
         Height       = 1,
@@ -45,7 +45,7 @@ public:
         BiomeJitter  = 25       // per-column nudge to both: ragged biome borders
     };
 
-    // What grows and what the ground is made of, the terrain shape never depends on it
+    // What grows and what the ground is made of, the terrain shape never depends on it.
     enum class Biome : uint8_t { Plains, Forest, BirchForest, Taiga, Tundra, Desert };
 
     struct Climate
@@ -55,7 +55,7 @@ public:
         Biome biome;
     };
 
-    // Everything that decided one column's height; for the debug overlay
+    // Everything that decided one column's height; for the debug overlay.
     struct ColumnInfo
     {
         float continentalness;
@@ -73,13 +73,13 @@ public:
     void GenerateChunk(Chunk& chunk, glm::ivec2 chunkCoord) const;
 
     [[nodiscard]] ColumnInfo SampleColumn(int wx, int wz) const;
-    [[nodiscard]] BlockType  GroundCover(int wx, int wz, Biome biome) const;    // Selects a flower, grass, fern or AIR for a world-space column
+    [[nodiscard]] BlockType  GroundCover(int wx, int wz, Biome biome) const;    // selects a flower, grass, fern or AIR for a world-space column
     [[nodiscard]] Climate    ClimateAt(int wx, int wz) const;           // temperature, humidity, biome of a column
     [[nodiscard]] static const char* BiomeName(Biome biome) noexcept;
     [[nodiscard]] uint32_t   Seed() const noexcept { return m_seed; }
 
 private:
-    // 2D Perlin field decorrelated per (seed, salt); see TerrainGen.cpp
+    // 2D Perlin field decorrelated per (seed, salt); see TerrainGen.cpp.
     struct Noise2D
     {
         float ox, oy, oz;
@@ -117,7 +117,7 @@ private:
     const Noise3D m_entranceNoise1;     // entrance tunnels: same idea, steep, only near the surface
     const Noise3D m_entranceNoise2;
 
-    // Piecewise monotone cubic through the points (x ascending) to define various noise values
+    // Piecewise monotone cubic through the points (x ascending) to define various noise values.
     class Spline
     {
     public:

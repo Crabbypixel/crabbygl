@@ -26,7 +26,7 @@ void Log::Write(Level level, std::string_view message)
 
 	static std::ofstream file("crabbygl.log");
 
-	// stderr is unbuffered, ensuring logs flush immediately before crashes
+	// stderr is unbuffered, ensuring logs flush immediately before crashes.
 	std::println(stderr, "{}", line);		// console
 	if (file)								// file
 	{

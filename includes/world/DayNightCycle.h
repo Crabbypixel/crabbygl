@@ -5,7 +5,7 @@
 class DayNightCycle
 {
 public:
-	float dayLengthSec = 600.0f;		// Full cycle
+	float dayLengthSec = 600.0f;		// full cycle
 	float time = 0.35f;					// 0 = midnight, 0.25 = sunrise, 0.5 noon, 0.75 = sunset
 	bool paused = true;
 

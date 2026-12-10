@@ -11,11 +11,11 @@
 struct ItemStack
 {
 	BlockType type = BlockType::AIR;
-	uint8_t count = 0;		// Not that important, placeholder for now
+	uint8_t count = 0;		// not that important, placeholder for now
 	[[nodiscard]] bool IsEmpty() const noexcept { return count == 0 || type == BlockType::AIR; }
 };
 
-// Inventory::Save / Load write the slots as raw bytes : the file format is exactly this layout
+// Inventory::Save / Load write the slots as raw bytes : the file format is exactly this layout.
 static_assert(sizeof(ItemStack) == 2, "ItemStack layout changed: old inventory files no longer load");
 
 class Inventory
@@ -45,7 +45,7 @@ public:
 	void Dump() noexcept;
 	void ClearHeld() noexcept;
 
-	// Both fail softly (the caller logs and plays on)
+	// Both fail softly (the caller logs and plays on).
 	[[nodiscard]] std::expected<void, std::string> Load(const std::string& filepath);
 	[[nodiscard]] std::expected<void, std::string> Save();
 

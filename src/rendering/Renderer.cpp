@@ -51,8 +51,8 @@ Renderer::Renderer(int screenWidth, int screenHeight, unsigned int& uboMatrices)
 	skyShader.Load("assets/shaders/Sky.glsl");
 
 	moon.size = 20.0f;
-	moon.coreColor = glm::vec3(0.85f, 0.88f, 0.95f);	// Pale blue-white
-	moon.color = glm::vec3(0.6f, 0.65f, 0.8f);			// Cool halo
+	moon.coreColor = glm::vec3(0.85f, 0.88f, 0.95f);	// pale blue-white
+	moon.color = glm::vec3(0.6f, 0.65f, 0.8f);			// cool halo
 	moon.haloStrength = 0.08f;
 
 	// ----- Shaders ------------------------------------------------
@@ -67,34 +67,34 @@ Renderer::Renderer(int screenWidth, int screenHeight, unsigned int& uboMatrices)
 		glGenFramebuffers(1, &framebuffer);
 		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 
-		// Create a texture attachment for color attachment
+		// Create a texture attachment for color attachment.
 		glGenTextures(1, &textureColorBuffer);
 		glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, screenWidth, screenHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glBindTexture(GL_TEXTURE_2D, 0);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textureColorBuffer, 0);			// Finally attach the texture attachment to the currently bound framebuffer as color attachment
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textureColorBuffer, 0);			// finally attach the texture attachment to the currently bound framebuffer as color attachment
 
-		// Create a renderbuffer object for depth and stencil attachments (as we won't be sampling these, renderbuffer is a better choice)
+		// Create a renderbuffer object for depth and stencil attachments (as we won't be sampling these, renderbuffer is a better choice).
 		glGenRenderbuffers(1, &rbo);
 		glBindRenderbuffer(GL_RENDERBUFFER, rbo);
 		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, screenWidth, screenHeight);
 		glBindRenderbuffer(GL_RENDERBUFFER, 0);
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rbo);				// Finally attach the renderbuffer to the currently bound framebuffer as depth & stencil attachment
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rbo);				// finally attach the renderbuffer to the currently bound framebuffer as depth & stencil attachment
 
-		// Check if the custom framebuffer is complete
+		// Check if the custom framebuffer is complete.
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 			throw std::runtime_error("Framebuffer is not complete");
 
-		// Bind back to the default framebuffer
+		// Bind back to the default framebuffer.
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
 		// ------------------------------------------------------
 
 		// ----- UBOs ------------------------------------------------
-		// UBO: view/projection uploaded once per frame, shared by every shader
-		// Bind "Matrices" uniform to binding index 0 in every shader
+		// UBO: view/projection uploaded once per frame, shared by every shader.
+		// Bind "Matrices" uniform to binding index 0 in every shader.
 		glUniformBlockBinding(axesShader.GetID(), glGetUniformBlockIndex(axesShader.GetID(), "Matrices"), 0);
 		glUniformBlockBinding(chunkMeshShader.GetID(), glGetUniformBlockIndex(chunkMeshShader.GetID(), "Matrices"), 0);
 
@@ -114,7 +114,7 @@ Renderer::Renderer(int screenWidth, int screenHeight, unsigned int& uboMatrices)
 
 Renderer::~Renderer()
 {
-	// The shaders, VAOs, VBOs, sun, moon, chunk borders and UI delete their own GL objects right after this
+	// The shaders, VAOs, VBOs, sun, moon, chunk borders and UI delete their own GL objects right after this.
 	glDeleteFramebuffers(1, &framebuffer);
 	glDeleteRenderbuffers(1, &rbo);
 	glDeleteTextures(1, &textureColorBuffer);
@@ -124,7 +124,7 @@ void Renderer::InitShaders()
 {
 	chunkMeshShader.Use();
 
-	// Fixed straight-down light: the day/night cycle only changes u_skyFactor, so faces keep the same shading all day
+	// Fixed straight-down light: the day/night cycle only changes u_skyFactor, so faces keep the same shading all day.
 	chunkMeshShader.SetVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
 	chunkMeshShader.SetVec3("u_ambient", glm::vec3(0.45f));
 	chunkMeshShader.SetVec3("u_diffuse", glm::vec3(0.6f));
@@ -167,7 +167,7 @@ void Renderer::DrawWorld(Game& game, Camera& camera, const glm::mat4& projection
 	chunkMeshShader.SetBool("u_isAOEnabled", isAOEnabled);
 
 	// ----- Sky ------------------------------------------------
-	// Sky - Day/night: per-frame uniforms only, world/lighting state untouched
+	// Sky - Day/night: per-frame uniforms only, world/lighting state untouched.
 	chunkMeshShader.SetFloat("u_skyFactor", dayCycle.SkyFactor());
 	chunkMeshShader.SetFloat("u_minLight", minLight);
 
@@ -183,7 +183,7 @@ void Renderer::DrawWorld(Game& game, Camera& camera, const glm::mat4& projection
 
 	// Sky gradient + sunset fan
 	{
-		// This converts camera space coords containing rotation but no translation
+		// This converts camera space coords containing rotation but no translation.
 		const glm::mat4 skyView = glm::mat4(glm::mat3(camera.GetLookAt()));
 
 		glDisable(GL_DEPTH_TEST);
@@ -207,7 +207,7 @@ void Renderer::DrawWorld(Game& game, Camera& camera, const glm::mat4& projection
 
 	// Draw sun & moon
 	sun.Draw(camera.position, -dayCycle.SunDir());
-	moon.Draw(camera.position, dayCycle.SunDir());		// Draw opposite of sun
+	moon.Draw(camera.position, dayCycle.SunDir());		// draw opposite of sun
 
 	// Draw world
 #ifndef __EMSCRIPTEN__
@@ -228,7 +228,7 @@ void Renderer::DrawWorld(Game& game, Camera& camera, const glm::mat4& projection
 
 void Renderer::BeginUI(const Inventory& inventory)
 {
-	// Disable writing & using the depth buffer
+	// Disable writing & using the depth buffer.
 	glDisable(GL_DEPTH_TEST);
 	glDepthMask(GL_FALSE);
 	glEnable(GL_BLEND);
@@ -255,13 +255,13 @@ void Renderer::DrawInventory(const Inventory& inventory, float mouseX, float mou
 	// Draw items
 	uiRenderer.DrawInventoryIcons(inventory);
 
-	// Get inventory slot under mouse cursor
+	// Get inventory slot under mouse cursor.
 	int inventoryMouseHoverIndex = UIRenderer::GetMouseInventorySlot(mouseX, mouseY);
 	if (inventoryMouseHoverIndex != -1)
 	{
 		glm::vec2 highlightPos = uiRenderer.GetInventorySlotPos(inventoryMouseHoverIndex);
 
-		// Highlight the slot under the mouse cursor
+		// Highlight the slot under the mouse cursor.
 		uiRenderer.DrawHighlightRect(highlightPos.x, highlightPos.y, 32, 32, glm::vec4(0.7f, 0.7f, 0.7f, 0.6f));
 	}
 
@@ -271,12 +271,12 @@ void Renderer::DrawInventory(const Inventory& inventory, float mouseX, float mou
 
 void Renderer::EndFramebuffer()
 {
-	// Write and use the depth buffer
+	// Write and use the depth buffer.
 	glDepthMask(GL_TRUE);
 	glEnable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
 
-	// Bind back to the default framebuffer & draw quad keeping the texture rendered in the custom framebuffer bounded
+	// Bind back to the default framebuffer & draw quad keeping the texture rendered in the custom framebuffer bounded.
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -310,7 +310,7 @@ void Renderer::RenderAxis()
 	axesShader.SetVec3("uColor", 0.0f, 0.0f, 1.0f);
 	glDrawArrays(GL_LINES, 4, 2);
 
-	// Set line width back to normal
+	// Set line width back to normal.
 	glLineWidth(1.0f);
 }
 

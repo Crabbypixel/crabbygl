@@ -20,20 +20,20 @@ private:
 	// Settings imported from config.ini file
 	const Settings& m_settings;
 
-	// Player, World, Inventory, day/night cycle, raycast + block edits
+	// Player, World, Inventory, day/night cycle, raycast + block edits.
 	Game m_game;
 
-	// All GL objects. Created in Setup(), reset in Destroy(): both on the renderer thread, context current
+	// All GL objects. Created in Setup(), reset in Destroy(): both on the renderer thread, context current.
 	std::optional<Renderer> m_renderer;
 
-	// ImGui debug window + profiler panel
+	// ImGui debug window + profiler panel.
 	DebugUI m_debugUI;
 	FrameProfiler m_profiler;
 
 public:
 	explicit Window(const Settings& settings) : m_settings(settings)
 	{
-		// Before Start(): the first projection matrix is built from fov
+		// Before Start(): the first projection matrix is built from fov.
 		fov = defaultFov = settings.fov;
 		camera.sensitivity = settings.mouseSensitivity;
 	}
@@ -43,11 +43,11 @@ public:
 		glm::vec3 playerSpawnPos(35.0f, 200.0f, 77.0f);
 		glm::vec3 playerSpawnViewDir(0.0f, 0.0f, -1.0f);
 
-		// Set world spawn and player camera
+		// Set world spawn and player camera.
 		m_game.Init(playerSpawnPos, m_settings);
 		camera.Init(m_game.GetPlayer().GetPos(), playerSpawnViewDir, ScreenWidth(), ScreenHeight());
 
-		// Setup debug axes, crosshair, UI, sun, moon, shaders and framebuffer
+		// Setup debug axes, crosshair, UI, sun, moon, shaders and framebuffer.
 		m_renderer.emplace(ScreenWidth(), ScreenHeight(), uboMatrices);
 		
 		// Catch OpenGL errors during setup
@@ -72,20 +72,20 @@ public:
 		// Start profiler
 		m_profiler.BeginFrame();
 
-		// Replays this frame's GLFW input into ImGui, then starts the ImGui frame
+		// Replays this frame's GLFW input into ImGui, then starts the ImGui frame.
 		DrainUiEvents();
-		m_debugUI.NewFrame(dt, ScreenWidth(), ScreenHeight());		// New frame settings
+		m_debugUI.NewFrame(dt, ScreenWidth(), ScreenHeight());		// new frame settings
 
 		if (!paused)
 			m_game.GetDayCycle().Update(dt);
 
-		// Setup framebuffer (to which everything will be drawn)
+		// Setup framebuffer (to which everything will be drawn).
 		m_renderer->BeginFramebuffer(m_game.GetDayCycle());
 
 		// Get user controls
 		UserControls(dt);
 
-		// Player, raycast, edits, world physics, lighting, streaming, commit, mesh sync
+		// Player, raycast, edits, world physics, lighting, streaming, commit, mesh sync.
 		m_game.Tick(dt, paused, ReadGameInput(), camera, m_profiler);
 
 		// Update inventory clicks before drawing
@@ -97,23 +97,23 @@ public:
 
 		// Inventory
 		Inventory& inventory = m_game.GetInventory();
-		m_renderer->BeginUI(inventory);			// Draw hotbar, inventory items and cursor.
+		m_renderer->BeginUI(inventory);			// draw hotbar, inventory items and cursor
 
-		if (inventory.IsOpen())					// Draw inventory if inventory is open
+		if (inventory.IsOpen())					// draw inventory if inventory is open
 			m_renderer->DrawInventory(inventory, GetMousePosX(), ScreenHeight() - GetMousePosY());
 
 		// Draw the framebuffer
 		m_renderer->EndFramebuffer();
 
 		// Debug window and profiler
-		m_debugUI.Draw(m_game, *m_renderer, m_profiler);		// Draw debug window and profiler (if open)
-		m_profiler.EndGpuTimer();								// End GPU profiling timer
-		m_profiler.EndFrame(dt, m_game.GetWorld());				// Per-frame performance stats calculated at the end of every frame
+		m_debugUI.Draw(m_game, *m_renderer, m_profiler);		// draw debug window and profiler (if open)
+		m_profiler.EndGpuTimer();								// end GPU profiling timer
+		m_profiler.EndFrame(dt, m_game.GetWorld());				// per-frame performance stats calculated at the end of every frame
 
 		return true;
 	}
 
-	// Map this frame's keys to game actions. Edits need an unpaused game and a free camera (inventory closed)
+	// Map this frame's keys to game actions. Edits need an unpaused game and a free camera (inventory closed).
 	GameInput ReadGameInput() const
 	{
 		const bool canEdit = !paused && shouldUpdateCamera;
@@ -159,7 +159,7 @@ public:
 					}
 					else
 					{
-						// Too late -> restart as first tap
+						// Too late -> restart as first tap.
 						spaceTimer = 0.0f;
 					}
 				}
@@ -171,7 +171,7 @@ public:
 				}
 			}
 
-			// Fly toggle - timer update
+			// Fly toggle - timer update.
 			if (waitingForSecondTap)
 			{
 				spaceTimer += dt;
@@ -190,7 +190,7 @@ public:
 		// Toggle player inventory
 		if (GetKey('E').pressed)
 		{
-			// If inventory closes, dump the held item on the inventory
+			// If inventory closes, dump the held item on the inventory.
 			if (inventory.IsOpen())
 				inventory.Dump();
 
@@ -198,7 +198,7 @@ public:
 			inventory.Toggle();
 
 			// If inventory is closed, make last mouse coords as
-			// current mouse coords to avoid jump spikes
+			// current mouse coords to avoid jump spikes.
 			if (!inventory.IsOpen())
 			{
 				camera.lastX = (float)GetMousePosX();
@@ -218,7 +218,7 @@ public:
 		else if (GetMouseScroll() == Mouse::SCROLL_UP)
 			inventory.Scroll(-1);
 
-		// Toggle draw as wireframes or entire block
+		// Toggle draw as wireframes or entire block.
 		if (GetKey('J').pressed)
 			m_renderer->shouldDrawAsWireframe = !m_renderer->shouldDrawAsWireframe;
 
@@ -246,15 +246,15 @@ public:
 
 	void Destroy() override
 	{
-		m_game.Shutdown();				// Save inventory, stop all threads & unload all chunks 
-		m_profiler.Destroy();			// Destroy GPU timer's OpenGL context before OpenGL goes out of scope
+		m_game.Shutdown();				// save inventory, stop all threads & unload all chunks 
+		m_profiler.Destroy();			// destroy GPU timer's OpenGL context before OpenGL goes out of scope
 
 		m_debugUI.Shutdown();
 
-		// Every GL object of the frame, while the context is still current
+		// Every GL object of the frame, while the context is still current.
 		m_renderer.reset();
 
-		// Check for any errors - debug
+		// Check for any errors - debug.
 		ErrorLog("Window::Destroy()");
 
 		Log::Info("Duration: {:.2f} s", timeSinceStart);
@@ -266,7 +266,7 @@ int main()
 	/* The single endpoint for startup failures (window, GL loader, shader, asset, framebuffer).
 	 * ConstructWindow throws on the main thread; Setup() throws on the renderer thread, and
 	 * Start() rethrows it here after the join. Runtime failures (disk, saves) never throw:
-	 * they log and fall back where they happen */
+	 * they log and fall back where they happen. */
 	try
 	{
 		const Settings settings = Settings::Load("config.ini");

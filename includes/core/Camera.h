@@ -9,7 +9,7 @@ public:
 	glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f);
 	float lastX = 0.0f;
 	float lastY = 0.0f;
-	float sensitivity = 0.2f;		// Degrees per pixel (config.ini)
+	float sensitivity = 0.2f;		// degrees per pixel (config.ini)
 
 private:
 	float m_pitch = 0.0f;
@@ -23,6 +23,6 @@ public:
 	void Init(glm::vec3 startPos, glm::vec3 startFront, int screenWidth, int screenHeight);
 	const glm::mat4& GetLookAt();
 
-	// We essentially change front using pitch and yaw values
+	// We essentially change front using pitch and yaw values.
 	void ProcessMouse(float mouseX, float mouseY, int screenWidth, int screenHeight, bool firstMouse);
 };

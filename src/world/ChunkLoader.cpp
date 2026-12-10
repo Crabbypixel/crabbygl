@@ -1,4 +1,4 @@
-// Thread names: see the header comment in World.h
+// Thread names: see the header comment in World.h.
 #include "world/ChunkLoader.h"
 #include "world/ChunkStorage.h"
 #include "world/LightingSystem.h"
@@ -29,7 +29,7 @@ void ChunkLoader::RequestStop()
     // Initiate shutdown
     { std::lock_guard l(m_chunkLoadJobMutex); m_shutdown = true; }
 
-    // Wake all sleeping workers so they exit
+    // Wake all sleeping workers so they exit.
     m_chunkLoadJobCV.notify_all();
 }
 
@@ -66,22 +66,22 @@ void ChunkLoader::Request(const std::vector<glm::ivec2>& chunksToLoad, glm::ivec
             m_chunkLoadReservations.erase(c);
     }
 
-    // Out-of-range chunks have been removed from the queue
-    // Queue new chunks within render distance
+    // Out-of-range chunks have been removed from the queue.
+    // Queue new chunks within render distance.
     m_chunkLoadJobQueue.swap(kept);
 
     for (auto& chunkCoord : chunksToLoad)
     {
-        // Already queued: skip
+        // Already queued: skip.
         if (m_chunkLoadReservations.contains(chunkCoord))
             continue;
 
-        // Queue the coord of the to-be-loaded chunk
+        // Queue the coord of the to-be-loaded chunk.
         m_chunkLoadJobQueue.push_back(chunkCoord);
         m_chunkLoadReservations.insert(chunkCoord);
     }
 
-    // Old entries were sorted around the old position: re-sort the whole queue nearest-first
+    // Old entries were sorted around the old position: re-sort the whole queue nearest-first.
     std::sort(m_chunkLoadJobQueue.begin(), m_chunkLoadJobQueue.end(), [&](glm::ivec2 a, glm::ivec2 b) { return distSq(a) < distSq(b); });
 
     m_chunkLoadJobCV.notify_all();
@@ -101,7 +101,7 @@ int ChunkLoader::QueuedJobs()
 
 bool ChunkLoader::FillChunk(Chunk& chunk, glm::ivec2 coord)
 {
-    // Biome per column for the mesher's grass tint. Pure function of (seed, x, z): same for generated and loaded chunks
+    // Biome per column for the mesher's grass tint. Pure function of (seed, x, z): same for generated and loaded chunks.
     for (int x = 0; x < CX; ++x)
         for (int z = 0; z < CZ; ++z)
             chunk.biome[x][z] = static_cast<uint8_t>(m_terrainGen.ClimateAt(coord.x * CX + x, coord.y * CZ + z).biome);
@@ -118,15 +118,15 @@ void ChunkLoader::ChunkLoadWorkerLoop()
 {
     while (true)
     {
-        // Get the coord of the chunk to be loaded safely
+        // Get the coord of the chunk to be loaded safely.
         glm::ivec2 coord;
         {
             std::unique_lock lock(m_chunkLoadJobMutex);
-            m_chunkLoadJobCV.wait(lock, [&] {         // Wakeup when queue is NOT empty or when shutdown triggered
+            m_chunkLoadJobCV.wait(lock, [&] {         // wakeup when queue is NOT empty or when shutdown triggered
                 return !m_chunkLoadJobQueue.empty() || m_shutdown;
                 });
 
-            if (m_shutdown)         // Abort immediately on shutdown; unbuilt chunks can be safely discarded
+            if (m_shutdown)         // abort immediately on shutdown; unbuilt chunks can be safely discarded
                 break;
 
             coord = m_chunkLoadJobQueue.front();
@@ -134,9 +134,9 @@ void ChunkLoader::ChunkLoadWorkerLoop()
         }
 
         // Fill into worker-local chunk
-        auto chunk = std::make_unique<Chunk>(coord);                  // Make this on heap
+        auto chunk = std::make_unique<Chunk>(coord);                  // make this on heap
 
-        // No need to lock this, no shared resource used in this function
+        // No need to lock this, no shared resource used in this function.
         const auto t0 = std::chrono::steady_clock::now();
         bool fromDisk = FillChunk(*chunk, coord);
         chunk->fromDisk = fromDisk;
@@ -150,10 +150,10 @@ void ChunkLoader::ChunkLoadWorkerLoop()
         (fromDisk ? m_diskLoadSink : m_terrainSink).Push(Ms(t1 - t0).count());
         m_lightSink.Push(Ms(t2 - t1).count());
 
-        // Move the chunk to staged section and remove the coord from queue
+        // Move the chunk to staged section and remove the coord from queue.
         {
             std::lock_guard lock(m_generatedChunkStagingMutex);
-            m_generatedChunkStaging[coord] = std::move(chunk);        // Constant-time operation, just moving the unique_ptr
+            m_generatedChunkStaging[coord] = std::move(chunk);        // constant-time operation, just moving the unique_ptr
         }
     }
 }

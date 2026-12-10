@@ -38,7 +38,7 @@ enum class BlockType : uint8_t
 	/*32*/	WATER_FLOWING_5,
 	/*33*/	WATER_FLOWING_6,
 	/*34*/	WATER_FLOWING_7,
-	/*35*/	WATER_FALLING,		// Fed from above, spreads like a source once it lands
+	/*35*/	WATER_FALLING,		// fed from above, spreads like a source once it lands
 	/*36*/	SNOW,
 	/*37*/	ICE,
 	/*38*/	CLAY,
@@ -62,5 +62,5 @@ enum class BlockType : uint8_t
 	/*56*/	BIRCH_LOG_Z,
 	/*57*/	BIRCH_LEAVES,
 
-	/*58*/	MAX_VALUE			// Ending sentinel - not a real block type, used for validation and iteration
+	/*58*/	MAX_VALUE			// ending sentinel - not a real block type, used for validation and iteration
 };

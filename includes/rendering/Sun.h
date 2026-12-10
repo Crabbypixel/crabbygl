@@ -9,7 +9,7 @@ public:
 	Sun() = default;
 	~Sun();
 
-	// Non-copyable and non-movable as it owns OpenGL resources
+	// Non-copyable and non-movable as it owns OpenGL resources.
 	Sun(const Sun&) = delete;
 	Sun(Sun&&) = delete;
 	Sun& operator=(const Sun&) = delete;
@@ -18,11 +18,11 @@ public:
 	void Init(const std::string& shaderFile);
 	void Draw(const glm::vec3& cameraPos, const glm::vec3& lightDir);
 	
-	float distance = 400.0f;	// Distance from camera to sun
-	float size = 30.0f;			// Size of the sun
+	float distance = 400.0f;	// distance from camera to sun
+	float size = 30.0f;			// size of the sun
 
-	glm::vec3 color = glm::vec3(1.0f, 0.81f, 0.4f);		// Halo color
-	glm::vec3 coreColor = glm::vec3(1.0f);				// Disc color
+	glm::vec3 color = glm::vec3(1.0f, 0.81f, 0.4f);		// halo color
+	glm::vec3 coreColor = glm::vec3(1.0f);				// disc color
 	float haloStrength = 0.2f;
 
 private:

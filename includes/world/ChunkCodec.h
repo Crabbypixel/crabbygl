@@ -13,7 +13,7 @@
 // The region file stores these blobs as opaque bytes; everything
 // about "what is inside" lives here, so a new codec never touches the file format.
 //
-// Blob layout (little-endian, written byte by byte - never memcpy a struct: padding + endianness)
+// Blob layout (little-endian, written byte by byte - never memcpy a struct: padding + endianness).
 //   [0]     u8  codec      1 = RLE
 //   [1]     u8  reserved   0
 //   [2..3]  u16 reserved   0
@@ -28,7 +28,7 @@ namespace ChunkCodec
 	constexpr uint8_t CODEC_RLE = 1;
 
 	// Worst case = every block differs from its neighbor: one 3-byte run per block.
-	// Readers reject anything larger before allocating, so a garbage file can't request GBs
+	// Readers reject anything larger before allocating, so a garbage file can't request GBs.
 	constexpr size_t MAX_BLOB_SIZE = HEADER_SIZE + 3 * size_t(CHUNK_VOLUME);
 	
 	// RLE on blocks
@@ -36,6 +36,6 @@ namespace ChunkCodec
 
 	[[nodiscard]] std::expected<void, std::string_view> Decode(std::span<const uint8_t> blob, Blocks& out);
 
-	// Standard CRC-32 (zlib/PNG polynomial), so any external tool can verify a blob
+	// Standard CRC-32 (zlib/PNG polynomial), so any external tool can verify a blob.
 	[[nodiscard]] uint32_t Crc32(const uint8_t* data, std::size_t size) noexcept;
 }

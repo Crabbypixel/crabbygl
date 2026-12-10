@@ -27,7 +27,7 @@ class ChunkRenderer
 public:
 	ChunkRenderer() = default;
 
-	// Owns GL objects through its meshes, so never copy
+	// Owns GL objects through its meshes, so never copy.
 	ChunkRenderer(const ChunkRenderer&) = delete;
 	ChunkRenderer& operator=(const ChunkRenderer&) = delete;
 
@@ -35,23 +35,23 @@ public:
 	void SetChunkShader(Shader& shader);
 	void LoadAtlasTexture(const char* path);
 
-	// Empty meshes for a newly committed chunk, so a later Upload has somewhere to go
+	// Empty meshes for a newly committed chunk, so a later Upload has somewhere to go.
 	void AddChunk(glm::ivec2 coord);
 
 	// ~ChunkMesh frees the GL buffers
 	void RemoveChunk(glm::ivec2 coord);
 	void Clear();
 
-	// Meshes whose chunk was unloaded after they were built have no entry anymore and are dropped
+	// Meshes whose chunk was unloaded after they were built have no entry anymore and are dropped.
 	void Upload(const MeshUploads& opaque, const MeshUploads& water);
 
 	void Draw(const glm::mat4& proj, const glm::mat4& view);
 
-	// GPU vertex buffers, for profiler
+	// GPU vertex buffers, for profiler.
 	[[nodiscard]] size_t MeshBytes() const;
 
 private:
-	// Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index
+	// Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index.
 	std::unordered_map<glm::ivec2, ChunkMesh, IVec2Hash> m_chunkMeshes;
 	std::unordered_map<glm::ivec2, ChunkMesh, IVec2Hash> m_waterMeshes;
 	std::vector<std::pair<float, const ChunkMesh*>> m_waterDrawList;

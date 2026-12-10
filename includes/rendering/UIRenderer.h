@@ -19,10 +19,10 @@ private:
 	static constexpr float INVENTORY_SCALE = 2.0f;
 
 	// Inventory screen constants
-	static constexpr float INV_SLOT_SIZE = 18.0f;	// Total slot stride including the boundary
-	static constexpr float INV_SLOT_START_X = 8.0f; // Start of first slot from the left side (in texture space)
+	static constexpr float INV_SLOT_SIZE = 18.0f;	// total slot stride including the boundary
+	static constexpr float INV_SLOT_START_X = 8.0f; // start of first slot from the left side (in texture space)
 
-	// Texture Y pos from top for each region (Texture coords start from 0, 0 at top-left corner)
+	// Texture Y pos from top for each region (Texture coords start from 0, 0 at top-left corner).
 	static constexpr float INV_TEX_Y = 82.0f;
 	static constexpr float HOTBAR_TEX_Y = 140.0f;
 
@@ -78,7 +78,7 @@ public:
 	UIRenderer() = default;
 	~UIRenderer() noexcept;
 
-	// Non-copyable, non-movable
+	// Non-copyable, non-movable.
 	UIRenderer(const UIRenderer&) = delete;
 	UIRenderer(UIRenderer&&) = delete;
 	UIRenderer& operator=(const UIRenderer&) = delete;

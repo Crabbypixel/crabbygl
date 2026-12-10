@@ -51,7 +51,7 @@ private:
 	void AcquireWriteLock(Chunk* c);
 	void ReleaseWriteLock();
 
-	// Non-copyable, non-movable
+	// Non-copyable, non-movable.
 	LightingSystem(const LightingSystem&) = delete;
 	LightingSystem(LightingSystem&&) = delete;
 	LightingSystem& operator=(const LightingSystem&) = delete;
@@ -78,7 +78,7 @@ public:
 	LightingSystem(World* world) : m_world(world) {}
 
 	void InitChunkLight(Chunk* chunk);
-	static void BuildLocalLight(Chunk& chunk);	// Worker-side, chunk must be exclusively owned by the caller
+	static void BuildLocalLight(Chunk& chunk);	// worker-side, chunk must be exclusively owned by the caller
 
 	void NotifyBlockPlaced(int wx, int wy, int wz, BlockType type);
 	void NotifyBlockRemoved(int wx, int wy, int wz);

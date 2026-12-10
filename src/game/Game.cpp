@@ -12,7 +12,7 @@ void Game::Init(const glm::vec3& spawnPos, const Settings& settings)
 {
 	player.SetPos(spawnPos);
 
-	// Before any worker starts or the first streaming pass runs, so the first load ring already uses it
+	// Before any worker starts or the first streaming pass runs, so the first load ring already uses it.
 	if (settings.viewDistance > 0)
 		world.SetViewDistance(settings.viewDistance);
 	dayCycle.dayLengthSec = settings.dayLength;
@@ -71,7 +71,7 @@ void Game::Tick(float dt, bool paused, const GameInput& input, Camera& camera, F
 	{
 		bool isBlockBreakValid = world.BreakBlock(hit);
 
-		// Lighting is notified inside World::SetBlock
+		// Lighting is notified inside World::SetBlock.
 		if (isBlockBreakValid)
 			world.GetWorldPhysics().NotifyBlockChanged(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
 	}
@@ -81,15 +81,15 @@ void Game::Tick(float dt, bool paused, const GameInput& input, Camera& camera, F
 	{
 		bool isBlockPlaceValid = world.PlaceBlock(hit, inventory.GetHeldBlock());
 
-		// Lighting is notified inside World::SetBlock(with the oriented log type, not the held one)
+		// Lighting is notified inside World::SetBlock (with the oriented log type, not the held one).
 		if (isBlockPlaceValid)
 			world.GetWorldPhysics().NotifyBlockChanged(raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
 	}
 
-	// Update world physics & world lighting
+	// Update world physics & world lighting.
 	if (!paused)
 	{
-		// Calculate profile for total physics updates
+		// Calculate profile for total physics updates.
 		const auto t0 = std::chrono::steady_clock::now();
 		const int ticks = world.GetWorldPhysics().Update(dt);
 		profiler.AddPhysics(FrameProfiler::MsSince(t0), ticks);
@@ -120,11 +120,11 @@ void Game::UpdateInventory(const InventoryInput& input)
 	if (!inventory.IsOpen())
 		return;
 
-	// Get inventory slot under mouse cursor
+	// Get inventory slot under mouse cursor.
 	int inventoryMouseHoverIndex = UIRenderer::GetMouseInventorySlot(input.mouseX, input.mouseY);
 	if (inventoryMouseHoverIndex != -1)
 	{
-		// Remove item if Q selected while hovering over inventory slot
+		// Remove item if Q selected while hovering over inventory slot.
 		if (input.remove)
 		{
 			if (!inventory.GetDragItem().IsEmpty())
@@ -134,7 +134,7 @@ void Game::UpdateInventory(const InventoryInput& input)
 		}
 	}
 
-	// If item clicked while inventory is open
+	// If item clicked while inventory is open.
 	if (input.click)
 	{
 		int slot = UIRenderer::GetMouseInventorySlot(input.mouseX, input.mouseY);
@@ -151,6 +151,6 @@ void Game::Shutdown()
 	if(auto saved = inventory.Save(); !saved)
 		Log::Error("Saving player inventory failed: {}", saved.error());
 
-	world.StopAllWorkers();		// Stop all threads
-	world.UnloadChunks();		// Unload all chunks
+	world.StopAllWorkers();		// stop all threads
+	world.UnloadChunks();		// unload all chunks
 }

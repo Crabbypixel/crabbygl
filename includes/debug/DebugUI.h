@@ -10,13 +10,13 @@ class FrameProfiler;
 class DebugUI
 {
 public:
-	void Init();				// Context current: ImGui GL backend
-	void Shutdown();			// Before the context is released (Window::Destroy)
+	void Init();				// context current: ImGui GL backend
+	void Shutdown();			// before the context is released (Window::Destroy)
 
-	// Call after OpenGL_3D::DrainUiEvents(), before any ImGui call this frame
+	// Call after OpenGL_3D::DrainUiEvents(), before any ImGui call this frame.
 	void NewFrame(float dt, int screenWidth, int screenHeight);
 
-	// Debug window (F3) + profiler panel (K)
+	// Debug window (F3) + profiler panel (K).
 	void Draw(Game& game, Renderer& renderer, FrameProfiler& profiler);
 
 	// Debug window
@@ -26,7 +26,7 @@ public:
 	bool openProfiler = false;
 
 private:
-	// Offsets from the current block, not absolute coordinates
+	// Offsets from the current block, not absolute coordinates.
 	int teleportX = 0;
 	int teleportY = 0;
 	int teleportZ = 0;

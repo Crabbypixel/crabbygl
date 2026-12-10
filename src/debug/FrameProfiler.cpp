@@ -14,14 +14,14 @@ void FrameProfiler::Init()
 
 void FrameProfiler::Destroy()
 {
-	gpuTimer.Destroy();		// Destroy GPU timer's OpenGL context before OpenGL goes out of scope
+	gpuTimer.Destroy();		// destroy GPU timer's OpenGL context before OpenGL goes out of scope
 }
 
 void FrameProfiler::AddPhysics(float ms, int ticks)
 {
 	Acc(Sec::Physics) += ms;
 
-	// Calculate profile for each tick update during one physics simulation run
+	// Calculate profile for each tick update during one physics simulation run.
 	for (int i = 0; i < ticks; ++i)
 		tickRing.Push(ms / ticks);
 }
@@ -42,7 +42,7 @@ void FrameProfiler::EndFrame(float dt, World& world)
 	frameRing.Push(dt * 1000.0f);
 	updateRing.Push(MsSince(frameT0));
 
-	// Push all time taken by each section into their respective array rings
+	// Push all time taken by each section into their respective array rings.
 	for (size_t i = 0; i < SEC_COUNT; ++i)
 	{
 		secRings[i].Push(secAccumulator[i]);
@@ -63,14 +63,14 @@ void FrameProfiler::EndFrame(float dt, World& world)
 		for (size_t i = 0; i < SEC_COUNT; ++i)
 			secStats[i] = StatsOf(secRings[i]);
 
-		// Calculate the time taken for each thread job type, pooled across all workers (Terrain gen, DiskLoad, Lighting or Meshing)
+		// Calculate the time taken for each thread job type, pooled across all workers (Terrain gen, DiskLoad, Lighting or Meshing).
 		for (size_t j = 0; j < JOB_COUNT; ++j)
 		{
 			world.JobSink(static_cast<Job>(j)).Drain(drained);
 
-			jobsPerSecond[j] = drained.size() / windowS;		// Jobs completed per second
+			jobsPerSecond[j] = drained.size() / windowS;		// jobs completed per second
 
-			// Worker-ms spent on this job type this window (all workers)
+			// Worker-ms spent on this job type this window (all workers).
 			float busy = 0.0f;
 			for (float ms : drained)
 			{
@@ -120,12 +120,12 @@ void FrameProfiler::DrawWindow()
 	ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[std::to_underlying(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
 	ImGui::Text("Save: %4.0f chunks/s  pending %d", jobsPerSecond[std::to_underlying(Job::DiskSave)], queues.save);
 
-	// Process = what the OS charges; chunks + meshes = what the engine holds
+	// Process = what the OS charges; chunks + meshes = what the engine holds.
 	constexpr double MiB = 1024.0 * 1024.0;
 	ImGui::Text("RAM: process %.0f MiB	  chunks %zu = %.0f MiB   meshes (GPU) %.0f MiB",
 		processBytes / MiB, memStats.chunks, memStats.chunkBytes / MiB, memStats.meshBytes / MiB);
 
-	const float yMax = 66.67f; // Keeps 120, 60, 30, and 15 FPS clearly readable
+	const float yMax = 66.67f; // keeps 120, 60, 30, and 15 FPS clearly readable
 	ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(),
 		nullptr, 0.0f, yMax, ImVec2(-1.0f, 100.0f));
 
@@ -143,7 +143,7 @@ void FrameProfiler::DrawWindow()
 		dl->AddText(ImVec2(lo.x + 2.0f, y), IM_COL32(255, 255, 255, 140), label);
 	}
 
-	// Red warning banner if your worst frame hit <= 1 FPS (1000 ms)
+	// Red warning banner if your worst frame hit <= 1 FPS (1000 ms).
 	if (frameStats.max >= 1000.0f)
 	{
 		dl->AddText(ImVec2(hi.x - 150.0f, lo.y + 2.0f), IM_COL32(255, 80, 80, 220), "SPIKE >= 1000ms (1 FPS)");

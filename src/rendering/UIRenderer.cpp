@@ -83,7 +83,7 @@ void UIRenderer::LoadASCII(const char* path)
 	m_asciiTexture = id;
 }
 
-// Returns the UV coordinates for a tile in the texture atlas based on its index
+// Returns the UV coordinates for a tile in the texture atlas based on its index.
 static std::pair<glm::vec2, glm::vec2> AtlasUV(int tileIndex)
 {
 	static constexpr float TILE_WIDTH = 32.0f;
@@ -106,7 +106,7 @@ static std::pair<glm::vec2, glm::vec2> AtlasUV(int tileIndex)
 	return { { u0, v0 }, { u1, v1 } };
 }
 
-// Same as AtlasUV but for ASCII character map
+// Same as AtlasUV but for ASCII character map.
 static std::pair<glm::vec2, glm::vec2> ASCIICharUV(char ch)
 {
 	static constexpr float TILE_WIDTH = 8.0f;
@@ -129,7 +129,7 @@ static std::pair<glm::vec2, glm::vec2> ASCIICharUV(char ch)
 	return { { u0, v0 }, { u1, v1 } };
 }
 
-// Mapping between BlockType enum and the corresponding tile index in the texture atlas
+// Mapping between BlockType enum and the corresponding tile index in the texture atlas.
 static int GetIconIndex(BlockType t) noexcept
 {
 	using enum BlockType;
@@ -249,7 +249,7 @@ static int GetIconIndex(BlockType t) noexcept
 	case DEAD_BUSH:
 		return 65;
 
-	// No mapping exists, return -1
+	// No mapping exists, return -1.
 	default:
 		Log::Warn("No inventory icon for block type {}", static_cast<int>(t));
 		return -1;
@@ -258,17 +258,17 @@ static int GetIconIndex(BlockType t) noexcept
 
 glm::vec2 UIRenderer::GetInventorySlotPos(int slotIndex) noexcept
 {
-	// Scaled panel origin (bottom-left in screen space, Y-up ortho)
+	// Scaled panel origin (bottom-left in screen space, Y-up ortho).
 	float inventorySlotScreenPosX = (m_screenWidth - INV_TEX_W * INVENTORY_SCALE) * 0.5f;
 	float inventorySlotScreenPosY = (m_screenHeight - INV_TEX_H * INVENTORY_SCALE) * 0.5f;
 
-	// Texture Y -> Screen Y conversion (stbi flips, texture Y starts from top, screen Y starts from bottom)
+	// Texture Y -> Screen Y conversion (stbi flips, texture Y starts from top, screen Y starts from bottom).
 	auto texYToScreenY = [&](float texY) {
 		return inventorySlotScreenPosY + (INV_TEX_H - texY - INV_SLOT_SIZE) * INVENTORY_SCALE;
 		};
 
-	// Inventory has 36 slots: 0-8 are hotbar, 9-35 are main inventory
-	// Deal with 0-8 first as it is separate from the main inventory
+	// Inventory has 36 slots: 0-8 are hotbar, 9-35 are main inventory.
+	// Deal with 0-8 first as it is separate from the main inventory.
 	if (slotIndex < 9)
 	{
 		// Hotbar slots 0-8
@@ -278,7 +278,7 @@ glm::vec2 UIRenderer::GetInventorySlotPos(int slotIndex) noexcept
 		};
 	}
 
-	// Main inventory slots 9-35 (3 rows of 9)
+	// Main inventory slots 9-35 (3 rows of 9).
 	int inventoryIndex = slotIndex - 9;
 	int row = inventoryIndex / 9;
 	int col = inventoryIndex % 9;
@@ -299,7 +299,7 @@ glm::vec2 UIRenderer::GetHotbarSlotPos(int slotIndex) noexcept
 	return { hotbarSlotPosX, hotbarSlotScreenPosY };
 }
 
-// Get inventory slot index based on mouse position, returns -1 if not hovering over any slot
+// Get inventory slot index based on mouse position, returns -1 if not hovering over any slot.
 int UIRenderer::GetMouseInventorySlot(float mouseX, float mouseY) noexcept
 {
 	constexpr float SLOT_SIZE = 32;
@@ -371,10 +371,10 @@ void UIRenderer::InitHotbar()
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_hotbarEBO);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(hotbarIndices), hotbarIndices, GL_STATIC_DRAW);
 
-	// position attribute
+	// Position attribute
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
 	glEnableVertexAttribArray(0);
-	// texture coord attribute
+	// Texture coord attribute
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
 	glEnableVertexAttribArray(1);
 
@@ -437,10 +437,10 @@ void UIRenderer::InitHotbarCursor()
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_hotbarCursorEBO);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(hotbarCursorIndices), hotbarCursorIndices, GL_DYNAMIC_DRAW);
 
-	// position attribute
+	// Position attribute
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
 	glEnableVertexAttribArray(0);
-	// texture coord attribute
+	// Texture coord attribute
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
 	glEnableVertexAttribArray(1);
 
@@ -502,10 +502,10 @@ void UIRenderer::InitInventory()
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_inventoryEBO);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(inventoryIndices), inventoryIndices, GL_STATIC_DRAW);
 
-	// position attribute
+	// Position attribute
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
 	glEnableVertexAttribArray(0);
-	// texture coord attribute
+	// Texture coord attribute
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
 	glEnableVertexAttribArray(1);
 
@@ -596,7 +596,7 @@ void UIRenderer::DrawText(float x, float y, float scale, const std::string& text
 	float cw = CHAR_W * scale;
 	float ch = CHAR_H * scale;
 
-	// 6 verts * 4 floats (xy + uv) per char
+	// 6 verts * 4 floats (xy + uv) per char.
 	std::vector<float> verts;
 	verts.reserve(text.size() * 6 * 4);
 
@@ -820,7 +820,7 @@ UIRenderer::~UIRenderer() noexcept
 	glDeleteBuffers(1, &m_inventoryEBO);
 	glDeleteTextures(1, &m_inventoryTexture);
 
-	// Highlight - debug
+	// Highlight - debug.
 	glDeleteVertexArrays(1, &m_debugRectVAO);
 	glDeleteBuffers(1, &m_debugRectVBO);
 

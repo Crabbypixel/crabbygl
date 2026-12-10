@@ -26,8 +26,8 @@ struct MeshJob
 	glm::ivec2 coord;
     Chunk* chunk;
 
-    // Pointers for chunks neighboring the current chunk
-    // Captured on the renderer thread, so the worker never touches the chunk map
+    // Pointers for chunks neighboring the current chunk.
+    // Captured on the renderer thread, so the worker never touches the chunk map.
     Chunk* nPX = nullptr;       // +X neighbor
     Chunk* nNX = nullptr;       // -X neighbor
     Chunk* nPZ = nullptr;       // +Z neighbor
@@ -54,13 +54,13 @@ public:
 
     [[nodiscard]] int WorkerCount() const noexcept { return static_cast<int>(m_meshWorkers.size()); }
 
-    // Queue every dirty, unpinned chunk nearest-first and clear its dirty flag
+    // Queue every dirty, unpinned chunk nearest-first and clear its dirty flag.
     void Schedule(ChunkMap& chunks, glm::ivec2 playerChunk);
 
-    // Move everything staged so far into out, nearest-first
+    // Move everything staged so far into out, nearest-first.
     void Drain(glm::ivec2 playerChunk, MeshUploads& opaqueOut, MeshUploads& waterOut);
 
-    // A pinned chunk is being read by a worker: World must not unload it yet
+    // A pinned chunk is being read by a worker: World must not unload it yet.
     [[nodiscard]] bool IsPinned(glm::ivec2 coord);
 
     // For profiler
@@ -69,28 +69,28 @@ public:
 
 private:
     // -------- Mesh workers --------
-    // Mesh Job queue: main thread pushes "dirty" chunks to mesh, workers pop
+    // Mesh Job queue: main thread pushes "dirty" chunks to mesh, workers pop.
     std::queue<MeshJob> m_meshJobQueue;
     std::mutex m_meshJobMutex;
     std::condition_variable m_meshJobCV;
 
-    // Staging: workers push generated meshes, main promotes
+    // Staging: workers push generated meshes, main promotes.
     std::unordered_map<glm::ivec2, std::vector<Vertex>, IVec2Hash> m_meshStaging;
     std::unordered_map<glm::ivec2, std::vector<Vertex>, IVec2Hash> m_waterMeshStaging;
     std::mutex m_meshStagingMutex;
 
-    // List of chunks to not unload while being meshed
+    // List of chunks to not unload while being meshed.
     std::unordered_map<glm::ivec2, int, IVec2Hash> m_chunkMeshUsageGuards;
     std::mutex m_chunkMeshUsageGuardMutex;
 
-    // Global atomic shutdown flag for workers to exit
-    // Set under m_meshJobMutex, so a worker can't miss it between its check and its wait
+    // Global atomic shutdown flag for workers to exit.
+    // Set under m_meshJobMutex, so a worker can't miss it between its check and its wait.
     std::atomic<bool> m_shutdown{ false };
 
     // Mesh workers
     std::vector<std::thread> m_meshWorkers;
     void MeshWorkerLoop();
 
-    // For profiling. Owned by World (the profiler drains every sink from one array)
+    // For profiling. Owned by World (the profiler drains every sink from one array).
     SampleSink& m_meshSink;
 };
