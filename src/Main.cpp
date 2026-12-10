@@ -1,5 +1,6 @@
 #include "core/Camera.h"
 #include "core/OpenGL_3D.h"
+#include "core/Settings.h"
 
 #include "debug/DebugUI.h"
 #include "debug/FrameProfiler.h"
@@ -16,6 +17,9 @@
 class Window : public OpenGL_3D
 {
 private:
+	// Settings imported from config.ini file
+	const Settings& m_settings;
+
 	// Player, World, Inventory, day/night cycle, raycast + block edits
 	Game m_game;
 
@@ -27,13 +31,20 @@ private:
 	FrameProfiler m_profiler;
 
 public:
+	explicit Window(const Settings& settings) : m_settings(settings)
+	{
+		// Before Start(): the first projection matrix is built from fov
+		fov = defaultFov = settings.fov;
+		camera.sensitivity = settings.mouseSensitivity;
+	}
+
 	bool Setup() override
 	{
 		glm::vec3 playerSpawnPos(35.0f, 200.0f, 77.0f);
 		glm::vec3 playerSpawnViewDir(0.0f, 0.0f, -1.0f);
 
 		// Set world spawn and player camera
-		m_game.Init(playerSpawnPos);
+		m_game.Init(playerSpawnPos, m_settings);
 		camera.Init(m_game.GetPlayer().GetPos(), playerSpawnViewDir, ScreenWidth(), ScreenHeight());
 
 		// Setup debug axes, crosshair, UI, sun, moon, shaders and framebuffer
@@ -47,7 +58,7 @@ public:
 		m_game.GetWorld().LoadAtlasTexture("assets/textures/textures.png");
 
 		// Start load and mesh workers
-		m_game.StartWorkers();
+		m_game.StartWorkers(m_settings.loadWorkers, m_settings.meshWorkers);
 
 		// Initialize UI and Profiler
 		m_debugUI.Init();
@@ -258,8 +269,10 @@ int main()
 	 * they log and fall back where they happen */
 	try
 	{
-		Window window;
-		window.ConstructWindow(1600, 900, "CrabbyGL");
+		const Settings settings = Settings::Load("config.ini");
+
+		Window window(settings);
+		window.ConstructWindow(settings.windowWidth, settings.windowHeight, "CrabbyGL", settings.vsync);
 		window.Start();
 	}
 	catch (const std::exception& e)

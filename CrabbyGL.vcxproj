@@ -154,6 +154,7 @@
     <ClCompile Include="externals\imgui\imgui_impl_opengl3.cpp" />
     <ClCompile Include="externals\imgui\imgui_tables.cpp" />
     <ClCompile Include="externals\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="src\core\Settings.cpp" />
     <ClCompile Include="src\debug\Profiler.cpp" />
     <ClCompile Include="src\debug\FrameProfiler.cpp" />
     <ClCompile Include="src\debug\DebugUI.cpp" />
@@ -493,10 +494,11 @@
     <ClInclude Include="externals\KHR\khrplatform.h" />
     <ClInclude Include="externals\stb\stb_perlin.h" />
     <ClInclude Include="externals\stb\stb_image.h" />
+    <ClInclude Include="includes\core\Settings.h" />
     <ClInclude Include="includes\debug\ChunkDebug.h" />
     <ClInclude Include="includes\debug\Log.h" />
     <ClInclude Include="includes\debug\Profiler.h" />
-	<ClInclude Include="includes\debug\FrameProfiler.h" />
+    <ClInclude Include="includes\debug\FrameProfiler.h" />
     <ClInclude Include="includes\debug\DebugUI.h" />
     <ClInclude Include="includes\game\Game.h" />
     <ClInclude Include="includes\rendering\Renderer.h" />

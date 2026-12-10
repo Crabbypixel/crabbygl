@@ -33,7 +33,6 @@ void Camera::ProcessMouse(float mouseX, float mouseY, int screenWidth, int scree
 		lastX = mouseX;
 		lastY = mouseY;
 
-		float sensitivity = 0.2f;
 		offsetX *= sensitivity;
 		offsetY *= sensitivity;
 

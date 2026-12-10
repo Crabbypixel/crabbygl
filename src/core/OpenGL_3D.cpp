@@ -251,7 +251,7 @@ void OpenGL_3D::UpdateCameraControls(float fElapsedTime)
 		// Zoom out if the 'C' key is released
 		else if (GetKey('C').released)
 		{
-			fov = 80.0f;
+			fov = defaultFov;
 			UpdateProjectionMatrix();
 		}
 
@@ -281,7 +281,7 @@ void OpenGL_3D::UpdateViewMatrix()
 	glBindBuffer(GL_UNIFORM_BUFFER, 0);
 }
 
-void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
+void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, bool vsync)
 {
 	m_sAppName = windowName;
 	m_width = width;
@@ -327,11 +327,11 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName)
 	// Disable cursor
 	glfwSetCursorPos(window, m_width / 2.0f, m_height / 2.0f);
 
-	// No vsync: uncapped frame rate for profiling
+	// vsync off = uncapped frame rate for profiling (config.ini)
 #ifndef __EMSCRIPTEN__
 	// Web: frame pacing is requestAnimationFrame (set by emscripten_set_main_loop);
 	// calling this before the main loop exists only logs a warning.
-	glfwSwapInterval(0);
+	glfwSwapInterval(vsync ? 1 : 0);
 
 	// Load all function pointers using GLAD. Web links WebGL2 directly, nothing to load.
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))

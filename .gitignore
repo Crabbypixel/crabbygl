@@ -23,6 +23,9 @@ backups/
 # Game log
 crabbygl.log
 
+# Per-machine config settings
+config.ini
+
 # CMake and Sanitizers
 build*/
 *.log

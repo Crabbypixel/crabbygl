@@ -8,19 +8,24 @@
 #include <chrono>
 #include <cmath>
 
-void Game::Init(const glm::vec3& spawnPos)
+void Game::Init(const glm::vec3& spawnPos, const Settings& settings)
 {
 	player.SetPos(spawnPos);
+
+	// Before any worker starts or the first streaming pass runs, so the first load ring already uses it
+	if (settings.viewDistance > 0)
+		world.SetViewDistance(settings.viewDistance);
+	dayCycle.dayLengthSec = settings.dayLength;
 
 	// Inventory
 	if (auto loaded = inventory.Load("saves/player_inventory.bin"); !loaded)
 		Log::Warn("Inventory not loaded, starting empty: {}", loaded.error());
 }
 
-void Game::StartWorkers()
+void Game::StartWorkers(int loadWorkerCount, int meshWorkerCount)
 {
-	world.StartChunkLoadWorkers(2);
-	world.StartMeshWorkers(4);
+	world.StartChunkLoadWorkers(loadWorkerCount);
+	world.StartMeshWorkers(meshWorkerCount);
 }
 
 void Game::Tick(float dt, bool paused, const GameInput& input, Camera& camera, FrameProfiler& profiler)

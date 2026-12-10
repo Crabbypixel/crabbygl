@@ -188,6 +188,7 @@ public:
 	Camera camera;
 	glm::mat4 projection;
 	float fov = 80.0f;
+	float defaultFov = 80.0f;			// C-zoom springs back to this
 
 	// Using a Uniform Buffer Object (UBO) to store the projection & view matrices 
 	// in VRAM allows multiple shaders to access this matrix directly, 
@@ -207,7 +208,7 @@ public:
 
 	~OpenGL_3D();
 
-	void ConstructWindow(int width, int height, std::string windowName);
+	void ConstructWindow(int width, int height, std::string windowName, bool vsync = false);
 
 	void Start();
 

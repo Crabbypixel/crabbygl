@@ -9,6 +9,7 @@ public:
 	glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f);
 	float lastX = 0.0f;
 	float lastY = 0.0f;
+	float sensitivity = 0.2f;		// Degrees per pixel (config.ini)
 
 private:
 	float m_pitch = 0.0f;

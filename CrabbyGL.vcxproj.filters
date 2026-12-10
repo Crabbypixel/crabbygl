@@ -126,7 +126,7 @@
     <ClCompile Include="src\rendering\ChunkRenderer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-	<ClCompile Include="src\world\ChunkLoader.cpp">
+    <ClCompile Include="src\world\ChunkLoader.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\debug\FrameProfiler.cpp">
@@ -139,6 +139,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\rendering\Renderer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\Settings.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -1157,7 +1160,7 @@
     <ClInclude Include="includes\world\ChunkMap.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-	<ClInclude Include="includes\world\ChunkLoader.h">
+    <ClInclude Include="includes\world\ChunkLoader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="includes\debug\FrameProfiler.h">
@@ -1170,6 +1173,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="includes\rendering\Renderer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\core\Settings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

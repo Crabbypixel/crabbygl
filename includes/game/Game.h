@@ -4,6 +4,8 @@
 // Renderer thread only. Window maps keys to GameInput; Renderer and DebugUI read Game through the getters.
 #pragma once
 #include "core/Camera.h"
+#include "core/Settings.h"
+
 #include "player/Player.h"
 #include "player/Inventory.h"
 #include "world/World.h"
@@ -41,17 +43,17 @@ public:
 	Game(const Game&) = delete;
 	Game& operator=(const Game&) = delete;
 
-	// Spawn the player and load the inventory
+	// Spawn the player, load the inventory, apply view distance + day length
 	// This runs before the Renderer exists
-	void Init(const glm::vec3& spawnPos);
+	void Init(const glm::vec3& spawnPos, const Settings& settings);
 
 	// Load + Mesh workers
-	void StartWorkers();
+	void StartWorkers(int loadWorkerCount, int meshWorkerCount);
 
 	// Player -> Raycast -> edits -> physics -> lighting -> streaming/autosave -> commit -> mesh sync
 	void Tick(float dt, bool paused, const GameInput& input, Camera& camera, FrameProfiler& profiler);
 
-	// Inventory screen click, uns before drawing, so the frame shows the result. No-op while the inventory is closed
+	// Inventory screen click, runs before drawing, so the frame shows the result. No-op while the inventory is closed
 	void UpdateInventory(const InventoryInput& input);
 
 	// Save the inventory, stop every worker, unload (and save) all chunks. Needs the GL context (mesh delete)
