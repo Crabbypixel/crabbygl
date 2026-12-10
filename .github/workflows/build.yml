@@ -28,7 +28,7 @@ jobs:
 
       # Wayland off: no runtime value here, and it needs wayland-scanner + more packages.
       - name: Configure
-                run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF -DCRABBY_WERROR=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF -DCRABBY_WERROR=ON
 
       - name: Build
         run: cmake --build build
@@ -44,7 +44,7 @@ jobs:
           actions-cache-folder: emsdk-cache
 
       - name: Configure
-                run: emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release -DCRABBY_WERROR=ON
+        run: emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release -DCRABBY_WERROR=ON
 
       - name: Build
         run: cmake --build build-web -j

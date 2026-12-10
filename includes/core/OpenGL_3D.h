@@ -209,7 +209,7 @@ public:
 
 	~OpenGL_3D();
 
-	void ConstructWindow(int width, int height, std::string windowName, bool vsync = false);
+	void ConstructWindow(int width, int height, std::string windowName, [[maybe_unused]] bool vsync);
 
 	void Start();
 
