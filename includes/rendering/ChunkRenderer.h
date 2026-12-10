@@ -53,6 +53,7 @@ public:
 private:
 	// Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index.
 	std::unordered_map<glm::ivec2, ChunkMesh, IVec2Hash> m_chunkMeshes;
+	std::vector<std::pair<float, const ChunkMesh*>> m_drawList;			// visible opaque meshes, nearest first
 	std::unordered_map<glm::ivec2, ChunkMesh, IVec2Hash> m_waterMeshes;
 	std::vector<std::pair<float, const ChunkMesh*>> m_waterDrawList;
 	Shader* m_chunkShader = nullptr;

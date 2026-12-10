@@ -3,11 +3,18 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
+
 // Attrib layout mirrors Vertex struct exactly — offsets auto-computed with offsetof().
 void ChunkMesh::Upload(const std::vector<Vertex>& vertices) noexcept
 {
     vertexCount = (int)vertices.size();
     if (vertexCount == 0) { valid = false; return; }
+
+    // Real height range of the geometry: a tighter frustum box than the full 0..256 column.
+    const auto [lo, hi] = std::minmax_element(vertices.begin(), vertices.end(), [](const Vertex& a, const Vertex& b) { return a.pos.y < b.pos.y; });
+    minY = lo->pos.y;
+    maxY = hi->pos.y;
 
     if (m_vao == 0)
     {

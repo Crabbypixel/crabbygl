@@ -226,6 +226,10 @@ public:
 		if (GetKey('H').pressed)
 			m_renderer->isAOEnabled = !m_renderer->isAOEnabled;
 
+		// Toggle fog
+		if (GetKey('F').pressed)
+			m_renderer->isFogEnabled = !m_renderer->isFogEnabled;
+
 		// Toggle daycycle update
 		if (GetKey('L').pressed)
 			m_game.GetDayCycle().paused = !m_game.GetDayCycle().paused;
@@ -238,6 +242,7 @@ public:
 		if (GetKey('X').pressed)
 			m_game.spectatorMode = !m_game.spectatorMode;
 
+		// Toggle debug window
 		if (GetKey(GLFW_KEY_F3).pressed)
 			m_debugUI.openDebugWindow = !m_debugUI.openDebugWindow;
 

@@ -166,6 +166,9 @@ void Renderer::DrawWorld(Game& game, Camera& camera, const glm::mat4& projection
 	// Toggle AO
 	chunkMeshShader.SetBool("u_isAOEnabled", isAOEnabled);
 
+	// Toggle Fog
+	chunkMeshShader.SetBool("u_isFogEnabled", isFogEnabled);
+
 	// ----- Sky ------------------------------------------------
 	// Sky - Day/night: per-frame uniforms only, world/lighting state untouched.
 	chunkMeshShader.SetFloat("u_skyFactor", dayCycle.SkyFactor());

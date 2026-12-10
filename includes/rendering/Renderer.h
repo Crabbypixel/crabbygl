@@ -57,6 +57,7 @@ public:
 	// Toggles (keys in Window, sliders in DebugUI).
 	float minLight = 0.115f;
 	bool isAOEnabled = true;
+	bool isFogEnabled = true;
 	bool shouldDrawAsWireframe = false;
 
 private:

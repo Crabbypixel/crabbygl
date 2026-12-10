@@ -21,7 +21,8 @@ public:
     void Destroy() noexcept;
 
     int  vertexCount = 0;
-    bool valid = false;             // has uploaded data?
+    float minY = 0.0f, maxY = 0.0f;     // real height range of the mesh, for frustum culling
+    bool valid = false;                 // has uploaded data?
 
 private:
     unsigned int m_vao = 0;

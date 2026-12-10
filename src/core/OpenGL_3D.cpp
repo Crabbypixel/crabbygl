@@ -497,7 +497,15 @@ void OpenGL_3D::MainThreadTick()
 		m_isRunning = false;
 #endif
 
+#ifdef __EMSCRIPTEN__
 	glfwPollEvents();	// web: no-op, callbacks already fired from DOM events before this tick
+#else
+	// Sleep until an input event arrives, or 2 ms pass. glfwPollEvents() returns at once, so the
+	// loop used to spin one core at 100%. Any key or mouse event wakes this immediately, so input
+	// latency is unchanged; the 2 ms cap bounds how late a cursor change or shutdown is noticed.
+	glfwWaitEventsTimeout(0.002);
+#endif
+
 	PollKeys();
 }
 

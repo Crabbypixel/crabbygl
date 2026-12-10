@@ -134,18 +134,38 @@ void ChunkRenderer::Draw(const glm::mat4& proj, const glm::mat4& view)
     // Extract frustum planes
     m_frustum.Extract(proj * view);
 
-    // Draw all meshes (computed earlier)
+    const glm::vec3 camPos = glm::vec3(glm::inverse(view)[3]);
+
+    // Horizontal distance from the camera to a chunk's centre, squared.
+    const auto distSq = [&](glm::ivec2 chunkPos)
+        {
+            const glm::vec2 center = { chunkPos.x * CX + CX * 0.5f, chunkPos.y * CZ + CZ * 0.5f };
+            const glm::vec2 d = center - glm::vec2(camPos.x, camPos.z);
+            return glm::dot(d, d);
+        };
+
+    // Visible chunks, nearest first: near terrain fills the depth buffer early, so hidden
+    // pixels behind it fail the depth test before the fragment shader runs.
+    m_drawList.clear();
     for (auto& [chunkPos, mesh] : m_chunkMeshes)
     {
-        glm::vec3 minP = { chunkPos.x * CX,    0,  chunkPos.y * CZ };
-        glm::vec3 maxP = { chunkPos.x * CX + CX, CY, chunkPos.y * CZ + CZ };
+        if (!mesh.valid)
+            continue;
 
-        // Implement frustum culling
+        // Box around the mesh's real height range, not the full 0..256 column.
+        const glm::vec3 minP = { chunkPos.x * CX,      mesh.minY, chunkPos.y * CZ };
+        const glm::vec3 maxP = { chunkPos.x * CX + CX, mesh.maxY, chunkPos.y * CZ + CZ };
         if (!m_frustum.ContainsAABB(minP, maxP))
             continue;
 
-        mesh.Draw();
+        m_drawList.push_back({ distSq(chunkPos), &mesh });
     }
+
+    std::sort(m_drawList.begin(), m_drawList.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
+
+    for (const auto& [dist2, mesh] : m_drawList)
+        mesh->Draw();
 
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
@@ -153,23 +173,19 @@ void ChunkRenderer::Draw(const glm::mat4& proj, const glm::mat4& view)
 
     // Since depth writes are off, blend order is now draw order: nearer water gets painted
     // over farther water. Per chunk sort is enough because water-water faces are culled.
-    const glm::vec3 camPos = glm::vec3(glm::inverse(view)[3]);
-
     m_waterDrawList.clear();
     for (auto& [chunkPos, mesh] : m_waterMeshes)
     {
         if (!mesh.vertexCount)
             continue;
 
-        const glm::vec3 minP = { chunkPos.x * CX, 0, chunkPos.y * CZ };
-        const glm::vec3 maxP = { chunkPos.x * CX + CX, CY, chunkPos.y * CZ + CZ };
+        const glm::vec3 minP = { chunkPos.x * CX,      mesh.minY, chunkPos.y * CZ };
+        const glm::vec3 maxP = { chunkPos.x * CX + CX, mesh.maxY, chunkPos.y * CZ + CZ };
 
         if (!m_frustum.ContainsAABB(minP, maxP))
             continue;
 
-        const glm::vec2 center = { chunkPos.x * CX + CX * 0.5f, chunkPos.y * CZ + CZ * 0.5f };
-        const glm::vec2 d = center - glm::vec2(camPos.x, camPos.z);
-        m_waterDrawList.push_back({ glm::dot(d, d), &mesh });
+        m_waterDrawList.push_back({ distSq(chunkPos), &mesh });
     }
 
     std::sort(m_waterDrawList.begin(), m_waterDrawList.end(),

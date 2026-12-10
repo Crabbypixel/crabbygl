@@ -240,7 +240,8 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
 		// If the player is still in the same chunk and all chunks in the view distance are loaded
         // (or yet to be loaded in the queue), then no need to load/unload anything, directly skip the entire function.
-        if (hasAllChunksLoaded)
+        // ** A chunk whose unload was deferred last pass must be retried even though the player has not moved.
+        if (hasAllChunksLoaded && !m_unloadDeferred)
             return;
     }
     else
@@ -261,11 +262,15 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     }
 
     // Actually unload
+    m_unloadDeferred = false;
     for (auto& chunkCoord : chunksToUnload)
     {
         // Guard check: Defer unloading if the chunk is being meshed.
         if (m_meshScheduler.IsPinned(chunkCoord))
-            continue;           // deferred, retry unloading this chunk next time when worker is done
+        {
+            m_unloadDeferred = true;    // retry next frame, even if the player stays in this chunk
+            continue;                   // deferred, retry unloading this chunk next time when worker is done
+        }
 
         // Now unload from memory but first save modified chunks to disk.
         auto it = m_chunks.find(chunkCoord);

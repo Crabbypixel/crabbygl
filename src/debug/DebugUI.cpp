@@ -66,7 +66,9 @@ void DebugUI::Draw(Game& game, Renderer& renderer, FrameProfiler& profiler)
 		ImGui::Text("Wireframe mode (J to toggle): %s", renderer.shouldDrawAsWireframe ? "On" : "Off");
 		ImGui::Text("Advance time (L to toggle): %s", dayCycle.paused ? "Off" : "On");
 		ImGui::Text("AO (H to toggle): %s", renderer.isAOEnabled ? "On" : "Off");
+		ImGui::Text("Fog (F to toggle): %s", renderer.isFogEnabled ? "On" : "Off");
 		ImGui::Text("Spectator mode (X to toggle): %s", game.spectatorMode ? "On" : "Off");
+		ImGui::Text("Debug screen (F3 to toggle): %s", openDebugWindow ? "On" : "Off");
 		ImGui::Text("'K' for Profiler Statistics");
 
 		float solarAngle = dayCycle.CelestialAngle() * 180.0f / std::numbers::pi_v<float>;

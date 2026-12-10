@@ -182,6 +182,7 @@ private:
     glm::vec3 m_playerPos;
     glm::ivec2 m_playerChunk;
     glm::ivec2 m_lastPlayerChunk = { INT_MAX, INT_MAX };	// previous frame player chunk pos
+    bool m_unloadDeferred = false;                          // an unload was skipped (chunk pinned by a mesh job), retry next pass
 
     // Mark the adjacent chunk dirty if the world coord passed is at a chunk boundary.
     void MarkAdjacentChunksDirty(int wx, int wy, int wz);
