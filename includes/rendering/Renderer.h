@@ -48,12 +48,9 @@ public:
 	// UI pass: crosshair and hotbar
 	void BeginUI(const Inventory& inventory);
 
-	// Inventory screen + icons + highlight. Returns the slot under the mouse, -1 if none
-	int DrawInventory(const Inventory& inventory, float mouseX, float mouseY);
-
-	// Draw held item above all
-	void DrawHeldItem(const Inventory& inventory, float mouseX, float mouseY) { uiRenderer.DrawHeldItem(inventory, mouseX, mouseY); }
-
+	// Inventory screen + icons + hovered-slot highlight + the dragged item on top
+	void DrawInventory(const Inventory& inventory, float mouseX, float mouseY);
+ 
 	// End the UI pass and draw the framebuffer texture to the screen
 	void EndFramebuffer();
 

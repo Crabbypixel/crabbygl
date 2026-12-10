@@ -58,7 +58,7 @@ public:
     void Schedule(ChunkMap& chunks, glm::ivec2 playerChunk);
 
     // Move everything staged so far into out, nearest-first
-    void Drain(glm::ivec2 playerChunk, MeshUploads& opaque, MeshUploads& waterOut);
+    void Drain(glm::ivec2 playerChunk, MeshUploads& opaqueOut, MeshUploads& waterOut);
 
     // A pinned chunk is being read by a worker: World must not unload it yet
     [[nodiscard]] bool IsPinned(glm::ivec2 coord);

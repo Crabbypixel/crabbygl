@@ -30,7 +30,7 @@ public:
 	void StartRenderTimer();
 
 	// After the last GL call of the frame (ImGui)
-	void EndGpu() { gpuTimer.End(); }
+	void EndGpuTimer() { gpuTimer.End(); }
 
 	// Push this frame into the rings; every 0.5 s recompute stats and drain World's job sinks
 	void EndFrame(float dt, World& world);

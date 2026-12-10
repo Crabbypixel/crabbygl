@@ -19,9 +19,7 @@ public:
 	// Debug window (F3) + profiler panel (K)
 	void Draw(Game& game, Renderer& renderer, FrameProfiler& profiler);
 
-	// Last draw of the frame, on top of the framebuffer quad
-	void Render();
-
+	// Debug window
 	bool openDebugWindow = true;
 
 	// Profiler

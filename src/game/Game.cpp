@@ -3,6 +3,8 @@
 #include "debug/FrameProfiler.h"
 #include "debug/Log.h"
 
+#include "rendering/UIRenderer.h"
+
 #include <chrono>
 #include <cmath>
 
@@ -107,6 +109,34 @@ void Game::Tick(float dt, bool paused, const GameInput& input, Camera& camera, F
 	// - Upload completed mesh data to GPU buffers
 	{ ScopedTimer t(profiler.Acc(Sec::Sync)); world.SyncRenderer(); }
 }
+
+void Game::UpdateInventory(const InventoryInput& input)
+{
+	if (!inventory.IsOpen())
+		return;
+
+	// Get inventory slot under mouse cursor
+	int inventoryMouseHoverIndex = UIRenderer::GetMouseInventorySlot(input.mouseX, input.mouseY);
+	if (inventoryMouseHoverIndex != -1)
+	{
+		// Remove item if Q selected while hovering over inventory slot
+		if (input.remove)
+		{
+			if (!inventory.GetDragItem().IsEmpty())
+				inventory.ClearHeld();
+			else
+				inventory.RemoveFromSlot(inventoryMouseHoverIndex);
+		}
+	}
+
+	// If item clicked while inventory is open
+	if (input.click)
+	{
+		int slot = UIRenderer::GetMouseInventorySlot(input.mouseX, input.mouseY);
+		if (slot >= 0) inventory.ClickSlot(slot);
+	}
+}
+
 
 void Game::Shutdown()
 {

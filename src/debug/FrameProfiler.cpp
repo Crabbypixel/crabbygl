@@ -37,7 +37,6 @@ void FrameProfiler::StartRenderTimer()
 
 void FrameProfiler::EndFrame(float dt, World& world)
 {
-	// ----- Profiler -------------------------------------------------------------
 	Acc(Sec::Draw) += MsSince(drawT0);
 
 	frameRing.Push(dt * 1000.0f);

@@ -44,10 +44,9 @@ void DebugUI::Draw(Game& game, Renderer& renderer, FrameProfiler& profiler)
 	World& world = game.GetWorld();
 	DayNightCycle& dayCycle = game.GetDayCycle();
 	const RaycastHit& hit = game.GetHit();
+
 	const glm::ivec3 raycastHitPos = hit.blockPos;
 	glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
-
-	// ----- ImGui ------------------------------------------------
 	BlockType raycastHitBlock = hit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
 	const TerrainGen::ColumnInfo col = world.GetTerrainGen().SampleColumn((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
 	const TerrainGen::Climate climate = world.GetTerrainGen().ClimateAt((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
@@ -95,10 +94,7 @@ void DebugUI::Draw(Game& game, Renderer& renderer, FrameProfiler& profiler)
 
 	if (openProfiler)
 		profiler.DrawWindow();
-}
 
-void DebugUI::Render()
-{
 	ImGui::Render();
 	ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

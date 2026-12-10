@@ -25,6 +25,14 @@ struct GameInput
 	bool pick = false, breakBlock = false, place = false;
 };
 
+// One frame of inventory-screen input. Mouse in UI pixels, origin bottom-left (UIRenderer's slot space)
+struct InventoryInput
+{
+	float mouseX = 0.0f, mouseY = 0.0f;
+	bool remove = false;	// Q: drop the dragged item, else empty the hovered slot
+	bool click = false;		// Left click: pick up / place / swap on the hovered slot
+};
+
 class Game
 {
 public:
@@ -42,6 +50,9 @@ public:
 
 	// Player -> Raycast -> edits -> physics -> lighting -> streaming/autosave -> commit -> mesh sync
 	void Tick(float dt, bool paused, const GameInput& input, Camera& camera, FrameProfiler& profiler);
+
+	// Inventory screen click, uns before drawing, so the frame shows the result. No-op while the inventory is closed
+	void UpdateInventory(const InventoryInput& input);
 
 	// Save the inventory, stop every worker, unload (and save) all chunks. Needs the GL context (mesh delete)
 	void Shutdown();

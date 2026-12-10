@@ -8,7 +8,6 @@
 #include "game/Game.h"
 
 #include "rendering/Renderer.h"
-#include "rendering/UIRenderer.h"
 
 #include <cstdlib>
 #include <exception>
@@ -39,6 +38,9 @@ public:
 
 		// Setup debug axes, crosshair, UI, sun, moon, shaders and framebuffer
 		m_renderer.emplace(ScreenWidth(), ScreenHeight(), uboMatrices);
+		
+		// Catch OpenGL errors during setup
+		ErrorLog();
 
 		// Set chunk renderer shader
 		m_game.GetWorld().SetChunkShader(m_renderer->ChunkShader());
@@ -66,7 +68,7 @@ public:
 		if (!paused)
 			m_game.GetDayCycle().Update(dt);
 
-		// Setup framebuffer to which everything will be drawn
+		// Setup framebuffer (to which everything will be drawn)
 		m_renderer->BeginFramebuffer(m_game.GetDayCycle());
 
 		// Get user controls
@@ -75,52 +77,27 @@ public:
 		// Player, raycast, edits, world physics, lighting, streaming, commit, mesh sync
 		m_game.Tick(dt, paused, ReadGameInput(), camera, m_profiler);
 
-		m_profiler.StartRenderTimer();
+		// Update inventory clicks before drawing
+		m_game.UpdateInventory({ GetMousePosX(), ScreenHeight() - GetMousePosY(), GetKey('Q').pressed, GetMouseButton(Mouse::LEFT).pressed});
 
 		// Draw the world
+		m_profiler.StartRenderTimer();
 		m_renderer->DrawWorld(m_game, camera, projection);
 
 		// Inventory
 		Inventory& inventory = m_game.GetInventory();
-		m_renderer->BeginUI(inventory);
+		m_renderer->BeginUI(inventory);			// Draw hotbar, inventory items and cursor.
 
-		if (inventory.IsOpen())
-		{
-			float mouseX = GetMousePosX();
-			float mouseY = ScreenHeight() - GetMousePosY();
-
-			int inventoryMouseHoverIndex = m_renderer->DrawInventory(inventory, mouseX, mouseY);
-			if (inventoryMouseHoverIndex != -1)
-			{
-				// Remove item if Q selected while hovering over inventory slot
-				if (GetKey('Q').pressed)
-				{
-					if (!inventory.GetDragItem().IsEmpty())
-						inventory.ClearHeld();
-					else
-						inventory.RemoveFromSlot(inventoryMouseHoverIndex);
-				}
-			}
-
-			// If item clicked while inventory is open
-			if (GetMouseButton(Mouse::LEFT).pressed)
-			{
-				int slot = UIRenderer::GetMouseInventorySlot(mouseX, mouseY);
-				if (slot >= 0) inventory.ClickSlot(slot);
-			}
-
-			// Draw held item above all
-			m_renderer->DrawHeldItem(inventory, mouseX, mouseY);
-		}
+		if (inventory.IsOpen())					// Draw inventory if inventory is open
+			m_renderer->DrawInventory(inventory, GetMousePosX(), ScreenHeight() - GetMousePosY());
 
 		// Draw the framebuffer
 		m_renderer->EndFramebuffer();
 
-		// ----- ImGui ------------------------------------------------
-		m_debugUI.Draw(m_game, *m_renderer, m_profiler);
-		m_debugUI.Render();
-		m_profiler.EndGpu();
-		m_profiler.EndFrame(dt, m_game.GetWorld());
+		// Debug window and profiler
+		m_debugUI.Draw(m_game, *m_renderer, m_profiler);		// Draw debug window and profiler (if open)
+		m_profiler.EndGpuTimer();								// End GPU profiling timer
+		m_profiler.EndFrame(dt, m_game.GetWorld());				// Per-frame performance stats calculated at the end of every frame
 
 		return true;
 	}

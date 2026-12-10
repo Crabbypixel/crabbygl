@@ -120,6 +120,16 @@ Renderer::~Renderer()
 	glDeleteTextures(1, &textureColorBuffer);
 }
 
+void Renderer::InitShaders()
+{
+	chunkMeshShader.Use();
+
+	// Fixed straight-down light: the day/night cycle only changes u_skyFactor, so faces keep the same shading all day
+	chunkMeshShader.SetVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
+	chunkMeshShader.SetVec3("u_ambient", glm::vec3(0.45f));
+	chunkMeshShader.SetVec3("u_diffuse", glm::vec3(0.6f));
+}
+
 void Renderer::BeginFramebuffer(const DayNightCycle& dayCycle)
 {
 	// Bind to the custom framebuffer
@@ -218,7 +228,6 @@ void Renderer::DrawWorld(Game& game, Camera& camera, const glm::mat4& projection
 
 void Renderer::BeginUI(const Inventory& inventory)
 {
-	// ----- UI pass ------------------------------------------------
 	// Disable writing & using the depth buffer
 	glDisable(GL_DEPTH_TEST);
 	glDepthMask(GL_FALSE);
@@ -238,7 +247,7 @@ void Renderer::BeginUI(const Inventory& inventory)
 	uiRenderer.DrawHotbarCursor(inventory.GetHotbarIndex());
 }
 
-int Renderer::DrawInventory(const Inventory& inventory, float mouseX, float mouseY)
+void Renderer::DrawInventory(const Inventory& inventory, float mouseX, float mouseY)
 {
 	// Draw inventory screen
 	uiRenderer.DrawInventory();
@@ -256,7 +265,8 @@ int Renderer::DrawInventory(const Inventory& inventory, float mouseX, float mous
 		uiRenderer.DrawHighlightRect(highlightPos.x, highlightPos.y, 32, 32, glm::vec4(0.7f, 0.7f, 0.7f, 0.6f));
 	}
 
-	return inventoryMouseHoverIndex;
+	// Draw held item above all
+	uiRenderer.DrawHeldItem(inventory, mouseX, mouseY);
 }
 
 void Renderer::EndFramebuffer()
@@ -278,16 +288,6 @@ void Renderer::EndFramebuffer()
 	glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
 
 	glDrawArrays(GL_TRIANGLES, 0, 6);
-}
-
-void Renderer::InitShaders()
-{
-	chunkMeshShader.Use();
-
-	// Fixed straight-down light: the day/night cycle only changes u_skyFactor, so faces keep the same shading all day
-	chunkMeshShader.SetVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
-	chunkMeshShader.SetVec3("u_ambient", glm::vec3(0.45f));
-	chunkMeshShader.SetVec3("u_diffuse", glm::vec3(0.6f));
 }
 
 void Renderer::RenderAxis()
