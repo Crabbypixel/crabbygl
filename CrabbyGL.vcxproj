@@ -155,12 +155,15 @@
     <ClCompile Include="externals\imgui\imgui_tables.cpp" />
     <ClCompile Include="externals\imgui\imgui_widgets.cpp" />
     <ClCompile Include="src\debug\Profiler.cpp" />
+    <ClCompile Include="src\rendering\ChunkRenderer.cpp" />
     <ClCompile Include="src\world\ChunkCodec.cpp" />
+    <ClCompile Include="src\world\ChunkLoader.cpp" />
+    <ClCompile Include="src\world\ChunkStorage.cpp" />
     <ClCompile Include="src\world\DayNightCycle.cpp" />
     <ClCompile Include="src\rendering\Sun.cpp" />
     <ClCompile Include="src\world\LightingSystem.cpp" />
     <ClCompile Include="src\debug\ChunkDebug.cpp" />
-	<ClCompile Include="src\debug\Log.cpp" />
+    <ClCompile Include="src\debug\Log.cpp" />
     <ClCompile Include="src\physics\WorldPhysics.cpp" />
     <ClCompile Include="src\player\Inventory.cpp" />
     <ClCompile Include="src\player\Player.cpp" />
@@ -169,6 +172,7 @@
     <ClCompile Include="src\world\BlockRegistry.cpp" />
     <ClCompile Include="src\world\Chunk.cpp" />
     <ClCompile Include="src\world\ChunkMeshBuilder.cpp" />
+    <ClCompile Include="src\world\MeshScheduler.cpp" />
     <ClCompile Include="src\world\Raycast.cpp" />
     <ClCompile Include="src\world\RegionStore.cpp" />
     <ClCompile Include="src\world\TerrainGen.cpp" />
@@ -493,6 +497,7 @@
     <ClInclude Include="includes\player\Player.h" />
     <ClInclude Include="includes\rendering\BufferLayout.h" />
     <ClInclude Include="includes\rendering\ChunkMesh.h" />
+    <ClInclude Include="includes\rendering\ChunkRenderer.h" />
     <ClInclude Include="includes\rendering\GL.h" />
     <ClInclude Include="includes\rendering\Sun.h" />
     <ClInclude Include="includes\rendering\UIRenderer.h" />
@@ -507,9 +512,13 @@
     <ClInclude Include="includes\world\BlockType.h" />
     <ClInclude Include="includes\world\Chunk.h" />
     <ClInclude Include="includes\world\ChunkCodec.h" />
+    <ClInclude Include="includes\world\ChunkLoader.h" />
+    <ClInclude Include="includes\world\ChunkMap.h" />
     <ClInclude Include="includes\world\ChunkMeshBuilder.h" />
+    <ClInclude Include="includes\world\ChunkStorage.h" />
     <ClInclude Include="includes\world\DayNightCycle.h" />
     <ClInclude Include="includes\world\LightingSystem.h" />
+    <ClInclude Include="includes\world\MeshScheduler.h" />
     <ClInclude Include="includes\world\Raycast.h" />
     <ClInclude Include="includes\rendering\Vertex.h" />
     <ClInclude Include="includes\world\RegionStore.h" />

@@ -2,7 +2,9 @@
 #include "world/Chunk.h"
 #include "world/BlockType.h"
 
-#include "stb/stb_perlin.h"     // header only: STB_PERLIN_IMPLEMENTATION lives in World.cpp
+// The only stb_perlin user, so its implementation is compiled here
+#define STB_PERLIN_IMPLEMENTATION
+#include "stb/stb_perlin.h"
 
 #include <algorithm>
 #include <cassert>

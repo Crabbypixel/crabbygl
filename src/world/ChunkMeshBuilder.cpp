@@ -801,11 +801,10 @@ void ChunkMeshBuilder::Build(
         const glm::ivec3 worldPos{ chunkWX + x, y, chunkWZ + z };
         const glm::ivec3 localPos{ x, y, z };
 
-        // Skip if the block is air, which is most likely (most of the chunk is filled with air
         if (blockType == BlockType::AIR) [[likely]]
             continue;
 
-        // Emit cross faces (2 textures in a cross fashion) if the block found it a cross item
+        // Emit cross faces (2 textures in a cross fashion) if the block found it a cross item (grass, flowers, deadbush)
         if (IsCross(blockType)) [[unlikely]]
         {
             // Final rendering call for rendering cross items
@@ -814,7 +813,7 @@ void ChunkMeshBuilder::Build(
         }
 
         // Translucent blocks are rendered separately, no greedy meshing
-        if (IsTranslucent(blockType)) [[unlikely]]
+        if (IsTranslucent(blockType))
         {
             for (int face = 0; face < 6; ++face)
             {

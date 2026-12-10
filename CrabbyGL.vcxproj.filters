@@ -105,7 +105,7 @@
     <ClCompile Include="src\world\TerrainGen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-	<ClCompile Include="src\debug\Log.cpp">
+    <ClCompile Include="src\debug\Log.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\debug\Profiler.cpp">
@@ -115,6 +115,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\world\RegionStore.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\world\MeshScheduler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\world\ChunkStorage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\rendering\ChunkRenderer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -1119,6 +1128,18 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="includes\debug\Log.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\rendering\ChunkRenderer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\ChunkStorage.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\MeshScheduler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\ChunkMap.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
