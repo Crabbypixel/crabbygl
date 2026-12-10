@@ -1,3 +1,5 @@
+// Camera: the first-person view. Position and front vector, turned by mouse pitch/yaw;
+// GetLookAt builds the view matrix. Owned by OpenGL_3D, used on the renderer thread.
 #pragma once
 #include <glm/glm.hpp>
 

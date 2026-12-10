@@ -1,3 +1,5 @@
+// TerrainGen: deterministic world generation from the seed. Terrain shape, biomes, surface blocks,
+// caves, ores, trees and plants, one chunk at a time.
 #pragma once
 #include <cstdint>
 #include <initializer_list>

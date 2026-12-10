@@ -1,6 +1,9 @@
+// BlockType: the id of every block. Ids are stored in chunk saves and the inventory file, so the
+// numbers are fixed: append new types before MAX_VALUE, never reorder.
 #pragma once
 #include <cstdint>
 
+// Never reorder this
 enum class BlockType : uint8_t
 {
 	/* 0*/	AIR,

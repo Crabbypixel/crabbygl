@@ -1,3 +1,6 @@
+// Profiler: building blocks for the K panel. Percentile stats, fixed-size Ring buffers, ScopedTimer
+// (section timing), SampleSink (worker job times handed to the renderer under a mutex) and GpuTimer
+// (GL_TIME_ELAPSED queries, desktop only).
 #pragma once
 
 #include <cstddef>

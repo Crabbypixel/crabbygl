@@ -1,3 +1,4 @@
+// VertexArray: RAII wrapper for one OpenGL vertex array object.
 #pragma once
 
 #include "rendering/GL.h"

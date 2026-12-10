@@ -1,3 +1,5 @@
+// Raycast: DDA voxel traversal from the eye to the first targetable block (solid, cross or
+// translucent, never water). Returns the block and the normal of the face that was hit.
 #pragma once
 #include <glm/glm.hpp>
 

@@ -1,3 +1,5 @@
+// BlockRegistry: per-block data. Atlas tile indices (Tiles), the BlockDef table (faces, tint, flags,
+// light emission) and the flag queries (IsOpaque, IsSolid, ...).
 #pragma once
 #include <glm/glm.hpp>
 #include <cstdint>

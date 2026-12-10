@@ -1,3 +1,5 @@
+// Sun: a camera-anchored disc and halo for the sun; a second instance with other colors draws the moon.
+// Owns its shader and GL buffers.
 #pragma once
 #include "rendering/Shader.h"
 #include <glm/glm.hpp>

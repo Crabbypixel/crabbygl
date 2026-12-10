@@ -1,3 +1,5 @@
+// Shader: loads one .glsl file holding both stages, compiles and links it, and sets uniforms
+// by name through a cached location lookup.
 #pragma once
 #include "rendering/GL.h"
 #include <GLFW/glfw3.h>

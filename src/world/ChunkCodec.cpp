@@ -73,7 +73,7 @@ std::vector<uint8_t> ChunkCodec::Encode(const Blocks& blocks)
         i = j;
     }
 
-    /* First 4 bytes contain the header:
+    /* First 12 bytes contain the header:
     *  Byte 0: Codec
     *  Byte 1-3: Reserved, currently zero
     *  Byte 4-7: CRC32 checksum of payload

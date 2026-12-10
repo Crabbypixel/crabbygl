@@ -1,3 +1,5 @@
+// Inventory: 36 slots (9 hotbar + 27 main), the selected hotbar slot and the item dragged by the
+// mouse. Save/Load write the slots to disk as raw bytes.
 #pragma once
 #include "world/BlockRegistry.h"
 #include "world/BlockType.h"

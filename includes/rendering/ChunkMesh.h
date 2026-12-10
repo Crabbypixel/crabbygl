@@ -1,3 +1,5 @@
+// ChunkMesh: one VAO/VBO holding a chunk's built vertices. Upload replaces the data, Draw issues
+// the draw call. Owns GL objects: renderer thread only.
 #pragma once
 #include "rendering/GL.h"
 #include <vector>

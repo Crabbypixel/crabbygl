@@ -1,3 +1,4 @@
+// VertexData: constant vertex arrays for the debug axes, the crosshair and the full-screen quad.
 #pragma once
 
 // inline constexpr: one definition program-wide even if several .cpp files include this header.

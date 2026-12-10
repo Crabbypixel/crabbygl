@@ -1,3 +1,5 @@
+// WorldPhysics: fixed-step block physics at 20 ticks per second. Gravity blocks (sand, gravel) and
+// flowing water, driven by dirty sets so only changed cells are re-evaluated. Renderer thread only.
 #pragma once
 #include <glm/glm.hpp>
 
@@ -22,7 +24,7 @@ public:
     static constexpr float TICK_RATE = 20.0f;          // 20 ticks per second
 	static constexpr float TICK_DT = 1.0f / TICK_RATE;
     static constexpr int MAX_FLOW_DIST = 7;            // flowing water reaches 7 cells from a source/falling water
-    static constexpr int WATER_TICK_INTERVAL = 5;      // update water every Nth physics tick, increase later
+    static constexpr int WATER_TICK_INTERVAL = 5;      // update water every Nth physics tick
     static constexpr int DROP_SEARCH_RADIUS = 4;       // how far flowing water looks for a hole to drain
     static constexpr bool INFINITE_SOURCES = true;     // 2 horizontal sources over a floor make a third
 

@@ -1,3 +1,5 @@
+// Chunk: one 16x256x16 column of blocks and its light map, the chunk's shared_mutex and the
+// renderer-owned flags (dirty, modified, unsaved, fromDisk).
 #pragma once
 #include "world/BlockType.h"
 

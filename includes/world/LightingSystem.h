@@ -1,3 +1,5 @@
+// LightingSystem: BFS flood-fill lighting, sunlight and torchlight (4 bits each). BuildLocalLight
+// runs on load workers; InitChunkLight (on commit) and the block-edit updates run on the renderer thread.
 #pragma once
 
 #include "world/Chunk.h"

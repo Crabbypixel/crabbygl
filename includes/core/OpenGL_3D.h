@@ -1,3 +1,6 @@
+// OpenGL_3D: the window and engine base class. Creates the GLFW window and GL context, runs the main
+// thread (GLFW events, key polling) and the renderer thread (the derived Window's Setup/Update/Destroy),
+// and hands input to the renderer as per-frame snapshots. Web: one rAF callback (WebTick) replaces both loops.
 #pragma once
 
 // IMPORTANT: GLAD must be included BEFORE GLFW.
@@ -36,14 +39,13 @@ private:
 	int m_height = 0;
 
 	// Window title name
-	std::string m_sAppName;
+	std::string m_appName;
 
-	// Atomic variable for running console
-	std::atomic<bool> m_bIsRunning{ false };
+	// Atomic variable for running the engine
+	std::atomic<bool> m_isRunning{ false };
 
-	// Maximum number of keys supported in GLFW.
 	static constexpr int MAX_MOUSE_BUTTONS = 3;
-	static constexpr int MAX_KEYS = GLFW_KEY_LAST + 1;		// GLFW_KEY_LAST is a valid key, arrays are indexed by key code
+	static constexpr int MAX_KEYS = GLFW_KEY_LAST + 1;		// maximum number of keys supported in GLFW, GLFW_KEY_LAST is a valid key, arrays are indexed by key code
 
 	// Key state structure.
 	struct sKeyState
@@ -57,7 +59,6 @@ private:
 	short m_keyNewState[MAX_KEYS] = { 0 };
 	short m_keyOldState[MAX_KEYS] = { 0 };
 
-	// True when main thread finishes writing into the buffer and ready to swap.
 	std::mutex m_keyMutex;				// locks access to m_keyRaw
 	bool m_keyRaw[MAX_KEYS] = {};		// main thread writes, renderer thread swaps to local buffer using mutex
 
@@ -78,7 +79,7 @@ private:
 	// Written by main-thread GLFW callbacks, read by renderer thread.
 	// Must be atomic to avoid undefined behavior and compiler register-caching.
 	std::atomic<int>  m_mouseScroll{ 0 };
-	std::atomic<bool> m_bMouseButtonHeld[MAX_MOUSE_BUTTONS]{ false };  // per-button
+	std::atomic<bool> m_mouseButtonHeld[MAX_MOUSE_BUTTONS]{ false };  // per-button
 
 	// Renderer-thread-only snapshot for m_mouseScroll, updated once per frame 
 	// by exchange(0) to drain the atomic into a stable value for the frame.
@@ -119,7 +120,7 @@ protected:
 	// GLFW window pointer
 	GLFWwindow* window;
 
-	// Mouse state structure.
+	// Mouse state structure
 	enum class Mouse
 	{
 		LEFT = 0,

@@ -1,3 +1,5 @@
+// UIRenderer: the 2D screen-space UI. Hotbar and its cursor, the inventory screen, block icons, the
+// held item, highlight rects and the ASCII bitmap font. Also maps the mouse position to inventory slots.
 #pragma once
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>

@@ -1,3 +1,4 @@
+// VertexBuffer: RAII wrapper for one OpenGL array buffer, templated on the element type.
 #pragma once
 
 #include "rendering/GL.h"

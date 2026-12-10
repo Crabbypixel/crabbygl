@@ -83,7 +83,7 @@ void OpenGL_3D::RendererThread()
 	try
 	{
 		if(!Setup())
-			m_bIsRunning = false;
+			m_isRunning = false;
 	}
 	catch (...)
 	{
@@ -91,7 +91,7 @@ void OpenGL_3D::RendererThread()
 		// the player's file) and shut down an ImGui backend that never started. Skip it; World's
 		// destructor still joins any workers Setup() had started.
 		m_rendererError = std::current_exception();
-		m_bIsRunning = false;
+		m_isRunning = false;
 		glfwMakeContextCurrent(nullptr);
 		return;
 	}
@@ -104,13 +104,13 @@ void OpenGL_3D::RendererThread()
 	Log::Info("Started");
 	try
 	{
-		while (m_bIsRunning)
+		while (m_isRunning)
 			Frame();
 	}
 	catch (...)
 	{
 		m_rendererError = std::current_exception();
-		m_bIsRunning = false;
+		m_isRunning = false;
 	}
 
 	// Calls derived virtual function
@@ -180,7 +180,7 @@ bool OpenGL_3D::Frame()
 	for (int i = 0; i < MAX_MOUSE_BUTTONS; ++i)
 	{
 		// Drain the atomic button held states into the new state array for processing.
-		m_mouseNewState[i] = m_bMouseButtonHeld[i].load(std::memory_order_relaxed);
+		m_mouseNewState[i] = m_mouseButtonHeld[i].load(std::memory_order_relaxed);
 
 		m_mouse[i].pressed = false;
 		m_mouse[i].released = false;
@@ -224,7 +224,7 @@ bool OpenGL_3D::Frame()
 
 	if (!Update(fElapsedTime))
 	{
-		m_bIsRunning = false;
+		m_isRunning = false;
 	}
 
 	// Control inputs - Change Projection and View matrices & handle keyboard inputs.
@@ -234,7 +234,7 @@ bool OpenGL_3D::Frame()
 	// Web: no-op, the browser presents when the rAF callback returns.
 	glfwSwapBuffers(window);
 
-	return m_bIsRunning;
+	return m_isRunning;
 }
 
 void OpenGL_3D::UpdateCameraControls(float fElapsedTime)
@@ -283,7 +283,7 @@ void OpenGL_3D::UpdateViewMatrix()
 
 void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, bool vsync)
 {
-	m_sAppName = windowName;
+	m_appName = windowName;
 	m_width = width;
 	m_height = height;
 
@@ -314,7 +314,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, b
 
 
 	// Create a window
-	window = glfwCreateWindow(m_width, m_height, m_sAppName.c_str(), nullptr, nullptr);
+	window = glfwCreateWindow(m_width, m_height, m_appName.c_str(), nullptr, nullptr);
 	if (window == nullptr)
 		Error("Failed to create window.");
 
@@ -360,7 +360,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, b
 
 void OpenGL_3D::Start()
 {
-	m_bIsRunning = true;
+	m_isRunning = true;
 
 	// Will be transferred to the renderer thread, so that the callbacks can access the OpenGL_3D instance.
 	// For now the main thread will handle the callbacks to initialize the mouse position and scroll wheel until the renderer thread is ready to take over.
@@ -429,7 +429,7 @@ void OpenGL_3D::Start()
 	ApplyCursorMode(m_lastCursorVisible);
 
 	// While the renderer thread is running, the main thread handles poll events.
-	while (m_bIsRunning)
+	while (m_isRunning)
 		MainThreadTick();
 
 	// Wait until the renderer thread exits.
@@ -478,7 +478,7 @@ void OpenGL_3D::MainThreadTick()
 	// and a tab has no "quit", so it must not stop the engine there.
 	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
 	{
-		m_bIsRunning = false;
+		m_isRunning = false;
 		glfwSetWindowShouldClose(window, true);
 	}
 #endif
@@ -494,7 +494,7 @@ void OpenGL_3D::MainThreadTick()
 #ifndef __EMSCRIPTEN__
 	// Initiate shutdown when window is closed.
 	if (glfwWindowShouldClose(window))
-		m_bIsRunning = false;
+		m_isRunning = false;
 #endif
 
 	glfwPollEvents();	// web: no-op, callbacks already fired from DOM events before this tick
@@ -568,7 +568,7 @@ void OpenGL_3D::mouse_button_callback(GLFWwindow* window, int button, int action
 {
 	OpenGL_3D* instance = static_cast<OpenGL_3D*>(glfwGetWindowUserPointer(window));
 	if (button < MAX_MOUSE_BUTTONS)
-		instance->m_bMouseButtonHeld[button].store(action != GLFW_RELEASE, std::memory_order_relaxed);
+		instance->m_mouseButtonHeld[button].store(action != GLFW_RELEASE, std::memory_order_relaxed);
 
 	instance->PushUiEvent({ .type = UiEvent::Type::MouseButton, .a = button, .b = action });
 }

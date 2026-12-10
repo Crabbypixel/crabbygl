@@ -1,3 +1,4 @@
+// Vertex: the 32-byte chunk vertex, shared by the mesher (ChunkMeshBuilder) and the GPU layout (ChunkMesh).
 #pragma once
 
 #include <glm/glm.hpp>

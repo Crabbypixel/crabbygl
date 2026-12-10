@@ -1,3 +1,6 @@
+// ChunkMeshBuilder: turns a chunk (plus its 8 neighbors, for culling, AO and light at the borders)
+// into vertices. Opaque faces use binary greedy meshing; translucent, cross and water faces are emitted
+// per face. Runs on mesh workers under shared chunk locks.
 #pragma once
 #include <glm/glm.hpp>
 

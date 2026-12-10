@@ -1,3 +1,5 @@
+// Player: AABB movement against World's blocks. Walking, jumping, gravity and flying; each axis is
+// resolved separately, in sub-steps, so fast moves can't tunnel through blocks.
 #pragma once
 #include <glm/glm.hpp>
 

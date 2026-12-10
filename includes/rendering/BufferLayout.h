@@ -1,3 +1,5 @@
+// BufferLayout: appends vertex attributes to a VAO one at a time, tracking the attribute location
+// and byte offset. Used for the axes, crosshair and screen quad.
 #pragma once
 
 #include "rendering/GL.h"

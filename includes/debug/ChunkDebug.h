@@ -1,3 +1,5 @@
+// ChunkDebug: yellow wireframe box around the chunk the player stands in (G toggles).
+// Owns its shader and GL buffers: renderer thread only.
 #pragma once
 #include "rendering/Shader.h"
 
