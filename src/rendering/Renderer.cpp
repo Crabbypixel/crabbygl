@@ -120,7 +120,7 @@ Renderer::~Renderer()
 	glDeleteTextures(1, &textureColorBuffer);
 }
 
-void Renderer::BeginFrame(const DayNightCycle& dayCycle)
+void Renderer::BeginFramebuffer(const DayNightCycle& dayCycle)
 {
 	// Bind to the custom framebuffer
 	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
@@ -259,12 +259,12 @@ int Renderer::DrawInventory(const Inventory& inventory, float mouseX, float mous
 	return inventoryMouseHoverIndex;
 }
 
-void Renderer::EndFrame()
+void Renderer::EndFramebuffer()
 {
 	// Write and use the depth buffer
 	glDepthMask(GL_TRUE);
 	glEnable(GL_DEPTH_TEST);
-	glDisable(GL_BLEND);	// Disable alpha blending
+	glDisable(GL_BLEND);
 
 	// Bind back to the default framebuffer & draw quad keeping the texture rendered in the custom framebuffer bounded
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -283,6 +283,7 @@ void Renderer::EndFrame()
 void Renderer::InitShaders()
 {
 	chunkMeshShader.Use();
+
 	// Fixed straight-down light: the day/night cycle only changes u_skyFactor, so faces keep the same shading all day
 	chunkMeshShader.SetVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
 	chunkMeshShader.SetVec3("u_ambient", glm::vec3(0.45f));

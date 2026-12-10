@@ -3,7 +3,7 @@
 // ChunkRenderer (CP7), so SyncRenderer uploads meshes from inside Tick.
 // Renderer thread only. Window maps keys to GameInput; Renderer and DebugUI read Game through the getters.
 #pragma once
-#include "core/Camera.h";
+#include "core/Camera.h"
 #include "player/Player.h"
 #include "player/Inventory.h"
 #include "world/World.h"

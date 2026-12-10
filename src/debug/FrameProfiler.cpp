@@ -21,12 +21,12 @@ void FrameProfiler::AddPhysics(float ms, int ticks)
 {
 	Acc(Sec::Physics) += ms;
 
-	// Calculare profile for each tick update during one physics simulation run
+	// Calculate profile for each tick update during one physics simulation run
 	for (int i = 0; i < ticks; ++i)
 		tickRing.Push(ms / ticks);
 }
 
-void FrameProfiler::BeginDraw()
+void FrameProfiler::StartRenderTimer()
 {
 	// Time before drawing
 	drawT0 = std::chrono::steady_clock::now();

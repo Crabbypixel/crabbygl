@@ -149,7 +149,7 @@ private:
     std::array<SampleSink, std::to_underlying(Job::Count)> m_jobSinks;
 
     // Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index
-    ChunkRenderer m_renderer;
+    ChunkRenderer m_chunkRenderer;
 
     // Mesh workers
     MeshScheduler m_meshScheduler{ JobSink(Job::Mesh) };

@@ -112,7 +112,7 @@ void World::UnloadChunks()
     m_storageHandler.SaveAllNow(m_chunks);
 
     // Unload chunks from memory
-    m_renderer.Clear();
+    m_chunkRenderer.Clear();
     m_chunks.clear();
 }
 
@@ -195,12 +195,12 @@ void World::MarkAdjacentChunksDirty(int wx, int wy, int wz)
 // ----- Textures ------------------------------------------------
 void World::SetChunkShader(Shader& shader)
 {
-    m_renderer.SetChunkShader(shader);
+    m_chunkRenderer.SetChunkShader(shader);
 }
 
 void World::LoadAtlasTexture(const char* path)
 {
-    m_renderer.LoadAtlasTexture(path);
+    m_chunkRenderer.LoadAtlasTexture(path);
 }
 
 // ----- Infinite World ------------------------------------------------
@@ -275,7 +275,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
             m_storageHandler.QueueSave(*it->second);
 
         // Remove chunk from memory
-        m_renderer.RemoveChunk(chunkCoord);
+        m_chunkRenderer.RemoveChunk(chunkCoord);
         m_chunks.erase(chunkCoord);
     }
 
@@ -332,7 +332,7 @@ void World::CommitGeneratedChunks()
         chunkPtr->dirty = true;
 
         m_chunks[coord] = std::move(chunkPtr);
-        m_renderer.AddChunk(coord);
+        m_chunkRenderer.AddChunk(coord);
 
         // Seed this chunk's light from its 4 axial neighbors
         // Add current chunk
@@ -388,12 +388,12 @@ void World::SyncRenderer()
     m_meshScheduler.Drain(m_playerChunk, meshUploads, waterMeshUploads);
 
     // Phase 3: Upload meshes to the GPU
-    m_renderer.Upload(meshUploads, waterMeshUploads);
+    m_chunkRenderer.Upload(meshUploads, waterMeshUploads);
 }
 
 void World::DrawAll(const glm::mat4& proj, const glm::mat4& view)
 {
-    m_renderer.Draw(proj, view);
+    m_chunkRenderer.Draw(proj, view);
 }
 
 // ----- Multithreading ------------------------------------------------
@@ -443,7 +443,7 @@ World::MemoryStats World::GetMemoryStats() const
     m.chunkBytes = m_chunks.size() * sizeof(Chunk);
 
     // GPU vertex buffers
-    m.meshBytes = m_renderer.MeshBytes();
+    m.meshBytes = m_chunkRenderer.MeshBytes();
 
     return m;
 }

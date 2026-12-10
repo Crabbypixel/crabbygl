@@ -40,7 +40,7 @@ public:
 	[[nodiscard]] ChunkDebug& GetChunkDebug() noexcept { return chunkDebug; }
 
 	// Bind the off-screen framebuffer and clear it to the horizon color
-	void BeginFrame(const DayNightCycle& dayCycle);
+	void BeginFramebuffer(const DayNightCycle& dayCycle);
 
 	// Chunk shader uniforms, sky, sun & moon, world, chunk borders, axes
 	void DrawWorld(Game& game, Camera& camera, const glm::mat4& projection);
@@ -55,7 +55,7 @@ public:
 	void DrawHeldItem(const Inventory& inventory, float mouseX, float mouseY) { uiRenderer.DrawHeldItem(inventory, mouseX, mouseY); }
 
 	// End the UI pass and draw the framebuffer texture to the screen
-	void EndFrame();
+	void EndFramebuffer();
 
 	// Toggles (keys in Window, sliders in DebugUI)
 	float minLight = 0.115f;

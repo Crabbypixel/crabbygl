@@ -27,7 +27,7 @@ public:
 	void AddPhysics(float ms, int ticks);
 
 	// Timestamp before drawing + actual GPU work starts here
-	void BeginDraw();
+	void StartRenderTimer();
 
 	// After the last GL call of the frame (ImGui)
 	void EndGpu() { gpuTimer.End(); }

@@ -116,6 +116,6 @@ void Game::Shutdown()
 	if(auto saved = inventory.Save(); !saved)
 		Log::Error("Saving player inventory failed: {}", saved.error());
 
-	world.StopAllWorkers();		// Stop all threadsT
+	world.StopAllWorkers();		// Stop all threads
 	world.UnloadChunks();		// Unload all chunks
 }

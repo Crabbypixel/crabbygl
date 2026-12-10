@@ -1,6 +1,7 @@
 #include "core/Camera.h"
 #include "core/OpenGL_3D.h"
 
+#include "debug/DebugUI.h"
 #include "debug/FrameProfiler.h"
 #include "debug/Log.h"
 
@@ -9,59 +10,45 @@
 #include "rendering/Renderer.h"
 #include "rendering/UIRenderer.h"
 
-#include "imgui/imgui_includes.h"
-
-
 #include <cstdlib>
 #include <exception>
-#include <cmath>
 #include <optional>
 
 class Window : public OpenGL_3D
 {
 private:
-	// Player, World, Inventory, day/night cycle, raycast + block edits.
-	// World keeps a pointer to Renderer's chunk shader (SetChunkShader). Nothing draws after Destroy(), so resetting Renderer there is safe
+	// Player, World, Inventory, day/night cycle, raycast + block edits
 	Game m_game;
 
 	// All GL objects. Created in Setup(), reset in Destroy(): both on the renderer thread, context current
 	std::optional<Renderer> m_renderer;
 
-	bool openDebugWindow = true;
-
-	// Profiler
-	bool openProfiler = false;
+	// ImGui debug window + profiler panel
+	DebugUI m_debugUI;
 	FrameProfiler m_profiler;
-
-	// Jump fly
-	const float DOUBLE_TAP_WINDOW = 0.3f;
-	float spaceTimer = 0.0f;
-	bool waitingForSecondTap = false;
 
 public:
 	bool Setup() override
 	{
-		// Interesting location, keep here for now: 1589 193 1813
 		glm::vec3 playerSpawnPos(35.0f, 200.0f, 77.0f);
 		glm::vec3 playerSpawnViewDir(0.0f, 0.0f, -1.0f);
+
+		// Set world spawn and player camera
 		m_game.Init(playerSpawnPos);
 		camera.Init(m_game.GetPlayer().GetPos(), playerSpawnViewDir, ScreenWidth(), ScreenHeight());
 
-		// ----- World ------------------------------------------------
+		// Setup debug axes, crosshair, UI, sun, moon, shaders and framebuffer
+		m_renderer.emplace(ScreenWidth(), ScreenHeight(), uboMatrices);
+
+		// Set chunk renderer shader
 		m_game.GetWorld().SetChunkShader(m_renderer->ChunkShader());
 		m_game.GetWorld().LoadAtlasTexture("assets/textures/textures.png");
 
 		// Start load and mesh workers
 		m_game.StartWorkers();
 
-		// ImGui context + GLFW backend are created on the main thread (OpenGL_3D::Start);
-		// only the GL backend belongs here, where the context is current
-#ifdef __EMSCRIPTEN__
-		ImGui_ImplOpenGL3_Init("#version 300 es");
-#else
-		ImGui_ImplOpenGL3_Init("#version 330");
-#endif
-		// Initialize GPU timer
+		// Initialize UI and Profiler
+		m_debugUI.Init();
 		m_profiler.Init();
 
 		return true;
@@ -69,22 +56,18 @@ public:
 
 	bool Update(float dt) override
 	{
+		// Start profiler
 		m_profiler.BeginFrame();
 
-		// ImGui - new frame settings
-		ImGui_ImplOpenGL3_NewFrame();
+		// Replays this frame's GLFW input into ImGui, then starts the ImGui frame
 		DrainUiEvents();
-		// Replaces ImGui_ImplGlfw_NewFrame() : it polls glfwGetCursorPos / glfwGetInputMode from this (non - main)
-		// thread, racing glfwPollEvents, all it provided is either already queued (input) or known here
-		ImGuiIO& io = ImGui::GetIO();
-		io.DisplaySize = ImVec2((float)ScreenWidth(), (float)ScreenHeight());	// Window is non-resizable
-		io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;							// NewFrame asserts > 0
-		ImGui::NewFrame();
+		m_debugUI.NewFrame(dt, ScreenWidth(), ScreenHeight());		// New frame settings
 
 		if (!paused)
 			m_game.GetDayCycle().Update(dt);
 
-		m_renderer->BeginFrame(m_game.GetDayCycle());
+		// Setup framebuffer to which everything will be drawn
+		m_renderer->BeginFramebuffer(m_game.GetDayCycle());
 
 		// Get user controls
 		UserControls(dt);
@@ -92,14 +75,15 @@ public:
 		// Player, raycast, edits, world physics, lighting, streaming, commit, mesh sync
 		m_game.Tick(dt, paused, ReadGameInput(), camera, m_profiler);
 
-		m_profiler.BeginDraw();
+		m_profiler.StartRenderTimer();
 
+		// Draw the world
 		m_renderer->DrawWorld(m_game, camera, projection);
 
+		// Inventory
 		Inventory& inventory = m_game.GetInventory();
 		m_renderer->BeginUI(inventory);
 
-		// Inventory
 		if (inventory.IsOpen())
 		{
 			float mouseX = GetMousePosX();
@@ -129,69 +113,12 @@ public:
 			m_renderer->DrawHeldItem(inventory, mouseX, mouseY);
 		}
 
-		Player& player = m_game.GetPlayer();
-		World& world = m_game.GetWorld();
-		DayNightCycle& dayCycle = m_game.GetDayCycle();
-		const RaycastHit& hit = m_game.GetHit();
-		const glm::ivec3 raycastHitPos = hit.blockPos;
-		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
+		// Draw the framebuffer
+		m_renderer->EndFramebuffer();
 
 		// ----- ImGui ------------------------------------------------
-		BlockType raycastHitBlock = hit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
-		const TerrainGen::ColumnInfo col = world.GetTerrainGen().SampleColumn((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
-		const TerrainGen::Climate climate = world.GetTerrainGen().ClimateAt((int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().z));
-		glm::vec3 playerVelocity = player.GetVelocity();
-		float playerSpeed = std::sqrtf(playerVelocity.x * playerVelocity.x + playerVelocity.y * playerVelocity.y + playerVelocity.z * playerVelocity.z);
-
-		if (openDebugWindow)
-		{
-			ImGui::Begin("Debug Console");
-			ImGui::Text("Player position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
-			ImGui::Text("Player speed: %.2f blocks/s", playerSpeed);
-			ImGui::Text("Held item: %s", GetDef(m_game.GetInventory().GetHeldBlock()).name);
-			ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
-			ImGui::Text("Terrain C %.2f  E %.2f  PV %.2f  offset %.1f  squash %.2f", col.continentalness, col.erosion, col.peaksValleys, col.offset, col.squash);
-			ImGui::Text("Biome: %s	  T %.2f	H %.2f", TerrainGen::BiomeName(climate.biome), climate.temperature, climate.humidity);
-			ImGui::Text("Chunk borders (G to toggle): %s", m_renderer->GetChunkDebug().visible ? "On" : "Off");
-			ImGui::Text("Wireframe mode (J to toggle): %s", m_renderer->shouldDrawAsWireframe ? "On" : "Off");
-			ImGui::Text("Advance time (L to toggle): %s", dayCycle.paused ? "Off" : "On");
-			ImGui::Text("AO (H to toggle): %s", m_renderer->isAOEnabled ? "On" : "Off");
-			ImGui::Text("Spectator mode (X to toggle): %s", m_game.spectatorMode ? "On" : "Off");
-			ImGui::Text("'K' for Profiler Statistics");
-
-			float solarAngle = dayCycle.CelestialAngle() * 180.0f / PI;
-			if (solarAngle >= 90.0f && solarAngle <= 270.0f)
-				solarAngle = 180.0f - solarAngle;
-			ImGui::Text("Solar angle: %.2f degrees", solarAngle);
-
-			static int teleportX = 0;
-			static int teleportY = 0;
-			static int teleportZ = 0;
-
-			// Offsets from the current block, not absolute coordinates
-			ImGui::InputInt("Offset X", &teleportX);
-			ImGui::InputInt("Offset Y", &teleportY);
-			ImGui::InputInt("Offset Z", &teleportZ);
-
-			if (ImGui::Button("Teleport"))
-				player.SetPos(glm::vec3(playerPos.x + teleportX, playerPos.y + teleportY, playerPos.z + teleportZ));
-
-			ImGui::SliderFloat("Time of day", &dayCycle.time, 0.0f, 0.999f);
-			ImGui::SliderFloat("Min light", &m_renderer->minLight, 0.05f, 1.0f);
-
-			int viewDist = world.GetViewDist();
-			if (ImGui::SliderInt("View distance", &viewDist, World::MIN_VIEW_DIST, World::MaxViewDist()))
-				world.SetViewDistance(viewDist);
-
-			ImGui::End();
-		}
-
-		if(openProfiler)
-			m_profiler.DrawWindow();
-
-		ImGui::Render();
-		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-
+		m_debugUI.Draw(m_game, *m_renderer, m_profiler);
+		m_debugUI.Render();
 		m_profiler.EndGpu();
 		m_profiler.EndFrame(dt, m_game.GetWorld());
 
@@ -221,6 +148,11 @@ public:
 
 	void UserControls(float dt)
 	{
+		// Jump fly
+		static const float DOUBLE_TAP_WINDOW = 0.3f;
+		static float spaceTimer = 0.0f;
+		static bool waitingForSecondTap = false;
+
 		Inventory& inventory = m_game.GetInventory();
 
 		// Fly & jump mechanics
@@ -312,14 +244,14 @@ public:
 
 		// Toggle profiler statistics
 		if (GetKey('K').pressed)
-			openProfiler = !openProfiler;
+			m_debugUI.openProfiler = !m_debugUI.openProfiler;
 
 		// Toggle spectator mode
 		if (GetKey('X').pressed)
 			m_game.spectatorMode = !m_game.spectatorMode;
 
 		if (GetKey(GLFW_KEY_F3).pressed)
-			openDebugWindow = !openDebugWindow;
+			m_debugUI.openDebugWindow = !m_debugUI.openDebugWindow;
 
 		RequestCursor(paused || inventory.IsOpen());
 	}
@@ -329,9 +261,9 @@ public:
 		m_game.Shutdown();				// Save inventory, stop all threads & unload all chunks 
 		m_profiler.Destroy();			// Destroy GPU timer's OpenGL context before OpenGL goes out of scope
 
-		ImGui_ImplOpenGL3_Shutdown();
+		m_debugUI.Shutdown();
 
-		// Every GL objecy of the frame, while the context is still current
+		// Every GL object of the frame, while the context is still current
 		m_renderer.reset();
 
 		// Check for any errors - debug
