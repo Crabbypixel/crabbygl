@@ -281,7 +281,7 @@ void OpenGL_3D::UpdateViewMatrix()
 	glBindBuffer(GL_UNIFORM_BUFFER, 0);
 }
 
-void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, bool vsync)
+void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, [[maybe_unused]] bool vsync)
 {
 	m_appName = windowName;
 	m_width = width;
