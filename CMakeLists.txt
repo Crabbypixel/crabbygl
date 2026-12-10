@@ -18,8 +18,7 @@ set(EXT ${CMAKE_CURRENT_SOURCE_DIR}/externals)
 # GLFW
 # Repo ships prebuilt Windows binaries only (libraries/). They can't serve Linux,
 # and MinGW ABI vs. the bundled .a is a gamble, so build GLFW from source unless
-# the system already has it. Emscripten will replace this whole block with
-# -sUSE_GLFW=3 later.
+# the system already has it.
 # ---------------------------------------------------------------------------
 option(CRABBY_SYSTEM_GLFW "Use an installed glfw3 instead of fetching it" OFF)
 if(EMSCRIPTEN)
@@ -27,7 +26,8 @@ if(EMSCRIPTEN)
     # build; an INTERFACE target keeps every `target_link_libraries(... glfw)` below
     # unchanged on both platforms.
     add_library(glfw INTERFACE)
-    target_compile_options(glfw INTERFACE -sUSE_GLFW=3)
+    # Link-only setting: glfw3.h is already in Emscripten's sysroot. Passing it at compile
+    # time triggers -Wunused-command-line-argument, which -Werror turns into an error.
     target_link_options(glfw INTERFACE -sUSE_GLFW=3)
 elseif(CRABBY_SYSTEM_GLFW)
     find_package(glfw3 3.3 REQUIRED)
@@ -92,6 +92,33 @@ if(MSVC)
     target_compile_options(CrabbyGL PRIVATE /W3 /permissive- /utf-8)
 else()
     target_compile_options(CrabbyGL PRIVATE -Wall -Wextra)
+endif()
+
+# Off by default so a newer compiler's new warning never breaks someone's local build.
+# CI turns it on: a warning there fails the build instead of scrolling past unread.
+# Engine target only; vendored libs keep their own warnings.
+option(CRABBY_WERROR "Treat engine warnings as errors" OFF)
+if(CRABBY_WERROR)
+    if(MSVC)
+        target_compile_options(CrabbyGL PRIVATE /WX)
+    else()
+        target_compile_options(CrabbyGL PRIVATE -Werror)
+    endif()
+endif()
+
+
+# LTO for optimized builds. Chunk::GetUnchecked and the BlockRegistry IsX accessors live
+# in .cpp files, so without LTO they stay out-of-line calls inside the per-voxel mesher
+# loop (measured 7-12% slower ChunkMeshBuilder::Build). MSVC Release already has LTCG via
+# the .vcxproj. Debug stays off: LTO slows every link and makes stepping harder.
+include(CheckIPOSupported)
+check_ipo_supported(RESULT CRABBY_IPO OUTPUT CRABBY_IPO_ERROR LANGUAGES CXX)
+if(CRABBY_IPO)
+    set_target_properties(CrabbyGL PROPERTIES
+        INTERPROCEDURAL_OPTIMIZATION_RELEASE        ON
+        INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
+else()
+    message(STATUS "LTO not supported, building without it: ${CRABBY_IPO_ERROR}")
 endif()
 
 # Asset and save paths are cwd-relative ("assets/...", "saves/..."), so the game

@@ -39,7 +39,7 @@ public:
 		if (m_count < N) ++m_count;
 	}
 
-	int Count() const noexcept		// valid samples,<= N
+	int Count() const noexcept		// valid samples <= N
 	{ 
 		return static_cast<int>(m_count);
 	}

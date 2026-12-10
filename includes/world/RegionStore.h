@@ -63,7 +63,7 @@ private:
 
 	/** Return region pointer if open, else open and cache if not loaded into memory previously.
 	  * Or, create a new region if the region doesn't exist in memory or disk (if create is true).
-	  * Return nullptr if the region doesn't exist in memory or disk or it opening/creating fails.
+	  * Return nullptr if the region doesn't exist in memory or disk or if opening/creating fails.
 	  * Ensure m_mutex is held before calling. */
 	Region* Get(glm::ivec2 region, bool create);
 

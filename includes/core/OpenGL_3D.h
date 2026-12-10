@@ -120,7 +120,7 @@ protected:
 	// GLFW window pointer
 	GLFWwindow* window;
 
-	// Mouse state structure
+	// Mouse state enum
 	enum class Mouse
 	{
 		LEFT = 0,

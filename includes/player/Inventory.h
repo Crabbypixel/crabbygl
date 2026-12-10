@@ -30,15 +30,15 @@ public:
 	Inventory() = default;
 	~Inventory() = default;
 
-	[[nodiscard]] const ItemStack& GetDragItem() const noexcept { return m_dragItem; };
-	[[nodiscard]] BlockType GetHeldBlock() const noexcept { return m_slots[m_hotbarIndex].IsEmpty() ? BlockType::AIR : m_slots[m_hotbarIndex].type; };
-	[[nodiscard]] int GetHotbarIndex() const noexcept { return m_hotbarIndex; };
-	[[nodiscard]] const ItemStack& At(int i) const noexcept { assert(i >= 0 && i < INVENTORY_SIZE); return m_slots[i]; };
+	[[nodiscard]] const ItemStack& GetDragItem() const noexcept { return m_dragItem; }
+	[[nodiscard]] BlockType GetHeldBlock() const noexcept { return m_slots[m_hotbarIndex].IsEmpty() ? BlockType::AIR : m_slots[m_hotbarIndex].type; }
+	[[nodiscard]] int GetHotbarIndex() const noexcept { return m_hotbarIndex; }
+	[[nodiscard]] const ItemStack& At(int i) const noexcept { assert(i >= 0 && i < INVENTORY_SIZE); return m_slots[i]; }
 
-	[[nodiscard]] bool IsOpen() const noexcept { return m_isOpen; };
-	void Open() noexcept { m_isOpen = true; };
-	void Close() noexcept { m_isOpen = false; };
-	void Toggle() noexcept { m_isOpen = !m_isOpen; };
+	[[nodiscard]] bool IsOpen() const noexcept { return m_isOpen; }
+	void Open() noexcept { m_isOpen = true; }
+	void Close() noexcept { m_isOpen = false; }
+	void Toggle() noexcept { m_isOpen = !m_isOpen; }
 
 	bool AddBlock(BlockType type);
 	void RemoveFromSlot(int index);
