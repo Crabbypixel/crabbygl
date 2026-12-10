@@ -34,7 +34,7 @@ public:
         Cheese       = 12,
         Spaghetti1   = 13,
         Spaghetti2   = 14,
-        Entrance1    = 15,      // were Noodle1/2: same fields, new job (worlds change anyway: delete saves/)
+        Entrance1    = 15,      // entrance tunnels (shared field layout with Spaghetti)
         Entrance2    = 16,
         Gravel       = 17,      // ores and gravel: one salt per kind
         Coal         = 18,
@@ -64,7 +64,7 @@ public:
         float erosion;
         float peaksValleys;
         float offset;       // where density polynomial crosses zero
-        float squash;       // 3D density squash: low = high overhangs, high= calmer
+        float squash;       // 3D density squash: low = high overhangs, high = calmer
         int   height;
     };
 

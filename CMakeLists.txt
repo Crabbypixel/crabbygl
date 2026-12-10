@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(CrabbyGL LANGUAGES C CXX)
 
-# Match the .vcxproj (stdcpp23). Code only needs C++20 today; staying on 23 keeps
+# Match the .vcxproj (stdcpp23). The code uses C++23 (std::println, std::expected); staying on 23 keeps
 # both builds in the same mode so a C++23 feature can't compile on one and not the other.
-# NOTE: <print>/std::println needs GCC >= 14.
+# NOTE: tested with GCC 16 (CI); <print> needs GCC >= 14.
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)   # -std=c++23, not gnu++23: catch GNU-only code MSVC would reject
@@ -106,7 +106,6 @@ if(CRABBY_WERROR)
     endif()
 endif()
 
-
 # LTO for optimized builds. Chunk::GetUnchecked and the BlockRegistry IsX accessors live
 # in .cpp files, so without LTO they stay out-of-line calls inside the per-voxel mesher
 # loop (measured 7-12% slower ChunkMeshBuilder::Build). MSVC Release already has LTCG via
@@ -150,9 +149,9 @@ if(EMSCRIPTEN)
     target_link_options(CrabbyGL PRIVATE
         -pthread
         -fwasm-exceptions
-        # 4 gen + 4 mesh + 1 save. World spawns all of them inside Setup(), before the
-        # first yield to the browser; a Worker that isn't pre-spawned can't start until
-        # then, so an undersized pool stalls startup.
+        # Default 2 load + 4 mesh + 1 save = 7; 9 leaves headroom for config.ini overrides.
+        # World spawns all of them inside Setup(), before the first yield to the browser; a Worker
+        # that isn't pre-spawned can't start until then, so an undersized pool stalls startup.
         -sPTHREAD_POOL_SIZE=9
         -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
         # Chunk map grows with view distance; don't cap memory at the 16 MB default.

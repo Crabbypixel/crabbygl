@@ -599,7 +599,7 @@ Saves are not persisted in the browser yet.
 | `Middle Click` | Pick block into hotbar |
 | `Scroll` | Cycle hotbar |
 | `E` | Open / close inventory |
-| `Q` | Drop held item |
+| `Q` | Remove held item |
 | `C` *(hold)* | Zoom |
 | `X` | Toggle spectator (no collision) |
 | `F3` | Toggle debug window |

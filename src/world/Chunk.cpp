@@ -1,6 +1,5 @@
 #include "world/Chunk.h"
 
-#include <vector>
 #include <mutex>
 
 #include "world/ChunkCodec.h"
@@ -19,7 +18,7 @@ BlockType Chunk::Set(int x, int y, int z, BlockType type)
 {
 	if (!InBounds(x, y, z))
 		return BlockType::AIR;
-	
+
 	std::unique_lock lock(chunkMutex);
 
 	// Read under the same lock as the write: World::SetBlock decides the lighting update from it.
@@ -38,9 +37,9 @@ void Chunk::SetUnchecked(int x, int y, int z, BlockType type)
 	int index = GetIndex(x, y, z);
 
 	// Avoid unnecessary writes and dirtying the chunk if the block type is unchanged.
-	if(blocks[index] == type)
+	if (blocks[index] == type)
 		return;
-	
+
 	blocks[index] = type;
 
 	dirty = true;

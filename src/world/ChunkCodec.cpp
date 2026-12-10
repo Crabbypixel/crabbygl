@@ -11,7 +11,7 @@ namespace
     constexpr size_t RUN_SIZE = 3;
     constexpr size_t MAX_RUN = 65536;
 
-    // Table built at compile time; no init-order or thread-safety questions at runtime.    
+    // Table built at compile time; no init-order or thread-safety questions at runtime.
     constexpr std::array<uint32_t, 256> CRC_TABLE = []
     {
         std::array<uint32_t, 256> t{};
@@ -30,7 +30,7 @@ namespace
 
     // Writes a 32-bit integer into four consecutive bytes in little-endian.
     void Put32(uint8_t* p, uint32_t v)
-    { 
+    {
         p[0] = uint8_t(v);
         p[1] = uint8_t(v >> 8);
         p[2] = uint8_t(v >> 16);
@@ -84,7 +84,7 @@ std::vector<uint8_t> ChunkCodec::Encode(const Blocks& blocks)
     Put32(&out[4], Crc32(out.data() + HEADER_SIZE, payloadLen));
     Put32(&out[8], static_cast<uint32_t>(payloadLen));
 
-    return out;     // RVO
+    return out;     // NRVO
 }
 
 std::expected<void, std::string_view> ChunkCodec::Decode(std::span<const uint8_t> blob, Blocks& out)
@@ -113,8 +113,7 @@ std::expected<void, std::string_view> ChunkCodec::Decode(std::span<const uint8_t
 
     // Pass 1: validate everything without writing. A valid CRC only proves the bytes
     // are what WE wrote - a bug or an old enum layout could still produce a bad id.
-    // Two passes instead of a scratch array: a 64 KiB local would blow the 64 KiB
-    // default pthread stack on Emscripten.
+    // Two passes instead of a 64 KiB scratch array: keeps worker stacks small (web pthreads).
     constexpr uint8_t TYPE_LIMIT = static_cast<uint8_t>(BlockType::MAX_VALUE);
     size_t total = 0;
     for (size_t p = 0; p < payloadLen; p += RUN_SIZE)

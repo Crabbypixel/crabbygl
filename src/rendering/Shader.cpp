@@ -1,7 +1,9 @@
 #include "rendering/Shader.h"
 #include "debug/Log.h"
 
+#include <fstream>
 #include <iterator>
+#include <sstream>
 #include <stdexcept>
 
 #ifdef __EMSCRIPTEN__
@@ -147,9 +149,9 @@ void Shader::SetIvec4(std::string_view name, const glm::ivec4& vec) noexcept
 	glUniform4i(GetUniformLocation(name), vec.x, vec.y, vec.z, vec.w);
 }
 
-void Shader::SetIvec4(std::string_view name, int f1, int f2, int f3, int f4) noexcept
+void Shader::SetIvec4(std::string_view name, int i1, int i2, int i3, int i4) noexcept
 {
-	glUniform4i(GetUniformLocation(name), f1, f2, f3, f4);
+	glUniform4i(GetUniformLocation(name), i1, i2, i3, i4);
 }
 
 void Shader::SetVec2(std::string_view name, float f1, float f2) noexcept
@@ -192,7 +194,7 @@ int Shader::GetUniformLocation(std::string_view name) noexcept
 	return location;
 }
 
-// Private utility function - to compile vertex and fragment shader.
+// Compiles one shader stage (vertex, fragment or geometry).
 unsigned int Shader::CompileShader(unsigned int type, const std::string& source, const std::string& shaderPath)
 {
 	unsigned int shader = glCreateShader(type);
@@ -223,6 +225,6 @@ unsigned int Shader::CompileShader(unsigned int type, const std::string& source,
 
 Shader::~Shader()
 {
-	if(m_id != 0)
+	if (m_id != 0)
 		glDeleteProgram(m_id);
 }

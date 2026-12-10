@@ -116,10 +116,12 @@ void World::UnloadChunks()
     m_chunks.clear();
 }
 
-// ----- Raycast CRUD ------------------------------------------------
+// ----- Block edits ------------------------------------------------
 bool World::PlaceBlock(const RaycastHit& hit, BlockType type)
 {
-    if (!hit.hit)
+    // Empty hand places nothing. Raycast skips water, so the target can be a water
+    // cell that SetBlock(AIR) would erase.
+    if (type == BlockType::AIR || !hit.hit)
         return false;
 
     BlockType hitBlockType = GetBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
@@ -180,7 +182,7 @@ void World::MarkAdjacentChunksDirty(int wx, int wy, int wz)
 	// Cross neighbors
 	if (minX) markDirty(-1, 0);
 	if (maxX) markDirty(1, 0);
-    
+
 	if (minZ) markDirty(0, -1);
 	if (maxZ) markDirty(0, 1);
 
@@ -188,7 +190,7 @@ void World::MarkAdjacentChunksDirty(int wx, int wy, int wz)
 	if (minX && minZ) markDirty(-1, -1);
 	if (minX && maxZ) markDirty(-1, 1);
 
-	if (maxX && minZ) markDirty(1, -1); 
+	if (maxX && minZ) markDirty(1, -1);
 	if (maxX && maxZ) markDirty(1, 1);
 }
 
@@ -231,7 +233,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
 
                 glm::ivec2 c = { playerChunkCoord.x + dx, playerChunkCoord.y + dz };
 
-                // If player chunk is NOT found in both core chunk data OR queued data for loading -> not loaded.
+                // If this chunk is in neither the map nor the load queue, it is not loaded.
                 // Else, proceed with load/unload below.
                 if (!m_chunks.contains(c) && !m_loader.IsReserved(c))
                     hasAllChunksLoaded = false;
@@ -255,7 +257,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
     for (auto& [chunkCoord, _] : m_chunks)
     {
         glm::ivec2 d = chunkCoord - playerChunkCoord;
-        
+
 		// If chunk is outside the unload distance, mark for unload.
         if (d.x * d.x + d.y * d.y > m_unloadDist * m_unloadDist)
             chunksToUnload.push_back(chunkCoord);
@@ -306,7 +308,7 @@ void World::UpdateChunkStreaming(const glm::vec3& playerPos)
                 glm::ivec2 chunkCoord = { playerChunkCoord.x + dx, playerChunkCoord.y + dz };
 
                 // If chunk coord isn't present, push to load list.
-                // But if the coord is present in save in-flight list - if coord 
+                // But if the coord is present in save in-flight list - if coord
                 // is queued for saving or in process of saving to disk, then defer.
                 if (!m_chunks.contains(chunkCoord) && !savesInFlight.contains(chunkCoord))
                     chunksToLoad.push_back(chunkCoord);
@@ -340,10 +342,9 @@ void World::CommitGeneratedChunks()
         m_chunkRenderer.AddChunk(coord);
 
         // Seed this chunk's light from its 4 axial neighbors.
-        // Add current chunk
+        // Neighbors must NOT be re-initialized
         m_lightingSystem.InitChunkLight(m_chunks.find(coord)->second.get());
 
-        // Neighbors must NOT be re-initialized
         m_worldPhysics.OnChunkLoaded(*m_chunks.find(coord)->second);
 
         // Dirty all 8 neighbors now that this chunk is in the live map: they may have been
@@ -352,7 +353,7 @@ void World::CommitGeneratedChunks()
         for (auto& off : NEIGHBOR_OFFSETS)
         {
             auto neighboringChunk = m_chunks.find(coord + off);
-            
+
             if (neighboringChunk != m_chunks.end())
                 neighboringChunk->second->dirty = true;
         }
@@ -379,7 +380,7 @@ void World::CommitGeneratedChunks()
 
     // Drain border seeds NOW so SyncRenderer meshes fully lit chunks (no dark first mesh, no double mesh),
     // and so the lighting queues never carry Chunk* across next frame's unload.
-    if(!queued.empty())
+    if (!queued.empty())
         m_lightingSystem.Update();
 }
 

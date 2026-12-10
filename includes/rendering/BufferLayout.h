@@ -4,8 +4,8 @@
 
 #include "rendering/GL.h"
 
-#include "VertexArray.h"
-#include "VertexBuffer.h"
+#include "rendering/VertexArray.h"
+#include "rendering/VertexBuffer.h"
 
 enum class BufferType
 {
@@ -17,10 +17,10 @@ class BufferLayout
 {
 private:
 	int m_location;
-	int m_stride;
+	int m_offset;		// running byte offset of the next attribute
 
 public:
-	BufferLayout() : m_location{ 0 }, m_stride{ 0 } {}
+	BufferLayout() : m_location{ 0 }, m_offset{ 0 } {}
 
 	// Non-copyable, non-movable.
 	BufferLayout(const BufferLayout&) = delete;
@@ -45,11 +45,11 @@ void BufferLayout::SetBufferLayout(const VertexArray& va, const VertexBuffer<T>&
 
 	buffer.Bind();
 
-	size_t sz = buffer.GetVertexCount() * buffer.typeSize;
-	glVertexAttribPointer(m_location, count, (GLenum)type, GL_FALSE, sz, reinterpret_cast<const void*>(m_stride));
+	size_t stride = buffer.GetVertexCount() * buffer.typeSize;
+	glVertexAttribPointer(m_location, count, (GLenum)type, GL_FALSE, stride, reinterpret_cast<const void*>(m_offset));
 	glEnableVertexAttribArray(m_location);
 
-	m_stride += count * GetSizeFromType(type);
+	m_offset += count * GetSizeFromType(type);
 	m_location++;
 }
 

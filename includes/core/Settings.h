@@ -21,8 +21,8 @@ struct Settings
 	// Chunks. 0 = World's build default (Release 16; Debug and web 8). Not a number here: Debug and
 	// Release share one config.ini in the working directory, and each must keep its own default.
 	int viewDistance = 0;
-	int loadWorkers = 2;				// number of threads to chunk load workers
-	int meshWorkers = 4;				// number of threads to chunk mesh workers
+	int loadWorkers = 2;				// number of chunk load worker threads
+	int meshWorkers = 4;				// number of chunk mesh worker threads
 	float dayLength = 600.0f;			// seconds per full day/night cycle
 
 	/* Never throws, never fails: a bad line must not stop the game.

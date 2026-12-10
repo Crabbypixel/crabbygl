@@ -16,7 +16,7 @@ namespace
 	// Water can move into these.
 	bool IsReplaceable(BlockType t) noexcept { return t == BlockType::AIR || IsCross(t); }
 
-	// A floor water can rest and spread, if water below is NOT a floor: flowing water
+	// A floor is something water can rest on and spread over. Water below is NOT a floor: flowing water
 	// sitting on water must not skate across the surface.
 	bool BlocksFlow(BlockType t) noexcept { return !IsReplaceable(t) && !IsWater(t); }
 
@@ -45,14 +45,14 @@ namespace
 		return 0;
 	}
 
-	static_assert(static_cast<int>(BlockType::WATER_FLOWING_7) - static_cast<int>(BlockType::WATER_FLOWING_1) + 1 
+	static_assert(static_cast<int>(BlockType::WATER_FLOWING_7) - static_cast<int>(BlockType::WATER_FLOWING_1) + 1
 		== WorldPhysics::MAX_FLOW_DIST, "Flowing water ids must be contiguous and match MAX_FLOW_DIST");
 }
 
 int WorldPhysics::Update(float dt)
 {
 	// After a long stall (expensive frame), simulate this many steps only.
-	// This makes the world briefly run slow instead of fast-forwarding or spiralling.
+	// This makes the world briefly run slow instead of fast-forwarding or spiraling.
 	static constexpr int MAX_TICKS_PER_FRAME = 5;
 
 	// Only report stalls of 1s+; shorter hitches are normal and would spam the log.
@@ -69,7 +69,7 @@ int WorldPhysics::Update(float dt)
 	}
 
 	// If dt becomes too large, the physics updates won't catch up (missed ticks) as we cap on max ticks one frame can run.
-	// So set accumulator to zero to skip those missed ticks, else things will spiral out of control.
+	// After the cap, a backlog of 1 s or more is dropped (and logged); a smaller one carries over to the next frames.
 	if (m_accumulator >= TICK_DT)
 	{
 		const int skippedTicks = static_cast<int>(m_accumulator / TICK_DT);
@@ -96,7 +96,7 @@ void WorldPhysics::Tick()
 {
 	++m_tickCount;
 
-	// Process each dirty block and determine if it needs to fall due to gravity, and if so, 
+	// Process each dirty block and determine if it needs to fall due to gravity, and if so,
 	// update the world and mark any affected blocks as dirty for the next tick.
 	for (const glm::ivec3& pos : m_dirtyBlocks)
 	{
@@ -111,11 +111,11 @@ void WorldPhysics::Tick()
 		glm::ivec3 belowPos = { pos.x, pos.y - 1, pos.z };
 		BlockType belowType = Read(belowPos);
 
-		// If the block below is air, fall down else continue.
+		// Fall only into air or water.
 		if (belowType != BlockType::AIR && !IsWater(belowType))
 			continue;
 
-		// The below block is air, so move the gravity block down by one and mark the new position dirty for the next tick.
+		// The block below is air or water: move the gravity block down one and dirty the new position for the next tick.
 		m_world->SetBlock(pos.x, pos.y, pos.z, BlockType::AIR);
 		m_world->SetBlock(belowPos.x, belowPos.y, belowPos.z, type);
 
@@ -270,7 +270,7 @@ bool WorldPhysics::SpreadSideways(const glm::ivec3& p, BlockType type) const
 {
 	const BlockType	below = Read(p + DOWN);
 
-	// Water that can fall down always falls, does not spread sideways.
+	// Water that can fall always falls and does not spread sideways.
 	if (IsReplaceable(below))
 		return false;
 
@@ -287,7 +287,7 @@ void WorldPhysics::FindFlowDirections(const glm::ivec3& p, bool outDirs[4]) cons
 	constexpr int R = DROP_SEARCH_RADIUS;
 	constexpr int W = 2 * R + 1;		// grid centered on p: grid(R,R) == world p
 
-	uint8_t mask[W][W] = {};		// bit i = reachable on a shortest path whose first step is horizontal[i]
+	uint8_t mask[W][W] = {};		// bit i = reachable on a shortest path whose first step is HORIZONTAL[i]
 	int8_t depth[W][W];				// -1 unvisited, -2 wall, else steps from p
 
 	for (auto& row : depth)
@@ -386,7 +386,7 @@ void WorldPhysics::ComputeOutflow(const glm::ivec3& p, BlockType state)
 	const glm::ivec3 belowPos = p + DOWN;
 	const BlockType	belowBlock = Read(belowPos);
 
-	// Falling has a priority and excludes sideways spread: a source on a ledge makes waterfall, not spread.
+	// Falling has priority and excludes sideways spread: a source on a ledge makes a waterfall, not a spread.
 	if (IsReplaceable(belowBlock))
 	{
 		ProposeWrite(belowPos, BlockType::WATER_FALLING);
@@ -422,7 +422,7 @@ void WorldPhysics::ComputeOutflow(const glm::ivec3& p, BlockType state)
 
 void WorldPhysics::TickWater()
 {
-	// Swap first: everything collected since the last step is this step's work, and anything this step 
+	// Swap first: everything collected since the last step is this step's work, and anything this step
 	// dirties lands in the fresh set for the next step, similar to sand/gravel physics.
 	std::swap(m_waterDirty, m_nextWaterDirty);
 	m_nextWaterDirty.clear();
@@ -462,10 +462,9 @@ void WorldPhysics::TickWater()
 
 BlockType WorldPhysics::ComputeWaterState(const glm::ivec3& p) const
 {
-	/* Works using a pull model: a non-source cell is whatever the neighbors can sustain.
-	*  Removing a source therefore drains its flow one step at a time with no BFS, and
-	*  two sources feeding one cell never fight, it is already resolved previously.
-	* */
+	/* Pull model: a non-source cell is whatever its neighbors can sustain.
+	 * Removing a source drains its flow one step at a time with no BFS, and two sources
+	 * feeding one cell never fight: it is already resolved. */
 
 	if (IsWater(Read(p + UP)))
 		return BlockType::WATER_FALLING;

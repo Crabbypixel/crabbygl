@@ -3,8 +3,8 @@
 // per-frame uniforms of the chunk shader. World's own meshes stay in World's ChunkRenderer.
 //
 // Lifetime: Window creates it in Setup() and destroys it in Destroy(), both on the renderer thread
-// while the GL context is current. Before CP8 these objects died when main() returned, after the
-// context was released and glfwTerminate() had run, so their glDelete* calls had no context (H-2).
+// while the GL context is current. The GL objects must die while the context is current; otherwise
+// their glDelete* calls run with no context.
 #pragma once
 #include "rendering/GL.h"
 
@@ -50,7 +50,7 @@ public:
 
 	// Inventory screen + icons + hovered-slot highlight + the dragged item on top.
 	void DrawInventory(const Inventory& inventory, float mouseX, float mouseY);
- 
+
 	// End the UI pass and draw the framebuffer texture to the screen.
 	void EndFramebuffer();
 

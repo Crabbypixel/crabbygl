@@ -57,7 +57,7 @@ void Game::Tick(float dt, bool paused, const GameInput& input, Camera& camera, F
 	hit = RaycastDDA(camera.position, camera.front, world);
 	const glm::ivec3 raycastHitPos = hit.blockPos;
 	const glm::ivec3 raycastPlacePos = hit.blockPos + hit.normal;
-	glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
+	glm::ivec3 playerPos = { (int)std::floor(player.GetPos().x), (int)std::floor(player.GetPos().y), (int)std::floor(player.GetPos().z) };
 
 	// Select block
 	if (input.pick && hit.hit)
@@ -105,7 +105,7 @@ void Game::Tick(float dt, bool paused, const GameInput& input, Camera& camera, F
 	{ ScopedTimer t(profiler.Acc(Sec::Streaming)); world.UpdateChunkStreaming(player.GetPos()); world.AutosaveTick(); }
 
 	// Promote fully generated chunks from staging into the main world:
-	// - Transfers ownership into `chunks` map (main thread)
+	// - Transfers ownership into `chunks` map (renderer thread)
 	// - Ensures chunks become visible/usable only after complete generation
 	{ ScopedTimer t(profiler.Acc(Sec::Commit)); world.CommitGeneratedChunks(); }
 
@@ -142,13 +142,12 @@ void Game::UpdateInventory(const InventoryInput& input)
 	}
 }
 
-
 void Game::Shutdown()
 {
 	if (inventory.IsOpen())
 		inventory.Dump();
 
-	if(auto saved = inventory.Save(); !saved)
+	if (auto saved = inventory.Save(); !saved)
 		Log::Error("Saving player inventory failed: {}", saved.error());
 
 	world.StopAllWorkers();		// stop all threads

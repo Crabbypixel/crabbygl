@@ -20,7 +20,7 @@ private:
 	glm::mat4 m_view;
 
 public:
-	Camera() = default;	
+	Camera() = default;
 
 	void Init(glm::vec3 startPos, glm::vec3 startFront, int screenWidth, int screenHeight);
 	const glm::mat4& GetLookAt();

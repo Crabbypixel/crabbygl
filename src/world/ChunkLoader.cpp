@@ -50,7 +50,7 @@ void ChunkLoader::Request(const std::vector<glm::ivec2>& chunksToLoad, glm::ivec
         return d.x * d.x + d.y * d.y;
     };
 
-    // Actually load
+    // Queue the loads
     std::lock_guard lockQ(m_chunkLoadJobMutex);
 
     // Coords queued for an earlier position that are now out of view would still be generated,
@@ -136,7 +136,7 @@ void ChunkLoader::ChunkLoadWorkerLoop()
         // Fill into worker-local chunk
         auto chunk = std::make_unique<Chunk>(coord);                  // make this on heap
 
-        // No need to lock this, no shared resource used in this function.
+        // No ChunkLoader lock needed: the chunk is private; RegionStore locks itself.
         const auto t0 = std::chrono::steady_clock::now();
         bool fromDisk = FillChunk(*chunk, coord);
         chunk->fromDisk = fromDisk;
@@ -150,7 +150,7 @@ void ChunkLoader::ChunkLoadWorkerLoop()
         (fromDisk ? m_diskLoadSink : m_terrainSink).Push(Ms(t1 - t0).count());
         m_lightSink.Push(Ms(t2 - t1).count());
 
-        // Move the chunk to staged section and remove the coord from queue.
+        // Move the chunk to staging.
         {
             std::lock_guard lock(m_generatedChunkStagingMutex);
             m_generatedChunkStaging[coord] = std::move(chunk);        // constant-time operation, just moving the unique_ptr

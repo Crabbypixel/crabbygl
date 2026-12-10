@@ -19,7 +19,7 @@ public:
 
 	void Init(const std::string& shaderFile);
 	void Draw(const glm::vec3& cameraPos, const glm::vec3& lightDir);
-	
+
 	float distance = 400.0f;	// distance from camera to sun
 	float size = 30.0f;			// size of the sun
 

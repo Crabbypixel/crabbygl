@@ -5,8 +5,6 @@
 #include <algorithm>
 #include <cmath>
 
-// ----- helpers ---------------------------------------------------------
-
 // ----- axis-separated resolution ---------------------------------------
 // Each axis resolved independently to prevent corner-locking.
 void Player::ResolveX(const World& world)
@@ -203,7 +201,7 @@ void Player::Update(float dt, const glm::vec3& camFront, bool fwd, bool back, bo
     for (int i = 0; i < steps; ++i)
     {
         m_pos.x += m_vel.x * h;     if (!spectatorMode) ResolveX(world);
-        m_pos.y += m_vel.y * h;     if (!spectatorMode) ResolveY(world);    // sets onGround = true if floor hit
+        m_pos.y += m_vel.y * h;     if (!spectatorMode) ResolveY(world);    // sets m_onGround = true if floor hit
         m_pos.z += m_vel.z * h;     if (!spectatorMode) ResolveZ(world);
     }
 }

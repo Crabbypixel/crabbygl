@@ -13,8 +13,9 @@
 #endif
 
 #include <imgui.h>
-#include <imgui_impl_glfw.h>
 
+// Defined in imgui_impl_glfw.cpp but not declared in its header. Only this key map is used from the
+// GLFW backend (no backend init), so DrainUiEvents can translate queued key events.
 ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(int keycode, int scancode);
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -82,7 +83,7 @@ void OpenGL_3D::RendererThread()
 	 * is stored here and rethrown by Start() on the main thread after the join, for main() to report. */
 	try
 	{
-		if(!Setup())
+		if (!Setup())
 			m_isRunning = false;
 	}
 	catch (...)
@@ -126,7 +127,7 @@ void OpenGL_3D::RendererThread()
 // Runs every frame.
 bool OpenGL_3D::Frame()
 {
-	// FPS calculation
+	// Frame delta time
 	auto now = std::chrono::steady_clock::now();
 	std::chrono::duration<float> elapsedTime = now - m_frameLast;
 	m_frameLast = now;
@@ -134,8 +135,7 @@ bool OpenGL_3D::Frame()
 	float fElapsedTime = elapsedTime.count();
 	timeSinceStart += fElapsedTime;
 
-	// Capture mouse positions into a per-frame stable snapshot and query from this
-	// GetMousePosX() and GetMousePosY() return this stable snapshot.
+	// Snapshot the mouse position once per frame; GetMousePosX/Y() read this snapshot.
 	m_mousePosXFrame = m_mousePosX.load(std::memory_order_relaxed);
 	m_mousePosYFrame = m_mousePosY.load(std::memory_order_relaxed);
 
@@ -143,7 +143,7 @@ bool OpenGL_3D::Frame()
 	// This also resets the atomic to 0, so the main thread can update it for the next frame without worrying about synchronization.
 	m_mouseScrollFrame = m_mouseScroll.exchange(0, std::memory_order_relaxed);
 
-	// Capture key buffer to thread-local key buffer.
+	// Copy the shared key buffer into a local snapshot.
 	bool localKeyRaw[MAX_KEYS];
 	{
 		std::lock_guard lock(m_keyMutex);
@@ -216,8 +216,8 @@ bool OpenGL_3D::Frame()
 		{
 			shouldUpdateCamera = true;
 
-			camera.lastX = (float)GetMousePosX();
-			camera.lastY = (float)GetMousePosY();
+			camera.lastX = GetMousePosX();
+			camera.lastY = GetMousePosY();
 			Log::Info("Engine: unpaused");
 		}
 	}
@@ -230,7 +230,7 @@ bool OpenGL_3D::Frame()
 	// Control inputs - Change Projection and View matrices & handle keyboard inputs.
 	UpdateCameraControls(fElapsedTime);
 
-	// Swap buffers, this GLFW function is thread-safe to call from renderer thread
+	// Swap buffers. This GLFW function is safe to call from the renderer thread.
 	// Web: no-op, the browser presents when the rAF callback returns.
 	glfwSwapBuffers(window);
 
@@ -305,13 +305,12 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, [
 #endif
 
 	// Make the window non-resizable
-	glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);
+	glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
 
 #if !defined(__EMSCRIPTEN__) && !defined(NDEBUG)
 	// Debug builds: ask for a debug context so the driver reports errors through the callback (EnableGLDebugOutput).
 	glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
 #endif
-
 
 	// Create a window
 	window = glfwCreateWindow(m_width, m_height, m_appName.c_str(), nullptr, nullptr);
@@ -324,7 +323,7 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, [
 	// Make the GL context current on this thread.
 	glfwMakeContextCurrent(window);
 
-	// Disable cursor
+	// Capture and hide the cursor
 	glfwSetCursorPos(window, m_width / 2.0f, m_height / 2.0f);
 
 	// vsync off = uncapped frame rate for profiling (config.ini).
@@ -342,15 +341,15 @@ void OpenGL_3D::ConstructWindow(int width, int height, std::string windowName, [
 #endif
 #endif
 
-	// Set viewport and callback function when window gets resized. 
+	// Set the viewport.
 	glViewport(0, 0, m_width, m_height);
 
 	// Enable z-buffer
 	glEnable(GL_DEPTH_TEST);          // enable depth testing
 	glDepthFunc(GL_LESS);
 
-	// Make the image loading library flip textures on load by default since 
-	// OpenGL's texture coordinate system has the y-axis going 
+	// Make the image loading library flip textures on load by default since
+	// OpenGL's texture coordinate system has the y-axis going
 	// upwards, while images usually have it downwards.
 	stbi_set_flip_vertically_on_load(true);
 
@@ -362,8 +361,7 @@ void OpenGL_3D::Start()
 {
 	m_isRunning = true;
 
-	// Will be transferred to the renderer thread, so that the callbacks can access the OpenGL_3D instance.
-	// For now the main thread will handle the callbacks to initialize the mouse position and scroll wheel until the renderer thread is ready to take over.
+	// Callbacks run on the main thread and queue events; the user pointer gives them the OpenGL_3D instance.
 	glfwSetWindowUserPointer(window, this);
 
 	// Set callbacks
@@ -374,9 +372,9 @@ void OpenGL_3D::Start()
 	glfwSetCharCallback(window, char_callback);
 	glfwSetWindowFocusCallback(window, focus_callback);
 
-	/* ImGui platform backend lives on the main thread: Init / Shutdown call GLFW functions that are
-	 * main-thread-only (error callback, cursor creation). install_callbacks=false: our callbacks
-	 * above queue events instead (see DrainUiEvents). Renderer thread still owns the GL backend.
+	/* ImGui context is created on the main thread. No GLFW platform backend: our callbacks
+	 * queue events (see DrainUiEvents) and DebugUI feeds them to ImGui.
+	 * The renderer thread owns the GL backend.
 	 */
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
@@ -512,7 +510,7 @@ void OpenGL_3D::MainThreadTick()
 void OpenGL_3D::ApplyCursorMode(bool visible)
 {
 #ifdef __EMSCRIPTEN__
-	/* Browsers grant pointer lock only inside a user-gesture handler (click/key), this runs 
+	/* Browsers grant pointer lock only inside a user-gesture handler (click/key), this runs
 	 * from the rAF tick, so a direct request is rejected. DeferUntilInEventHandler=1
      * queues it and Emscripten performs it inside the next click/keydown on the page. */
 	if (visible)
@@ -554,9 +552,8 @@ void OpenGL_3D::mouse_callback(GLFWwindow* window, double xPos, double yPos)
 	instance->m_mousePosY = (float)yPos;
 	instance->firstMouse = false;
 
-	// Queued a click must be replayed at the position it happened:
-	// i.e. after the move that preceded it, or ImGui hit-tests last frame's position.
-	// Same for other callbacks
+	// A queued click must be replayed at the position where it happened, i.e. after the move
+	// that preceded it, or ImGui hit-tests last frame's position. The same applies to the other callbacks.
 	instance->PushUiEvent({ .type = UiEvent::Type::CursorPos, .x = xPos, .y = yPos });
 }
 
@@ -566,9 +563,10 @@ void OpenGL_3D::scroll_callback(GLFWwindow* window, double xOffset, double yOffs
 
 	instance->PushUiEvent({ .type = UiEvent::Type::Scroll, .x = xOffset, .y = yOffset });
 
-	if ((int)yOffset == 1)
+	// Sign only: trackpads and hi-res wheels send fractions, fast wheels send 2+.
+	if (yOffset > 0.0)
 		instance->m_mouseScroll.store((int)Mouse::SCROLL_UP, std::memory_order_relaxed);
-	else if ((int)yOffset == -1)
+	else if (yOffset < 0.0)
 		instance->m_mouseScroll.store((int)Mouse::SCROLL_DOWN, std::memory_order_relaxed);
 }
 
@@ -620,7 +618,7 @@ void OpenGL_3D::DrainUiEvents()
 		{
 			case UiEvent::Type::Key:
 			{
-				// Modifiers from the event itself: the backend's version calls glfwGetKey -> 
+				// Modifiers from the event itself: the backend's version calls glfwGetKey ->
 				// reads GLFW's key array from this thread while the main thread writes it.
 				io.AddKeyEvent(ImGuiMod_Ctrl, (e.d & GLFW_MOD_CONTROL) != 0);
 				io.AddKeyEvent(ImGuiMod_Shift, (e.d & GLFW_MOD_SHIFT) != 0);
@@ -648,7 +646,7 @@ void OpenGL_3D::DisplayGPU()
 
 	// Check before printing: formatting a null const char* is UB.
 	if (!renderer || !vendor || !version || !glslVersion)
-	{ 
+	{
 		Log::Error("OpenGL not initialized, no GPU info");
 		return;
 	}
@@ -688,7 +686,7 @@ void OpenGL_3D::DisplayGPU()
 
 	std::println("[Features]");
 	std::println("Compute Shader Support : {}", (computeSupported ? "YES" : "NO"));
-	
+
 	// Extensions count (also used by the vendor memory queries below).
 	GLint numExtensions = 0;
 	glGetIntegerv(GL_NUM_EXTENSIONS, &numExtensions);

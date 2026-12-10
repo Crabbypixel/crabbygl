@@ -30,7 +30,7 @@ namespace ChunkCodec
 	// Worst case = every block differs from its neighbor: one 3-byte run per block.
 	// Readers reject anything larger before allocating, so a garbage file can't request GBs.
 	constexpr size_t MAX_BLOB_SIZE = HEADER_SIZE + 3 * size_t(CHUNK_VOLUME);
-	
+
 	// RLE on blocks
 	[[nodiscard]] std::vector<uint8_t> Encode(const Blocks& blocks);
 

@@ -49,7 +49,7 @@ namespace
 		return s.substr(first, last - first + 1);
 	}
 
-	// from_chars: no locale, no exceptions, and the whole value must be 
+	// from_chars: no locale, no exceptions, and the whole value must be
 	// consumed, so "16abc" is rejected instead of silently read as 16.
 	// "nan" parses as a float but slips through std::clamp (every comparison is false): reject it here.
 	template<class T>

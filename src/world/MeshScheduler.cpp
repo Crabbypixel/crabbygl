@@ -43,7 +43,7 @@ void MeshScheduler::Schedule(ChunkMap& chunks, glm::ivec2 playerChunk)
         };
 
     // Phase 1: Enqueue dirty chunks to mesh workers.
-    // There are two places where sorting chunks on player position is important: (1) Here in phase 1, and (2) in phase 2 (few lines down below)
+    // There are two places where sorting chunks on player position is important: (1) Here in phase 1, and (2) in Drain()
     // (1) Sort chunks relative to player in this phase as we prioritize to mesh the chunks nearest to player to load closer chunks faster.
     // Collected and sorted BEFORE taking the locks: `chunks` and `dirty` are renderer-only, and while the
     // locks are held no mesh worker can pop a job or release its guards.
@@ -102,8 +102,7 @@ void MeshScheduler::Schedule(ChunkMap& chunks, glm::ivec2 playerChunk)
         }
     }
 
-    // Wake up workers only if there's a job, if only one job was queued,
-    // notify one worker else notify all workers and pick up jobs.
+    // Wake workers only if a job was queued: one job wakes one worker, more wake all.
     if (jobsPushed == 1)
         m_meshJobCV.notify_one();
     else if (jobsPushed > 1)
@@ -112,10 +111,10 @@ void MeshScheduler::Schedule(ChunkMap& chunks, glm::ivec2 playerChunk)
 
 void MeshScheduler::Drain(glm::ivec2 playerChunk, MeshUploads& opaqueOut, MeshUploads& waterOut)
 {
-    // Phase 2: Drain mesh staging, move the meshes from the staging region to local main thread memory
+    // Phase 2: Drain mesh staging, move the meshes from the staging region to local renderer-thread memory
     // (2) Sort chunks relative to player here as well since the relative ordering done by sorting last time might have changed
     // now due to different mesh workers.
-    
+
     // Drain the nearest chunks to player.
     auto drainNearest = [&](auto& staging, auto& out)
     {
@@ -139,10 +138,10 @@ void MeshScheduler::Drain(glm::ivec2 playerChunk, MeshUploads& opaqueOut, MeshUp
             staging.erase(it);
         }
     };
-    
+
     std::lock_guard lock(m_meshStagingMutex);
     drainNearest(m_meshStaging, opaqueOut);
-    drainNearest(m_waterMeshStaging, waterOut);   
+    drainNearest(m_waterMeshStaging, waterOut);
 }
 
 bool MeshScheduler::IsPinned(glm::ivec2 coord)
@@ -172,8 +171,8 @@ void MeshScheduler::MeshWorkerLoop()
 
     while (true)
     {
-        // Contains information about chunk coord, pointers to 
-        // current chunk and all its 8 neighbors 
+        // Contains information about chunk coord, pointers to
+        // current chunk and all its 8 neighbors
         // (no need to access map, this results in reduced hashing).
 
         // 1. Obtain chunk to mesh.
@@ -245,7 +244,7 @@ void MeshScheduler::MeshWorkerLoop()
                 {
                     (it->second)--;
                     if (it->second <= 0)
-                        m_chunkMeshUsageGuards.erase(it->first);
+                        m_chunkMeshUsageGuards.erase(it);
                 }
             }
         }

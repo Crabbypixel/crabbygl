@@ -82,7 +82,7 @@ void LightingSystem::FlushDirty()
 
 		const glm::ivec2 p = c->chunkPos;
 		auto mark = [&](int dx, int dz) {
-			if(Chunk* n = m_world->GetChunk((p.x + dx) * CX, (p.y + dz) * CZ))
+			if (Chunk* n = m_world->GetChunk((p.x + dx) * CX, (p.y + dz) * CZ))
 				n->dirty = true;
 		};
 
@@ -111,7 +111,7 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 
 	// Local light already built on the worker (BuildLocalLight), only borders remain!
 	std::unique_lock lock(chunk->chunkMutex);
-	
+
 	// Check if the chunk's neighbors edge blocks have light -> seed BFS.
 	// Neighbor bleed-in (for both sunlight and torchlight).
 	static const struct {
@@ -129,7 +129,7 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 	for (const auto& side : SIDES)
 	{
 		const glm::ivec2 nPos = pos + side.ND;
-		
+
 		Chunk* neighborChunk = m_world->GetChunk(nPos.x * CX, nPos.y * CZ);
 		if (!neighborChunk)
 			continue;
@@ -140,16 +140,16 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 			// Border pos = coord inside neighboring chunk.
 			const glm::ivec3 borderPos = (side.borderPos.x != -1) ? glm::ivec3(side.borderPos.x, y, i) : glm::ivec3(i, y, side.borderPos.y);
 			const glm::ivec3 edgePos = (side.edgePos.x != -1) ? glm::ivec3(side.edgePos.x, y, i) : glm::ivec3(i, y, side.edgePos.y);
-			
+
 			const int nTorch = GetTorchlight(neighborChunk, borderPos.x, borderPos.y, borderPos.z);
 			const int eTorch = GetTorchlight(chunk,			edgePos.x,	 edgePos.y,   edgePos.z);
 			const int nSun	 = GetSunlight(neighborChunk,	borderPos.x, borderPos.y, borderPos.z);
 			const int eSun	 = GetSunlight(chunk,			edgePos.x,   edgePos.y,   edgePos.z);
 
-			// Light never enters an opaque cell, Seeding one turns the wall itself into a
+			// Light never enters an opaque cell; seeding one turns the wall itself into a
 			// BFS source -> light leaks out of its far side.
 			const bool edgeOpaque = IsOpaque(chunk->GetUnchecked(edgePos.x, edgePos.y, edgePos.z));
-			
+
 			// In: neighbor -> this chunk.
 			if (!edgeOpaque && nTorch > 1 && eTorch < nTorch - 1)
 			{
@@ -184,7 +184,7 @@ void LightingSystem::InitChunkLight(Chunk* chunk)
 
 /*
 * Runs on a load worker before staging: chunk is thread-owned, so no locks.
-* Mirrors PropagateSunlight & PropagateTorchlight exactly, but clipped to this chunk.
+* Mirrors PropagateSunlight & PropagateTorch exactly, but clipped to this chunk.
 * Borders are resolved later on the main thread by InitChunkLight().
 * This is the hottest loop in chunk load.
 */
@@ -195,10 +195,10 @@ void LightingSystem::BuildLocalLight(Chunk& chunk)
 
 	// ----- Sunlight, pass 1: straight-down columns (at build height limit) -----
 	int height[CX][CZ];					// y of the first opaque block from the top, -1 = open column
-	for(int x = 0; x < CX; ++x)
-	for(int z = 0; z < CZ; ++z)
+	for (int x = 0; x < CX; ++x)
+	for (int z = 0; z < CZ; ++z)
 	{
-		L[x][CY - 1][z] |= 0xF0;		// place 15 lightlevel at the build height limit
+		L[x][CY - 1][z] |= 0xF0;		// place light level 15 at the build height limit
 		int y = CY - 2;
 		for (; y >= 0 && !IsOpaque(chunk.GetUnchecked(x, y, z)); --y)
 			L[x][y][z] |= 0xF0;
@@ -216,7 +216,7 @@ void LightingSystem::BuildLocalLight(Chunk& chunk)
 		if (x < CX - 1)	roof = std::max(roof, height[x + 1][z]);
 		if (z > 0)		roof = std::max(roof, height[x][z - 1]);
 		if (z < CZ - 1) roof = std::max(roof, height[x][z + 1]);
-		
+
 		for (int y = height[x][z] + 1; y <= roof; y++)
 			q.push_back(Encode(x, y, z));
 	}
@@ -226,7 +226,7 @@ void LightingSystem::BuildLocalLight(Chunk& chunk)
 		const uint16_t idx = q[head];
 		const int x = DecodeX(idx), y = DecodeY(idx), z = DecodeZ(idx);
 		const int level = L[x][y][z] >> 4;		// sunlight level
-		
+
 		for (const auto& nd : BLOCK_NEIGHBORS)
 		{
 			const int nx = x + nd.x, ny = y + nd.y, nz = z + nd.z;
@@ -236,7 +236,7 @@ void LightingSystem::BuildLocalLight(Chunk& chunk)
 
 			const bool down15 = (nd.y == -1 && level == 15);
 			const int nLevel = L[nx][ny][nz] >> 4;
-			
+
 			if (down15 ? nLevel < 15 : nLevel + 2 <= level)
 			{
 				L[nx][ny][nz] = (L[nx][ny][nz] & 0x0F) | ((down15 ? 15 : level - 1) << 4);
@@ -469,7 +469,7 @@ void LightingSystem::RemoveTorch()
 
 				glm::ivec2 neighboringBlockChunkPos = chunk->chunkPos + glm::ivec2(ND.x, ND.z);
 				adjacentBlockChunk = m_world->GetChunk(neighboringBlockChunkPos.x * CX, neighboringBlockChunkPos.y * CZ);
-				
+
 				if (!adjacentBlockChunk)
 					continue;
 
@@ -481,7 +481,7 @@ void LightingSystem::RemoveTorch()
 			}
 
 			int neighborLevel = GetTorchlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z);
-			
+
 			if (neighborLevel != 0 && neighborLevel < lightLevel)
 			{
 				// Set adjacent block light level
@@ -489,7 +489,7 @@ void LightingSystem::RemoveTorch()
 				Touch(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.z);
 				m_torchlightRemovalBFSQueue.emplace(Encode(adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z), neighborLevel, adjacentBlockChunk);
 			}
-			else if(neighborLevel >= lightLevel)
+			else if (neighborLevel >= lightLevel)
 			{
 				// Kind of becomes a light source, propagate light.
 				m_torchlightBFSQueue.emplace(Encode(adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z), adjacentBlockChunk);
@@ -504,7 +504,7 @@ void LightingSystem::RemoveTorch()
 	FlushDirty();
 }
 
-// Sunlight flood fill is almost similar to PropagateTorchlight() but don't attenuate vertically down.
+// Sunlight flood fill is like PropagateTorch(), but does not attenuate going straight down.
 void LightingSystem::PropagateSunlight()
 {
 	// Process BFS
@@ -543,7 +543,7 @@ void LightingSystem::PropagateSunlight()
 
 				glm::ivec2 nChunkPos = chunk->chunkPos + glm::ivec2(ND.x, ND.z);
 				adjacentBlockChunk = m_world->GetChunk(nChunkPos.x * CX, nChunkPos.y * CZ);
-				
+
 				if (!adjacentBlockChunk)
 					continue;
 
@@ -557,7 +557,7 @@ void LightingSystem::PropagateSunlight()
 			if (IsOpaque(adjacentBlockChunk->GetUnchecked(adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z)))
 				continue;
 
-			// Propagate sunlight fully only if the floodfill goes downwards.
+			// Propagate sunlight fully only if the flood fill goes downwards.
 			const bool propagateSunlight = (ND.y == -1 && lightLevel == 15);
 
 			// Neighbor block light and new light.
@@ -565,13 +565,13 @@ void LightingSystem::PropagateSunlight()
 			const int neighborLight = GetSunlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z);
 
 			// Fill anything below max
-			const bool shouldPropagate = propagateSunlight ? (neighborLight < 15) : (neighborLight + 2 <= lightLevel);	
+			const bool shouldPropagate = propagateSunlight ? (neighborLight < 15) : (neighborLight + 2 <= lightLevel);
 
 			if (shouldPropagate)
 			{
 				SetSunlight(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z, newLight);
 				Touch(adjacentBlockChunk, adjacentBlockPos.x, adjacentBlockPos.z);
-				
+
 				// Add adjacent block into the queue.
 				m_sunlightBFSQueue.emplace(Encode(adjacentBlockPos.x, adjacentBlockPos.y, adjacentBlockPos.z), adjacentBlockChunk);
 			}
@@ -585,7 +585,7 @@ void LightingSystem::PropagateSunlight()
 	FlushDirty();
 }
 
-// Also similar to RemoveTorchlight().
+// Also similar to RemoveTorch().
 void LightingSystem::RemoveSunlight()
 {
 	// Process BFS
@@ -679,7 +679,7 @@ void LightingSystem::SetTorchlight(Chunk* chunk, int x, int y, int z, int val)
 {
 	if (!chunk)
 		return;
-	
+
 	AcquireWriteLock(chunk);
 	chunk->SetTorchlightUnlocked(x, y, z, val);
 }

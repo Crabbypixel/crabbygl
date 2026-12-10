@@ -1,11 +1,10 @@
 #include "rendering/ChunkMesh.h"
-#include "rendering/Shader.h"
 
 #include <glm/glm.hpp>
 
 #include <algorithm>
 
-// Attrib layout mirrors Vertex struct exactly — offsets auto-computed with offsetof().
+// Attrib layout mirrors Vertex struct exactly - offsets auto-computed with offsetof().
 void ChunkMesh::Upload(const std::vector<Vertex>& vertices) noexcept
 {
     vertexCount = (int)vertices.size();
@@ -70,7 +69,7 @@ void ChunkMesh::Draw() const
 
 void ChunkMesh::Destroy() noexcept
 {
-    if (m_vao) { glDeleteVertexArrays(1, &m_vao); m_vao= 0; }
+    if (m_vao) { glDeleteVertexArrays(1, &m_vao); m_vao = 0; }
     if (m_vbo) { glDeleteBuffers(1, &m_vbo);      m_vbo = 0; }
     valid = false;
 }

@@ -1,11 +1,11 @@
 /* World: owns every loaded chunk and the worker pools that fill and mesh them.
  *
  * Threads (names used in comments across world/):
- *   -main thread : GLFW events only (OpenGL_3D). Constructs World, then never touches it
- *   -renderer thread : owns World. The only thread that changes the chunk map, and the only writer to committed chunks
- *   -load workers : build a private Chunk(disk or TerrainGen + local light), hand it over via m_generatedChunkStaging
- *   -mesh workers : shared - lock a chunk + its 8 neighbors, build vertices, hand them over via m_meshStaging
- *   -save worker : writes block snapshots to region files, never sees a Chunk
+ *   - main thread: GLFW events only (OpenGL_3D). Constructs World, then never touches it
+ *   - renderer thread: owns World. The only thread that changes the chunk map, and the only writer to committed chunks
+ *   - load workers: build a private Chunk (disk or TerrainGen + local light), hand it over via m_generatedChunkStaging
+ *   - mesh workers: shared-lock a chunk + its 8 neighbors, build vertices, hand them over via m_meshStaging
+ *   - save worker: writes block snapshots to region files, never sees a Chunk
  * In older comments "main thread" means the renderer thread.
  */
 #pragma once
@@ -26,6 +26,7 @@
 #include "debug/Profiler.h"
 
 #include <cmath>
+#include <climits>
 #include <array>
 #include <queue>
 #include <deque>
@@ -98,7 +99,7 @@ public:
     [[nodiscard]] LightingSystem& GetLightingSystem() noexcept { return m_lightingSystem; }
     [[nodiscard]] const TerrainGen& GetTerrainGen() const noexcept { return m_terrainGen; }
 
-    // Every AUTOSAVE_INTERVAL, queue a save for every chunk with unsaved edits (render thread).
+    // Every AUTOSAVE_INTERVAL, queue a save for every chunk with unsaved edits (renderer thread).
     void AutosaveTick();
 
     // 1) Generate and unload chunks by sending jobs to chunk job threads.
@@ -123,7 +124,7 @@ public:
 
     // Worker thread loops
     void StartChunkLoadWorkers(int count);
-    void StartMeshWorkers(int count = 2);
+    void StartMeshWorkers(int count);
     void StopAllWorkers();
 
     SampleSink& JobSink(Job j) { return m_jobSinks[std::to_underlying(j)]; }
@@ -148,7 +149,7 @@ private:
     // Declared before m_meshScheduler, m_storageHandler and m_loader: they keep a reference to their sink.
     std::array<SampleSink, std::to_underlying(Job::Count)> m_jobSinks;
 
-    // Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index.
+    // Meshes, chunk shader and block atlas for every loaded chunk.
     ChunkRenderer m_chunkRenderer;
 
     // Mesh workers

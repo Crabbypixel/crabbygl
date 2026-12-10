@@ -139,13 +139,13 @@ vec3 SkyColor(vec3 dir)
 {
     float up = clamp(dir.y, 0.0f, 1.0f);
     vec3 color = mix(u_horizonColor, u_zenithColor, sqrt(up));
-    
+
     float dLen = length(dir.xz);
     float sLen = length(u_sunDir.xz);
     float facing = (dLen > 1e-4f && sLen > 1e-4f) ? dot(dir.xz / dLen, u_sunDir.xz / sLen) : 0.0f;
     float side = max(facing, 0.0f);
     side *= side;
-    
+
     float band = 1.0f - smoothstep(0.0f, 0.5f, abs(dir.y));
     return mix(color, u_sunsetColor.rgb, u_sunsetColor.a * side * band);
 }
@@ -214,18 +214,18 @@ void main()
 
    float skyExposure = fLight.x;
    float torch       = fLight.y;
-   
+
    float NdotL = max(dot(normalize(NORMALS[fNormalIndex]), -normalize(u_lightDir)), 0.0f);
-   
+
    // Sky contribution: exposure × time-of-day × directional face angle
    // Sky nibble = static exposure; u_skyFactor = per-frame time of day
    float sky = skyExposure * u_skyFactor;
    float sunLight = sky * u_diffuse.r * NdotL + mix(u_minLight, u_ambient.r, sky);
-   
+
    // Torch overrides directional: torch=1 -> full omni, torch=0 -> sun only
    float finalLight = mix(sunLight, 1.0f, torch);
-   
-   if(u_isAOEnabled)
+
+   if (u_isAOEnabled)
         color *= mix(0.8f, 1.0f, fAo * fAo);
 
    color *= finalLight;
@@ -233,14 +233,14 @@ void main()
     // Selected block highlight
     if (u_isSelected && fragBlockPos() == u_selectedBlock)
     {
-        if(color == vec3(0.0f))     // Show some highlight if the color is completely zero
+        if (color == vec3(0.0f))     // Show some highlight if the color is completely zero
             color += 0.1f;
         else
             color *= 1.2f;
     }
 
     // Horizontal distance only, no fog at increasing height
-    if(u_isFogEnabled)
+    if (u_isFogEnabled)
     {
         vec3 toFrag = fWorldPos - u_cameraPos;
         float fog = smoothstep(u_fogStart, u_fogEnd, length(toFrag.xz));

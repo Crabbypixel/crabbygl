@@ -23,8 +23,8 @@ using BlockArray = std::array<BlockType, CHUNK_VOLUME>;
 class Chunk
 {
 private:
-	// Core block data
-	// Linearized access for better cache performance in meshing and serialization
+	// Core block data.
+	// Linearized access for better cache performance in meshing and serialization.
 	// ** Z is the fastest moving axis, then X, then Y (YXZ order) to optimize for horizontal locality during meshing **
 	BlockArray blocks{};
 
@@ -52,7 +52,7 @@ public:
 	// Protects: blocks & lightMap.
 	mutable std::shared_mutex chunkMutex;
 
-	// World position of this chunk
+	// Chunk coordinate (world / 16)
 	const glm::ivec2 chunkPos;
 
 	// CRITICAL: renderer thread owns these flags, workers never modify them.
@@ -60,7 +60,7 @@ public:
 	bool modified = false;			// differs from the generator. Sticky: physics reads it, saving never clears it
 	bool unsaved = false;			// has edits not yet handed to the save path, cleared when a save is queued
 	bool fromDisk = false;			// set by the load worker before staging, read-only after commit. Generated water is at rest, disk water may flow
-	
+
 	// Biome per column, for grass tint - written by load worker before staging, read-only after commit.
 	// Not saved, recomputed on load.
 	uint8_t biome[CX][CZ] = {};
@@ -90,7 +90,7 @@ public:
 	[[nodiscard]] std::expected<void, std::string_view> DecodeBlocks(std::span<const uint8_t> blob);
 
 	// Range check
-	[[nodiscard]] static constexpr bool InBounds(int x, int y, int z) noexcept { return (x >= 0 && x < CX) 
-																					 && (y >= 0 && y < CY) 
+	[[nodiscard]] static constexpr bool InBounds(int x, int y, int z) noexcept { return (x >= 0 && x < CX)
+																					 && (y >= 0 && y < CY)
 																					 && (z >= 0 && z < CZ); }
 };

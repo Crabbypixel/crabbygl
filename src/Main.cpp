@@ -49,7 +49,7 @@ public:
 
 		// Setup debug axes, crosshair, UI, sun, moon, shaders and framebuffer.
 		m_renderer.emplace(ScreenWidth(), ScreenHeight(), uboMatrices);
-		
+
 		// Catch OpenGL errors during setup
 		ErrorLog();
 
@@ -89,7 +89,7 @@ public:
 		m_game.Tick(dt, paused, ReadGameInput(), camera, m_profiler);
 
 		// Update inventory clicks before drawing
-		m_game.UpdateInventory({ GetMousePosX(), ScreenHeight() - GetMousePosY(), GetKey('Q').pressed, GetMouseButton(Mouse::LEFT).pressed});
+		m_game.UpdateInventory({ GetMousePosX(), ScreenHeight() - GetMousePosY(), GetKey('Q').pressed, GetMouseButton(Mouse::LEFT).pressed });
 
 		// Draw the world
 		m_profiler.StartRenderTimer();
@@ -132,7 +132,6 @@ public:
 		input.place      = canEdit && GetMouseButton(Mouse::RIGHT).pressed;
 		return input;
 	}
-
 
 	void UserControls(float dt)
 	{
@@ -201,12 +200,14 @@ public:
 			// current mouse coords to avoid jump spikes.
 			if (!inventory.IsOpen())
 			{
-				camera.lastX = (float)GetMousePosX();
-				camera.lastY = (float)GetMousePosY();
+				camera.lastX = GetMousePosX();
+				camera.lastY = GetMousePosY();
 			}
-
-			shouldUpdateCamera = !shouldUpdateCamera;
 		}
+
+		// Derived every frame instead of toggled: unpause (P) sets it true unconditionally,
+		// so a toggle could invert it while the inventory is open.
+		shouldUpdateCamera = !paused && !inventory.IsOpen();
 
 		// Remove item from hotbar
 		if (GetKey('Q').pressed && !inventory.IsOpen())
@@ -251,8 +252,8 @@ public:
 
 	void Destroy() override
 	{
-		m_game.Shutdown();				// save inventory, stop all threads & unload all chunks 
-		m_profiler.Destroy();			// destroy GPU timer's OpenGL context before OpenGL goes out of scope
+		m_game.Shutdown();				// save inventory, stop all threads & unload all chunks
+		m_profiler.Destroy();			// delete GPU timer queries while the GL context is current
 
 		m_debugUI.Shutdown();
 

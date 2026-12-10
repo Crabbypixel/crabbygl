@@ -24,7 +24,7 @@ void main()
 {
 	FragColor = texture(uHotbarSelectorTexture, fTexCoord);
 
-	if(FragColor.a < 0.1f) {
+	if (FragColor.a < 0.1f) {
 		discard;
 	}
 }

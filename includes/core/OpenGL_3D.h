@@ -81,7 +81,7 @@ private:
 	std::atomic<int>  m_mouseScroll{ 0 };
 	std::atomic<bool> m_mouseButtonHeld[MAX_MOUSE_BUTTONS]{ false };  // per-button
 
-	// Renderer-thread-only snapshot for m_mouseScroll, updated once per frame 
+	// Renderer-thread-only snapshot for m_mouseScroll, updated once per frame
 	// by exchange(0) to drain the atomic into a stable value for the frame.
 	// This can be read only once as reading this will cause it to reset to 0,
 	// as the main thread can update the scroll at any time, we want to flush out asap.
@@ -148,10 +148,10 @@ private:
 	 * Desktop: RendererThread loops it.
 	 * Web: WebTick calls it once per browser frame on the browser main thread
 	 * (no separate renderer thread exists there).
-	 * Returns m_bIsRunning; false once Update() asked to stop. */
+	 * Returns m_isRunning; false once Update() asked to stop. */
 	bool Frame();
 
-	// One main-thread iteration : title, cursor mode, quit checks, glfwPollEvents, PollKeys.
+	// One main-thread iteration: title, cursor mode, quit checks, glfwPollEvents, PollKeys.
 	// Desktop: Start() loops it. Web: WebTick calls it right before Frame.
 	void MainThreadTick();
 
@@ -191,10 +191,10 @@ public:
 	float fov = 80.0f;
 	float defaultFov = 80.0f;			// C-zoom springs back to this
 
-	// Using a Uniform Buffer Object (UBO) to store the projection & view matrices 
-	// in VRAM allows multiple shaders to access this matrix directly, 
+	// Using a Uniform Buffer Object (UBO) to store the projection & view matrices
+	// in VRAM allows multiple shaders to access this matrix directly,
 	// eliminating the need for repeated CPU - GPU calls each time.
-	// Created in Setup() by the derived class (Main.cpp).
+	// Created by Renderer (emplaced in Window::Setup).
 	unsigned int uboMatrices = 0;	// 0 until Setup() creates it: glDeleteBuffers ignores 0, so a failed Setup() cleans up safely
 
 	[[nodiscard]] int ScreenWidth() const noexcept { return m_width; }
@@ -207,7 +207,7 @@ public:
 
 	OpenGL_3D() : m_width(0), m_height(0), window(nullptr) {}
 
-	~OpenGL_3D();
+	virtual ~OpenGL_3D();			// has virtual functions; safe if ever deleted through a base pointer
 
 	void ConstructWindow(int width, int height, std::string windowName, [[maybe_unused]] bool vsync);
 

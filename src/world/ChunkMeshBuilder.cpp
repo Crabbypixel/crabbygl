@@ -5,7 +5,7 @@
 // For each face direction (6) and each layer along the normal axis:
 //   1. Build Cell Grid: scan every (row, col) in the layer.
 //      Each visible opaque face gets a FaceCell with:
-//        > key   — packed {blockType, ao[4], useOverlay, flip} identical key ⟹ safe to merge
+//        > key   — packed {blockType, ao[4], useOverlay, flip, light[4], biome} identical key ⟹ safe to merge
 //        > ao[4] — raw [0..3] AO per vertex (same across all merged cells)
 //        > type  — for texture/tint lookup at emit time
 //      Simultaneously build rowMask[row] — a uint16_t bitmask where bit col
@@ -173,7 +173,6 @@ struct alignas(8) FaceCell {
     uint8_t   biome;    // biome of the column, meaningful for biome-tinted blocks, 0 otherwise
 };
 
-
 [[nodiscard]] static uint64_t MakeKey(
     BlockType type, const uint8_t ao[4],
     bool useOverlay, bool flip, const uint8_t light[4], uint8_t biome) noexcept
@@ -196,7 +195,6 @@ struct alignas(8) FaceCell {
 
     return k == 0u ? 1u : k;  // key=0 means invisible; shift non-zero AIR edge case
 }
-
 
 // =========================================================================
 // Helpers
@@ -235,7 +233,7 @@ static uint32_t PackRGBA(float r, float g, float b, float a) noexcept
 }
 
 // =========================================================================
-// AO helpers 
+// AO helpers
 // =========================================================================
 
 static int GetAOState(int side1, int side2, int corner) noexcept
@@ -331,7 +329,6 @@ static void ComputeAO(
     }
 }
 
-
 // =========================================================================
 // Smooth lighting helpers
 // =========================================================================
@@ -357,7 +354,7 @@ static uint8_t GetLightLocal(
     if (nPX_NZ && x >= CX && z  <  0)       return nPX_NZ->GetLightMap(0,      y, CZ - 1);
     if (nNX_PZ && x  <  0 && z >= CZ)       return nNX_PZ->GetLightMap(CX - 1, y,      0);
     if (nNX_NZ && x  <  0 && z  <  0)       return nNX_NZ->GetLightMap(CX - 1, y, CZ - 1);
-    
+
     // Missing neighbor - replace by center by SmoothChannel.
     return 0;
 }
@@ -469,7 +466,6 @@ void ChunkMeshBuilder::EmitCross(
     emit(CROSS_VERTS2, FWD);  emit(CROSS_VERTS2, REV);
 }
 
-
 // =========================================================================
 // Per-face path for translucent blocks (glass, leaves): not greedy-merged
 // =========================================================================
@@ -509,10 +505,10 @@ void ChunkMeshBuilder::AddTranslucentFace(
     {
         const int k = idx[i];
 
-        //packed: normal (3b), useOverlay(1b), ao(2b).
+        // Packed: normal (3b), useOverlay (1b), ao (2b).
         uint8_t packed = ((uint8_t)face & 0x7)                  // lowest 3 bits
                        | ((useOverlay ? 1u : 0u) << 3)          // next bit
-                       | ((0 & 3u) << 4);                       // next 2 bits
+                       | ((aoRaw[k] & 3u) << 4);                // next 2 bits; real AO, 0 would be the darkest level
 
         verts.emplace_back(Vertex{
             .pos         = worldPos + FACE_VERTS[face][k],
@@ -525,7 +521,6 @@ void ChunkMeshBuilder::AddTranslucentFace(
         });
     }
 }
-
 
 // =========================================================================
 // Emits 6 vertices (2 triangles) for a merged H-row × W-col quad
@@ -545,7 +540,7 @@ void ChunkMeshBuilder::EmitGreedyQuad(
     const FaceCell&  ref  = grid[row0][col0];
     const BlockDef&  def  = GetDef(ref.type);
     const bool useOverlay = def.useOverlay && face > 1;
-    
+
     // Grass uses a green tint for its top and side overlay.
     // The bottom face is dirt and must remain untinted.
     uint32_t tint = PackRGBA(def.tint.r, def.tint.g, def.tint.b, def.tint.a);
@@ -604,7 +599,6 @@ void ChunkMeshBuilder::EmitGreedyQuad(
         out.push_back(verts[tri[i]]);
 }
 
-
 // =========================================================================
 // Processes one face direction at one layer:
 //   1. Builds FaceCell grid + uint16_t rowMask[] bitmasks
@@ -650,7 +644,7 @@ void ChunkMeshBuilder::BuildLayer(
             lc[ax.colAxis] = col;
             const int localX = lc[0], localY = lc[1], localZ = lc[2];
 
-            // Air blocks do not have faces to render.
+            // Non-opaque blocks are emitted by the translucent/cross passes.
             if (!IsOpaque(chunk.GetUnchecked(localX, localY, localZ)))
                 continue;
 
@@ -659,7 +653,7 @@ void ChunkMeshBuilder::BuildLayer(
             if (IsNeighborOpaque(chunk, nPX, nNX, nPZ, nNZ, neighborBlock.x, neighborBlock.y, neighborBlock.z))
                 continue;
 
-            // Calculate or fetch ambient occlusion values based on neighbor modifications.
+            // Ambient occlusion from the 3 neighbors of each corner.
             uint8_t ao[4];
             ComputeAO(chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ, { localX, localY, localZ }, face, ao);
 
@@ -736,7 +730,6 @@ void ChunkMeshBuilder::BuildLayer(
     }
 }
 
-
 // =========================================================================
 // Two passes:
 //   Pass 1 — non-opaque blocks (cross + translucent): old per-face logic
@@ -804,7 +797,7 @@ void ChunkMeshBuilder::Build(
         if (blockType == BlockType::AIR) [[likely]]
             continue;
 
-        // Emit cross faces (2 textures in a cross fashion) if the block found is a cross item (grass, flowers, deadbush).
+        // Emit cross faces (2 textures in a cross fashion) if the block found is a cross item (grass, flowers, dead bush).
         if (IsCross(blockType)) [[unlikely]]
         {
             // Final rendering call for rendering cross items.
@@ -862,7 +855,7 @@ void ChunkMeshBuilder::Build(
                         if (isLeaf(blockType) && isLeaf(neighborBlock))
                             shouldRenderFace = (face == Face::Top || face == Face::PosX || face == Face::PosZ);
                     }
-                    else 
+                    else
                     {
                         shouldRenderFace = false;  // no neighbor -> face hidden
                     }
@@ -877,14 +870,14 @@ void ChunkMeshBuilder::Build(
                     // Render water at the end
                     if (shouldRenderFace)
                     {
-                        AddTranslucentFace(waterVertices, worldPos, localPos, static_cast<Face>(face), blockType, chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ);
+                        AddTranslucentFace(waterVertices, worldPos, localPos, face, blockType, chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ);
                     }
                     continue;
                 }
 
                 // Final rendering call to render faces of translucent blocks.
                 if (shouldRenderFace)
-                    AddTranslucentFace(outVertices, worldPos, localPos, static_cast<Face>(face), blockType, chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ);
+                    AddTranslucentFace(outVertices, worldPos, localPos, face, blockType, chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ);
             }
         }
 

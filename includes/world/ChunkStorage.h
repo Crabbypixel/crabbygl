@@ -40,7 +40,7 @@ public:
 	// Snapshot + clear unsaved + enqueue.
 	void QueueSave(Chunk& chunk);
 
-	// Every autosave interval, queue a save for every chunk with unsaved edits (render thread).
+	// Every autosave interval, queue a save for every chunk with unsaved edits (renderer thread).
 	void AutosaveTick(ChunkMap& chunks);
 
 	// Shutdown: write every unsaved chunk directly. Workers must already be joined.
@@ -74,15 +74,15 @@ private:
     std::condition_variable m_chunkSaveCV;
 
     // A chunk can have multiple snapshots queued for saving to disk. The first save finishing must not
-    // make the coordinate available when a second snapshot is queued during unloading. Check for 0 if when
-    // loading a chunk because the loaded chunk must have the saves of the two snapshots previously queued.
+    // make the coordinate available when a second snapshot is queued during unloading. A chunk may only
+    // be loaded when its count is 0, so the load sees both snapshots.
     std::unordered_map<glm::ivec2, int, IVec2Hash> m_savesInFlight;
 
     // Global atomic shutdown flag for workers to exit.
     // Set under m_chunkSaveMutex, so the worker can't miss it between its check and its wait.
     std::atomic<bool> m_shutdown{ false };
 
-    // Encode + store. Save worker, or the render thread at shutdown after workers are joined.
+    // Encode + store. Save worker, or the renderer thread at shutdown after workers are joined.
     bool WriteBlocks(glm::ivec2 coord, const BlockArray& blocks);
 
     // Autosave: renderer thread only.

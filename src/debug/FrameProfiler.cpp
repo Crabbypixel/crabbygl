@@ -14,7 +14,7 @@ void FrameProfiler::Init()
 
 void FrameProfiler::Destroy()
 {
-	gpuTimer.Destroy();		// destroy GPU timer's OpenGL context before OpenGL goes out of scope
+	gpuTimer.Destroy();		// delete the GPU timer's queries while the GL context is still current
 }
 
 void FrameProfiler::AddPhysics(float ms, int ticks)
@@ -30,7 +30,7 @@ void FrameProfiler::StartRenderTimer()
 {
 	// Time before drawing
 	drawT0 = std::chrono::steady_clock::now();
-	
+
 	// Actual GPU timer starts here
 	gpuTimer.Begin(gpuRing);
 }
@@ -122,7 +122,7 @@ void FrameProfiler::DrawWindow()
 
 	// Process = what the OS charges; chunks + meshes = what the engine holds.
 	constexpr double MiB = 1024.0 * 1024.0;
-	ImGui::Text("RAM: process %.0f MiB	  chunks %zu = %.0f MiB   meshes (GPU) %.0f MiB",
+	ImGui::Text("RAM: process %.0f MiB      chunks %zu = %.0f MiB   meshes (GPU) %.0f MiB",
 		processBytes / MiB, memStats.chunks, memStats.chunkBytes / MiB, memStats.meshBytes / MiB);
 
 	const float yMax = 66.67f; // keeps 120, 60, 30, and 15 FPS clearly readable
@@ -177,6 +177,7 @@ void FrameProfiler::DrawWindow()
 	{
 		frameRing.Clear(); updateRing.Clear(); tickRing.Clear(); gpuRing.Clear();
 		for (auto& r : secRings) r.Clear();
+		for (auto& r : jobRings) r.Clear();
 
 		statsTimer = 0.5f;
 	}

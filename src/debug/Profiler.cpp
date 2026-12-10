@@ -1,7 +1,6 @@
 #include "debug/Profiler.h"
 
 #include <algorithm>
-#include <vector>
 #include <cmath>
 
 #include "rendering/GL.h"
@@ -41,7 +40,6 @@ size_t ProcessMemoryBytes()
 	return read == 2 ? static_cast<size_t>(resident) * static_cast<size_t>(sysconf(_SC_PAGESIZE)) : 0;
 #endif
 }
-
 
 Stats ComputeStats(std::vector<float>& v)
 {

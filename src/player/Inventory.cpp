@@ -28,7 +28,7 @@ bool Inventory::AddBlock(BlockType type)
 
 		if (slot.type == type)
 		{
-			if (i < 9)
+			if (i < HOTBAR_SIZE)
 				m_hotbarIndex = i;
 			else
 				std::swap(slot, m_slots[m_hotbarIndex]);
@@ -47,7 +47,7 @@ bool Inventory::AddBlock(BlockType type)
 			slot.type = type;
 			slot.count = 1;
 
-			if (i < 9)
+			if (i < HOTBAR_SIZE)
 				m_hotbarIndex = i;
 			else
 				std::swap(m_slots[i], m_slots[m_hotbarIndex]);
@@ -124,7 +124,7 @@ std::expected<void, std::string> Inventory::Save()
 {
 	// Create whatever folder the save path names, not a hard-coded one.
 	const std::filesystem::path path(m_saveFilePath);
-	
+
 	std::error_code ec;
 	if (path.has_parent_path())
 		std::filesystem::create_directories(path.parent_path(), ec);
@@ -139,7 +139,7 @@ std::expected<void, std::string> Inventory::Save()
 
 	f.write(reinterpret_cast<const char*>(m_slots.data()), INVENTORY_SIZE * sizeof(ItemStack));
 
-	if(!f.good())
+	if (!f.good())
 		return std::unexpected(std::format("write to '{}' failed", path.string()));
 
 	return {};

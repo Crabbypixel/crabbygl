@@ -56,7 +56,7 @@ void ChunkRenderer::LoadAtlasTexture(const char* path)
     int w, h, channels;
     unsigned char* data = stbi_load(path, &w, &h, &channels, 0);
 
-    // Without the block atlas every chunk renders black: making the game unplayable.
+    // Without the block atlas every chunk renders black, making the game unplayable.
     if (!data)
         throw std::runtime_error(std::format("Block atlas load failed: {}", path));
 
@@ -136,7 +136,7 @@ void ChunkRenderer::Draw(const glm::mat4& proj, const glm::mat4& view)
 
     const glm::vec3 camPos = glm::vec3(glm::inverse(view)[3]);
 
-    // Horizontal distance from the camera to a chunk's centre, squared.
+    // Horizontal distance from the camera to a chunk's center, squared.
     const auto distSq = [&](glm::ivec2 chunkPos)
         {
             const glm::vec2 center = { chunkPos.x * CX + CX * 0.5f, chunkPos.y * CZ + CZ * 0.5f };
@@ -203,7 +203,7 @@ size_t ChunkRenderer::MeshBytes() const
     size_t bytes = 0;
     for (const auto& [_, mesh] : m_chunkMeshes)
         bytes += static_cast<size_t>(mesh.vertexCount) * sizeof(Vertex);
-    
+
     for (const auto& [_, mesh] : m_waterMeshes)
         bytes += static_cast<size_t>(mesh.vertexCount) * sizeof(Vertex);
 

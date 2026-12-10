@@ -33,19 +33,19 @@ class Ring
 {
 public:
 	void Push(float value) noexcept		// O(1), overwrites oldest when full
-	{ 
+	{
 		m_data[m_head] = value;
 		m_head = (m_head + 1) % N;
 		if (m_count < N) ++m_count;
 	}
 
 	int Count() const noexcept		// valid samples <= N
-	{ 
+	{
 		return static_cast<int>(m_count);
 	}
 
 	const float* Data() const
-	{ 
+	{
 		return m_data.data();
 	}
 
@@ -75,7 +75,7 @@ class ScopedTimer
 {
 public:
 	explicit ScopedTimer(float& accumulatedMs);		// stamp t0
-	~ScopedTimer();									// calculate (now() - t0) and store wherever m_accum references
+	~ScopedTimer();									// adds (now() - m_t0) to the referenced accumulator
 
 	ScopedTimer(const ScopedTimer&) = delete;
 	ScopedTimer& operator=(const ScopedTimer&) = delete;

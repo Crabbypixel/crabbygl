@@ -2,13 +2,10 @@
 // by name through a cached location lookup.
 #pragma once
 #include "rendering/GL.h"
-#include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <string>
-#include <fstream>
-#include <sstream>
 #include <string_view>
 #include <unordered_map>
 #include <functional>
@@ -48,7 +45,7 @@ public:
 	void SetVec4(std::string_view name, const glm::vec4 & vec) noexcept;
 	void SetVec4(std::string_view name, float f1, float f2, float f3, float f4) noexcept;
 	void SetIvec4(std::string_view name, const glm::ivec4 & vec) noexcept;
-	void SetIvec4(std::string_view name, int f1, int f2, int f3, int f4) noexcept;
+	void SetIvec4(std::string_view name, int i1, int i2, int i3, int i4) noexcept;
 
 private:
 	// Transparent hash (is_transparent + std::equal_to<>): find() takes the string_view as is,

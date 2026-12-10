@@ -1,6 +1,6 @@
 // Game: the simulation side of a frame. World, Player, Inventory, day/night cycle, the block the player
 // looks at, and the edit rules (pick/break/place). No GL calls of its own: World still owns its
-// ChunkRenderer (CP7), so SyncRenderer uploads meshes from inside Tick.
+// ChunkRenderer, so SyncRenderer uploads meshes from inside Tick.
 // Renderer thread only. Window maps keys to GameInput; Renderer and DebugUI read Game through the getters.
 #pragma once
 #include "core/Camera.h"
@@ -77,6 +77,6 @@ private:
 	DayNightCycle dayCycle;
 
 	Inventory inventory;
-	
+
 	RaycastHit hit{};
 };

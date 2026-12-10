@@ -5,7 +5,7 @@
 #include <glm/vec3.hpp>
 #include <cstdint>
 
-// Tightly packed 32-byte layout (matches a single 32-byte GPU cache line / half a 64-byte CPU cache line).
+// Tightly packed 32-byte layout (two vertices per 64-byte CPU cache line).
 //
 // Byte Layout:
 //   [00..11] pos         (12B) : World-space position

@@ -8,11 +8,11 @@ class DayNightCycle
 {
 public:
 	float dayLengthSec = 600.0f;		// full cycle
-	float time = 0.26f;					// 0 = midnight, 0.25 = sunrise, 0.5 noon, 0.75 = sunset
+	float time = 0.26f;					// 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
 	bool paused = false;
 
 	void Update(float dt);
-	
+
 	glm::vec3 LightDir() const;
 	glm::vec3 SunDir() const;
 
@@ -25,4 +25,3 @@ public:
 	float CelestialAngle() const;
 	float StarStrength() const;
 };
-

@@ -212,7 +212,7 @@ static int GetIconIndex(BlockType t) noexcept
 		return 28;
 	case CACTUS:
 		return 29;
-	
+
 	// Row 2 (32 - 47)
 	case SAPLING:
 		return 32;
@@ -389,7 +389,7 @@ void UIRenderer::InitHotbar()
 
 	// Load and generate texture
 	int width, height, nrChannels;
-	unsigned char* data = stbi_load("assets/textures/hotbar.png", &width, &height, &nrChannels, 0);
+	unsigned char* data = stbi_load("assets/textures/hotbar.png", &width, &height, &nrChannels, STBI_rgb_alpha);	// always RGBA: upload below is GL_RGBA
 
 	if (!data)
 		throw std::runtime_error("Texture load failed: assets/textures/hotbar.png");
@@ -455,7 +455,7 @@ void UIRenderer::InitHotbarCursor()
 
 	// Load and generate texture
 	int width, height, nrChannels;
-	unsigned char* data = stbi_load("assets/textures/hotbar_selector.png", &width, &height, &nrChannels, 0);
+	unsigned char* data = stbi_load("assets/textures/hotbar_selector.png", &width, &height, &nrChannels, STBI_rgb_alpha);	// always RGBA: upload below is GL_RGBA
 
 	if (!data)
 		throw std::runtime_error("Texture load failed: assets/textures/hotbar_selector.png");
@@ -520,7 +520,7 @@ void UIRenderer::InitInventory()
 
 	// Load and generate texture
 	int width, height, nrChannels;
-	unsigned char* data = stbi_load("assets/textures/player_inventory.png", &width, &height, &nrChannels, 0);
+	unsigned char* data = stbi_load("assets/textures/player_inventory.png", &width, &height, &nrChannels, STBI_rgb_alpha);	// always RGBA: upload below is GL_RGBA
 
 	if (!data)
 		throw std::runtime_error("Texture load failed: assets/textures/player_inventory.png");

@@ -9,7 +9,6 @@
 #include <vector>
 
 class Chunk;
-class ChunkMesh;
 struct Vertex;
 struct FaceCell;
 
@@ -24,7 +23,7 @@ public:
 	ChunkMeshBuilder& operator=(const ChunkMeshBuilder&) = delete;
 	ChunkMeshBuilder& operator=(ChunkMeshBuilder&&) = delete;
 
-    // Builds mesh for chunk, queries world for cross-chunk neighbors.
+    // Builds the mesh for one chunk from it and its 8 neighbors.
     // The pointers point to neighboring chunks, caching for performance (no need of map lookups).
     static void Build(
         const Chunk& chunk,

@@ -7,7 +7,7 @@ out vec2 TexCoords;
 
 void main()
 {
-	// We are directly passing NDC here, no fancy matrix stuffs here!
+	// NDC passed straight through, no matrices.
 	gl_Position = vec4(aPos.x, aPos.y, 0.0f, 1.0f);
 	TexCoords = aTexCoords;
 }

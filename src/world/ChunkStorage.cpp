@@ -46,7 +46,7 @@ bool ChunkStorage::WriteBlocks(glm::ivec2 coord, const BlockArray& blocks)
 
 void ChunkStorage::QueueSave(Chunk& chunk)
 {
-	// Snapshot on the render thread: the only writer of committed chunks, so the copy is the chunk exactly as of this frame.
+	// Snapshot on the renderer thread: the only writer of committed chunks, so the copy is the chunk exactly as of this frame.
 	SaveJob job{ chunk.chunkPos, std::make_unique_for_overwrite<BlockArray>() };
 	chunk.CopyBlocks(*job.blocks);
 
@@ -83,8 +83,8 @@ void ChunkStorage::SaveAllNow(ChunkMap& chunks)
 	{
 		if (chunk->unsaved)
 		{
-			// Workers are already joined (Main calls StopAllWorkers first), so write directly.
-			// Heap snapshot: 64 KiB on the stack is the Emscripten pthread-stack limit.
+			// Workers are already joined (Game::Shutdown stops all workers first), so write directly.
+			// Heap snapshot: 64 KiB is too big for a stack local.
 			auto snapshot = std::make_unique_for_overwrite<BlockArray>();
 			chunk->CopyBlocks(*snapshot);
 			WriteBlocks(chunk->chunkPos, *snapshot);

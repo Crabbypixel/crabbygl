@@ -101,7 +101,7 @@ Renderer::Renderer(int screenWidth, int screenHeight, unsigned int& uboMatrices)
 		// Same for the other side
 		glGenBuffers(1, &uboMatrices);
 		glBindBuffer(GL_UNIFORM_BUFFER, uboMatrices);
-		glBufferData(GL_UNIFORM_BUFFER, 2 * sizeof(glm::mat4), nullptr, GL_STATIC_DRAW);
+		glBufferData(GL_UNIFORM_BUFFER, 2 * sizeof(glm::mat4), nullptr, GL_DYNAMIC_DRAW);	// rewritten every frame
 		glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
 		glBindBufferBase(GL_UNIFORM_BUFFER, 0, uboMatrices);
@@ -170,7 +170,7 @@ void Renderer::DrawWorld(Game& game, Camera& camera, const glm::mat4& projection
 	chunkMeshShader.SetBool("u_isFogEnabled", isFogEnabled);
 
 	// ----- Sky ------------------------------------------------
-	// Sky - Day/night: per-frame uniforms only, world/lighting state untouched.
+	// Day/night: per-frame uniforms only, world/lighting state untouched.
 	chunkMeshShader.SetFloat("u_skyFactor", dayCycle.SkyFactor());
 	chunkMeshShader.SetFloat("u_minLight", minLight);
 
@@ -279,10 +279,10 @@ void Renderer::EndFramebuffer()
 	glEnable(GL_DEPTH_TEST);
 	glDisable(GL_BLEND);
 
-	// Bind back to the default framebuffer & draw quad keeping the texture rendered in the custom framebuffer bounded.
+	// Bind back to the default framebuffer & draw quad keeping the texture rendered in the custom framebuffer bound.
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
 	quadVAO.Bind();
 	framebufferShader.Use();
@@ -319,7 +319,7 @@ void Renderer::RenderAxis()
 
 void Renderer::RenderCrosshair()
 {
-	glDisable(GL_DEPTH_TEST);
+	// No depth-test toggling here: BeginUI owns that state for the whole UI pass.
 	glLineWidth(2.0f);
 
 	crosshairShader.Use();
@@ -327,7 +327,6 @@ void Renderer::RenderCrosshair()
 	crosshairShader.SetFloat("uAspect", static_cast<float>(m_screenWidth) / static_cast<float>(m_screenHeight));
 
 	glDrawArrays(GL_LINES, 0, 4);
-	glEnable(GL_DEPTH_TEST);
 
 	glLineWidth(1.0f);
 }

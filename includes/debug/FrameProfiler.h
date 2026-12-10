@@ -57,10 +57,10 @@ private:
 	template<size_t N>
 	Stats StatsOf(const Ring<N>& r) { r.CopyTo(frameTimeWindow); return ComputeStats(frameTimeWindow); }
 
-	// Profiling for load and mesh workers.
+	// Profiling for load, mesh and save workers.
 	static constexpr size_t JOB_COUNT = std::to_underlying(Job::Count);
 	std::array<Ring<2048>, JOB_COUNT> jobRings;				// pooled across all worker threads
-	std::array<Stats, JOB_COUNT> jobStats;					// stats for worker
+	std::array<Stats, JOB_COUNT> jobStats;					// per-job stats
 	std::vector<float> drained;
 
 	std::array<float, JOB_COUNT> jobsPerSecond{};			// jobs per second for this window

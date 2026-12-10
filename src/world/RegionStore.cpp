@@ -38,10 +38,10 @@ namespace
 	{
 		return { c.x >> RegionStore::REGION_SHIFT, c.y >> RegionStore::REGION_SHIFT };
 	}
-    
+
     // Extracts the chunk's local X and Z coordinates inside the 32×32 region.
-	int IndexOf(glm::ivec2 c)   
-	{ 
+	int IndexOf(glm::ivec2 c)
+	{
 		return (c.y & (RegionStore::REGION_SIDE - 1)) * RegionStore::REGION_SIDE + (c.x & (RegionStore::REGION_SIDE - 1));
 	}
 
@@ -53,7 +53,7 @@ namespace
 
     // Returns byte position of a particular chunk entry in the location table, each entry occupies 8 bytes.
 	std::streamoff TableOffset(int index)
-	{ 
+	{
 		return std::streamoff(RegionStore::SECTOR + size_t(index) * 8);
 	}
 
@@ -62,7 +62,7 @@ namespace
 	bool ParseRegionStem(const std::string& s, int& rx, int& rz)
 	{
         // File name should be in the format: 'r.<integer>.<integer>'.
-        // .cgn extension removed by .stem() at function call.
+        // .cgr extension removed by .stem() at function call.
 		if (s.size() < 5 || s[0] != 'r' || s[1] != '.')
 			return false;
 
@@ -107,13 +107,13 @@ RegionStore::~RegionStore()
 bool RegionStore::Load(Region& r, const std::filesystem::path& path)
 {
     r.file.open(path, std::ios::in | std::ios::out | std::ios::binary);
- 
+
     if (!r.file)
         return false;
-    
+
     // Read and validate headers
     std::vector<uint8_t> header(HEADER_BYTES);
-    r.file.read(reinterpret_cast<char*>(header.data()), std::streamsize(header.size()));    
+    r.file.read(reinterpret_cast<char*>(header.data()), std::streamsize(header.size()));
 
     if (!r.file || std::memcmp(header.data(), MAGIC, 4) != 0 || (header[4] | (header[5] << 8)) != VERSION)
     {
@@ -126,7 +126,7 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
     r.file.seekg(0, std::ios::end);     // jump to the end
 
     const std::streamoff fileBytes = r.file.tellg();
-    
+
     if (!r.file || fileBytes < 0)
     {
         Log::Error("Failed to determine region file size: {}", path.string());
@@ -144,19 +144,19 @@ bool RegionStore::Load(Region& r, const std::filesystem::path& path)
     {
         Entry e{ Get32(&header[SECTOR + i * 8]), Get32(&header[SECTOR + i * 8 + 4]) };
 
-        if (e.firstSector == 0)     // empty sector
+        if (e.firstSector == 0)     // empty entry
             continue;
 
         // Validate before trusting: an entry past EOF, inside the header, oversized or overlapping
         // another entry is dropped (that chunk regenerates) instead of reading garbage later.
         const size_t n = SectorsFor(e.byteLength);
 
-        bool ok = 
+        bool ok =
             e.firstSector >= FIRST_DATA_SECTOR &&           // chunk blob should not point to the reserved header
             e.byteLength > 0 &&                             // no empty blobs
             e.byteLength <= ChunkCodec::MAX_BLOB_SIZE &&    // blob should not have an unreasonably big size
             size_t(e.firstSector) + n <= fileSectors;       // said allocation should lie entirely within physically complete sectors
-        
+
         // Detect overlapping allocations
         for (size_t s = 0; ok && s < n; ++s)
             ok = !r.used[e.firstSector + s];
@@ -192,13 +192,13 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
     // If not open, check if exists on disk.
     const bool exists = m_onDisk.contains(key);
 
-    // If DNE and if creation is not allowed, just return.
+    // If the region doesn't exist and creation is not allowed, return.
     if (!exists && !create)
         return nullptr;                         // the common case for generated chunks: no syscall at all
 
-    // Here: DNE but creation is allowed, so create a region and return.
-    
-    // Construct the path 
+    // Not open yet: open it, or create it if it does not exist.
+
+    // Construct the path
     std::filesystem::path path = PathOf(region);
 
     if (!exists)
@@ -210,7 +210,7 @@ RegionStore::Region* RegionStore::Get(glm::ivec2 region, bool create)
         tmp += ".tmp";
         {
             std::ofstream init(tmp, std::ios::binary | std::ios::trunc);
-   
+
             std::vector<uint8_t> header(HEADER_BYTES, 0);
 
             std::memcpy(header.data(), MAGIC, 4);                               // copy magic header
@@ -264,7 +264,7 @@ std::optional<std::vector<uint8_t>> RegionStore::Read(glm::ivec2 chunkPos)
         return std::nullopt;
 
     const Entry e = r->table[IndexOf(chunkPos)];
-    
+
     if (e.firstSector == 0)     // never saved
         return std::nullopt;
 
@@ -277,7 +277,7 @@ std::optional<std::vector<uint8_t>> RegionStore::Read(glm::ivec2 chunkPos)
     if (!r->file)
     {
         r->file.clear();
-        Log::Warn("Region file failed for chunk {}, {}", chunkPos.x, chunkPos.y);
+        Log::Warn("Region read failed for chunk {}, {}", chunkPos.x, chunkPos.y);
         return std::nullopt;
     }
 
@@ -305,13 +305,13 @@ bool RegionStore::Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob)
     const size_t n = SectorsFor(blob.size());
 
     // Find a contiguous free allocation
-    std::size_t start = r->used.size();         // fallback to end if there's no enough contiguous free space in between
+    std::size_t start = r->used.size();         // fallback to end if there isn't enough contiguous free space in between
     for (std::size_t s = FIRST_DATA_SECTOR, run = 0; s < r->used.size(); ++s)
     {
         run = r->used[s] ? 0 : run + 1;
 
         if (run == n)
-        { 
+        {
             start = s + 1 - n;
             break;
         }

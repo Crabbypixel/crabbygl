@@ -3,10 +3,10 @@
 
 Sun::~Sun()
 {
-	if(m_vbo)
+	if (m_vbo)
 		glDeleteBuffers(1, &m_vbo);
-	
-	if(m_vao)
+
+	if (m_vao)
 		glDeleteVertexArrays(1, &m_vao);
 }
 
@@ -24,10 +24,10 @@ void Sun::Init(const std::string& shaderFile)
 	};
 
 	m_shader.Load(shaderFile);
-	
+
 	// Set up UBO for this shader.
 	glUniformBlockBinding(m_shader.GetID(), glGetUniformBlockIndex(m_shader.GetID(), "Matrices"), 0);
-	
+
 	glGenVertexArrays(1, &m_vao);
 	glGenBuffers(1, &m_vbo);
 

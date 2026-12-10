@@ -40,7 +40,7 @@ public:
 	// nullopt = nothing usable on disk (never saved, broken region, I/O error): the caller generates.
 	[[nodiscard]] std::optional<std::vector<uint8_t>> Read(glm::ivec2 chunkPos);
 
-	// Copy-on-write store of one blob, a false return means IO error.
+	// Copy-on-write store of one blob. Returns false on IO error.
 	bool Write(glm::ivec2 chunkPos, const std::vector<uint8_t>& blob);
 
 private:
@@ -69,13 +69,13 @@ private:
 
 	// Load a region file from disk into cache.
 	bool Load(Region& r, const std::filesystem::path& path);
-	
+
 	// Removes the region with oldest timestamp in memory.
 	void EvictOldest();
 
 	// Merge 2 32-bit coords into one 64-bit int.
 	static uint64_t Key(glm::ivec2 v) noexcept { return (uint64_t(uint32_t(v.x)) << 32) | uint32_t(v.y); }
-	
+
 	// Return filename string for a given region coord.
 	std::filesystem::path PathOf(glm::ivec2 region) const;
 

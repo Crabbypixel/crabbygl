@@ -36,7 +36,7 @@ const float CORE = 0.6f;
 
 void main()
 {
-	// Snap to pixel centres -> blocky edges
+	// Snap to pixel centers -> blocky edges
 	vec2 p = (floor((fUV * 0.5f + 0.5f) * PIXELS) + 0.5f) / PIXELS * 2.0f - 1.0f;
 
 	// Chebyshev distance -> square rings, not circles
