@@ -1,141 +1,42 @@
-#include "rendering/GL.h"
-
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
-
 #include "core/Camera.h"
 #include "core/OpenGL_3D.h"
 
-#include "models/VertexData.h"
+#include "debug/FrameProfiler.h"
+#include "debug/Log.h"
 
-#include "debug/ChunkDebug.h"
-#include "debug/Profiler.h"
+#include "game/Game.h"
 
-#include "world/Raycast.h"
-#include "world/World.h"
-#include "world/Chunk.h"
-#include "world/BlockRegistry.h"
-#include "world/LightingSystem.h"
-
-#include "player/Player.h"
-#include "player/Inventory.h"
-
-#include "physics/WorldPhysics.h"
-
-#include "rendering/VertexArray.h"
-#include "rendering/VertexBuffer.h"
-#include "rendering/BufferLayout.h"
+#include "rendering/Renderer.h"
 #include "rendering/UIRenderer.h"
-#include "rendering/Sun.h"
-#include "world/DayNightCycle.h"
 
 #include "imgui/imgui_includes.h"
 
-#include "debug/Log.h"
 
 #include <cstdlib>
 #include <exception>
-#include <stdexcept>
-#include <string>
-#include <chrono>
-#include <utility>
+#include <cmath>
+#include <optional>
 
 class Window : public OpenGL_3D
 {
 private:
-	// Axes
-	VertexArray axesVAO;
-	VertexBuffer<float> axesVBO;
-	BufferLayout axesLayout;
+	// Player, World, Inventory, day/night cycle, raycast + block edits.
+	// World keeps a pointer to Renderer's chunk shader (SetChunkShader). Nothing draws after Destroy(), so resetting Renderer there is safe
+	Game m_game;
 
-	// Quad
-	VertexArray quadVAO;
-	VertexBuffer<float> quadVBO;
-	BufferLayout quadLayout;
+	// All GL objects. Created in Setup(), reset in Destroy(): both on the renderer thread, context current
+	std::optional<Renderer> m_renderer;
 
-	// Crosshair
-	VertexArray crosshairVAO;
-	VertexBuffer<float> crosshairVBO;
-	BufferLayout crosshairLayout;
+	bool openDebugWindow = true;
 
-	// Shaders
-	Shader axesShader;
-	Shader framebufferShader;
-	Shader crosshairShader;
-	Shader chunkMeshShader;
-	Shader skyShader;
-
-	// Player
-	Player player;
-
-	// World
-	World world;
-
-	// Sky
-	Sun sun;
-	Sun moon;
-	DayNightCycle dayCycle;
-	float minLight = 0.115f;
-
-	// Chunk outlines for debugging
-	ChunkDebug chunkDebug;
-
-	// Hotbar & Inventory
-	UIRenderer uiRenderer;
-	Inventory inventory;
-
-	// Framebuffer variables
-	unsigned int framebuffer = 0;
-	unsigned int textureColorBuffer = 0;
-	unsigned int rbo = 0;
+	// Profiler
+	bool openProfiler = false;
+	FrameProfiler m_profiler;
 
 	// Jump fly
 	const float DOUBLE_TAP_WINDOW = 0.3f;
 	float spaceTimer = 0.0f;
 	bool waitingForSecondTap = false;
-	
-	bool isAOEnabled = true;
-	bool shouldDrawAsWireframe = false;
-	bool spectatorMode = false;
-	bool openDebugWindow = true;
-
-	// Profiler
-	bool openProfiler = false;
-
-	Ring<4096> frameRing, updateRing, tickRing, gpuRing;	// Ring array data structure
-	std::vector<float> frameTimeWindow;						// Vector holding the ring data (for calculating stats)
-	Stats frameStats, cpuStats, tickStats, gpuStats;		// Struct containing all profiling values for this profiler
-	float statsTimer = 0.0f;
-	GpuTimer gpuTimer;										// To actually measure the time taken for OpenGL to draw things on the screen
-
-	static constexpr size_t SEC_COUNT = static_cast<size_t>(Sec::Count);
-	std::array<float, SEC_COUNT> secAccumulator{};			// This frame's ms per section, zeroed at frame end
-	std::array<Ring<4096>, SEC_COUNT> secRings;				// Rings for each section
-	std::array<Stats, SEC_COUNT> secStats;					// Stats for each section
-
-	std::chrono::steady_clock::time_point frameT0;			// Timestamp before running the current frame
-	std::chrono::steady_clock::time_point drawT0;			// Timestamp before drawing things on screen
-
-	// Store time elapsed after running each section in the accumulator array
-	float& Acc(Sec s) { return secAccumulator[static_cast<size_t>(s)]; }
-
-	template<size_t N>
-	Stats StatsOf(const Ring<N>& r) { r.CopyTo(frameTimeWindow); return ComputeStats(frameTimeWindow); }
-	static float MsSince(std::chrono::steady_clock::time_point t0) { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
-
-	// Profiling for load and mesh workers
-	static constexpr size_t JOB_COUNT = std::to_underlying(Job::Count);
-	std::array<Ring<2048>, JOB_COUNT> jobRings;				// Pooled across all worker threads
-	std::array<Stats, JOB_COUNT> jobStats;					// Stats for worker
-	std::vector<float> drained;
-
-	std::array<float, JOB_COUNT> jobsPerSecond{};			// Jobs per second for this window
-	std::array<float, JOB_COUNT> busyMs{};					// Sum of job ms this window
-	float genUtil = 0.0f, meshUtil = 0.0f;
-	World::QueueDepths queues;
-	World::MemoryStats memStats;
-	size_t processBytes = 0;
 
 public:
 	bool Setup() override
@@ -143,116 +44,15 @@ public:
 		// Interesting location, keep here for now: 1589 193 1813
 		glm::vec3 playerSpawnPos(35.0f, 200.0f, 77.0f);
 		glm::vec3 playerSpawnViewDir(0.0f, 0.0f, -1.0f);
-		player.SetPos(playerSpawnPos);
-		camera.Init(player.GetPos(), playerSpawnViewDir, ScreenWidth(), ScreenHeight());
-
-		// Axes
-		axesVAO.Generate();
-		axesVBO.Generate(3);		// 3 floats per vertex
-		axesVBO.SetBuffer(sizeof(line_vertices), (const void*)line_vertices);
-		axesLayout.SetBufferLayout(axesVAO, axesVBO, 3, BufferType::FLOAT);
-		axesShader.Load("assets/shaders/Line.glsl");
-
-		// Quad
-		quadVAO.Generate();
-		quadVBO.Generate(4);		// 4 floats per vertex
-		quadVBO.SetBuffer(sizeof(quadVertices), (const void*)quadVertices);
-		quadLayout.SetBufferLayout(quadVAO, quadVBO, 2, BufferType::FLOAT);			// 2 for NDC vertices
-		quadLayout.SetBufferLayout(quadVAO, quadVBO, 2, BufferType::FLOAT);			// 2 for texture coords
-
-		// Crosshair
-		crosshairVAO.Generate();
-		crosshairVBO.Generate(2);	// 2 floats per vertex
-		crosshairVBO.SetBuffer(sizeof(crosshairVertices), (const void*)crosshairVertices);
-		crosshairLayout.SetBufferLayout(crosshairVAO, crosshairVBO, 2, BufferType::FLOAT);	// 2 for positions (NDC)
-		crosshairShader.Load("assets/shaders/Crosshair.glsl");
-
-		// Chunk boundaries
-		chunkDebug.Init("assets/shaders/ChunkDebug.glsl");
-
-		// UI Renderer
-		uiRenderer.Init(ScreenWidth(), ScreenHeight());
-		uiRenderer.LoadIcons("assets/textures/icons.png");
-		uiRenderer.LoadASCII("assets/textures/ascii.png");
-
-		// Inventory
-		if (auto loaded = inventory.Load("saves/player_inventory.bin"); !loaded)
-			Log::Warn("Inventory not loaded, starting empty: {}", loaded.error());
+		m_game.Init(playerSpawnPos);
+		camera.Init(m_game.GetPlayer().GetPos(), playerSpawnViewDir, ScreenWidth(), ScreenHeight());
 
 		// ----- World ------------------------------------------------
-		chunkMeshShader.Load("assets/shaders/ChunkMesh.glsl");
+		m_game.GetWorld().SetChunkShader(m_renderer->ChunkShader());
+		m_game.GetWorld().LoadAtlasTexture("assets/textures/textures.png");
 
-		world.SetChunkShader(chunkMeshShader);
-		world.LoadAtlasTexture("assets/textures/textures.png");
-
-		// ----- Sky, Sun & Moon ------------------------------------------------
-		sun.Init("assets/shaders/Sun.glsl");
-		moon.Init("assets/shaders/Sun.glsl");
-		skyShader.Load("assets/shaders/Sky.glsl");
-
-		moon.size = 20.0f;
-		moon.coreColor = glm::vec3(0.85f, 0.88f, 0.95f);	// Pale blue-white
-		moon.color = glm::vec3(0.6f, 0.65f, 0.8f);			// Cool halo
-		moon.haloStrength = 0.08f;
-
-		// 4 + 4 workers
-		world.StartChunkLoadWorkers(4);
-		world.StartMeshWorkers(4);
-
-		// ----- Shaders ------------------------------------------------
-		InitShaders();
-
-		{
-			// ----- Framebuffers ------------------------------------------------
-			// Generate and bind the framebuffer
-			framebufferShader.Load("assets/shaders/Framebuffer.glsl");
-
-			// Generate and bind the framebuffer
-			glGenFramebuffers(1, &framebuffer);
-			glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-
-			// Create a texture attachment for color attachment
-			glGenTextures(1, &textureColorBuffer);
-			glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, ScreenWidth(), ScreenHeight(), 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-			glBindTexture(GL_TEXTURE_2D, 0);
-			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textureColorBuffer, 0);			// Finally attach the texture attachment to the currently bound framebuffer as color attachment
-
-			// Create a renderbuffer object for depth and stencil attachments (as we won't be sampling these, renderbuffer is a better choice)
-			glGenRenderbuffers(1, &rbo);
-			glBindRenderbuffer(GL_RENDERBUFFER, rbo);
-			glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, ScreenWidth(), ScreenHeight());
-			glBindRenderbuffer(GL_RENDERBUFFER, 0);
-			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rbo);				// Finally attach the renderbuffer to the currently bound framebuffer as depth & stencil attachment
-
-			// Check if the custom framebuffer is complete
-			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-				throw std::runtime_error("Framebuffer is not complete");
-
-			// Bind back to the default framebuffer
-			glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-			// ------------------------------------------------------
-
-			// ----- UBOs ------------------------------------------------
-			// UBO: view/projection uploaded once per frame, shared by every shader
-			// Bind "Matrices" uniform to binding index 0 in every shader
-			glUniformBlockBinding(axesShader.GetID(), glGetUniformBlockIndex(axesShader.GetID(), "Matrices"), 0);
-			glUniformBlockBinding(chunkMeshShader.GetID(), glGetUniformBlockIndex(chunkMeshShader.GetID(), "Matrices"), 0);
-
-			ErrorLog();
-
-			// Same for the other side
-			glGenBuffers(1, &uboMatrices);
-			glBindBuffer(GL_UNIFORM_BUFFER, uboMatrices);
-			glBufferData(GL_UNIFORM_BUFFER, 2 * sizeof(glm::mat4), nullptr, GL_STATIC_DRAW);
-			glBindBuffer(GL_UNIFORM_BUFFER, 0);
-
-			glBindBufferBase(GL_UNIFORM_BUFFER, 0, uboMatrices);
-			// ------------------------------------------------------
-		}
+		// Start load and mesh workers
+		m_game.StartWorkers();
 
 		// ImGui context + GLFW backend are created on the main thread (OpenGL_3D::Start);
 		// only the GL backend belongs here, where the context is current
@@ -262,17 +62,14 @@ public:
 		ImGui_ImplOpenGL3_Init("#version 330");
 #endif
 		// Initialize GPU timer
-		gpuTimer.Init();
-
-		// Enable transparency
-		glEnable(GL_BLEND);
+		m_profiler.Init();
 
 		return true;
 	}
 
 	bool Update(float dt) override
 	{
-		frameT0 = std::chrono::steady_clock::now();
+		m_profiler.BeginFrame();
 
 		// ImGui - new frame settings
 		ImGui_ImplOpenGL3_NewFrame();
@@ -284,231 +81,33 @@ public:
 		io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;							// NewFrame asserts > 0
 		ImGui::NewFrame();
 
-		// Bind to the custom framebuffer
-		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-
-		// Clear colorbuffer
 		if (!paused)
-			dayCycle.Update(dt);
+			m_game.GetDayCycle().Update(dt);
 
-		const glm::vec3 horizon = dayCycle.HorizonColor();
-		glClearColor(horizon.r, horizon.g, horizon.b, 1.0f);
-
-		// Clear depthbuffer and stencilbuffer
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-
-		// Use the depth buffer
-		glEnable(GL_DEPTH_TEST);
-		glDepthMask(GL_TRUE);
+		m_renderer->BeginFrame(m_game.GetDayCycle());
 
 		// Get user controls
 		UserControls(dt);
 
-		// ----- Physics ------------------------------------------------
-		if (!paused)
-		{
-			bool shouldUpdatePlayerMovement = !inventory.IsOpen();
+		// Player, raycast, edits, world physics, lighting, streaming, commit, mesh sync
+		m_game.Tick(dt, paused, ReadGameInput(), camera, m_profiler);
 
-			player.Update(
-				dt,
-				camera.front,
-				GetKey('W').held,
-				GetKey('S').held,
-				GetKey('A').held,
-				GetKey('D').held,
-				GetKey(GLFW_KEY_SPACE).held,
-				GetKey(GLFW_KEY_LEFT_SHIFT).held,
-				GetKey(GLFW_KEY_LEFT_CONTROL).held,
-				shouldUpdatePlayerMovement,
-				spectatorMode,
-				world
-			);
+		m_profiler.BeginDraw();
 
-			// Camera tracks player head
-			camera.position = player.EyePos();
-		}
+		m_renderer->DrawWorld(m_game, camera, projection);
 
-		// Raycast
-		RaycastHit hit = RaycastDDA(camera.position, camera.front, world);
-		const glm::ivec3 raycastHitPos = hit.blockPos;
-		const glm::ivec3 raycastPlacePos = hit.blockPos + hit.normal;
-		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
-
-		// Select block
-		if (!paused && shouldUpdateCamera && GetMouseButton(Mouse::MIDDLE).pressed && hit.hit)
-		{
-			BlockType picked = world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
-			inventory.AddBlock(picked);
-		}
-
-		// Break block
-		if (!paused && shouldUpdateCamera && GetMouseButton(Mouse::LEFT).pressed && hit.hit)
-		{
-			bool isBlockBreakValid = world.BreakBlock(hit);
-
-			// Lighting is notified inside World::SetBlock
-			if (isBlockBreakValid)
-				world.GetWorldPhysics().NotifyBlockChanged(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z);
-		}
-
-		// Place block
-		if (!paused && shouldUpdateCamera && GetMouseButton(Mouse::RIGHT).pressed && (playerPos != raycastPlacePos) && (glm::ivec3(playerPos.x, playerPos.y + 1, playerPos.z) != raycastPlacePos) && hit.hit)
-		{
-			bool isBlockPlaceValid = world.PlaceBlock(hit, inventory.GetHeldBlock());
-
-			// Lighting is notified inside World::SetBlock(with the oriented log type, not the held one)
-			if (isBlockPlaceValid)
-				world.GetWorldPhysics().NotifyBlockChanged(raycastPlacePos.x, raycastPlacePos.y, raycastPlacePos.z);
-		}
-
-		// Update world physics & world lighting
-		if (!paused)
-		{
-			// Calculate profile for total physics updates
-			const auto t0 = std::chrono::steady_clock::now();
-			const int ticks = world.GetWorldPhysics().Update(dt);
-			const float ms = MsSince(t0);
-			Acc(Sec::Physics) += ms;
-
-			// Calculate profile for each tick update during one physics simulation run
-			for (int i = 0; i < ticks; ++i)
-				tickRing.Push(ms / ticks);
-		}
-
-		{ ScopedTimer t(Acc(Sec::Lighting)); world.GetLightingSystem().Update(); }
-
-		// ----- Rendering ------------------------------------------------
-		// Update chunk streaming state based on player position:
-		// - Enqueue new chunks for generation within view distance
-		// - Identify chunks outside unload distance for removal
-		// - Maintains streaming window around the player
-		{ ScopedTimer t(Acc(Sec::Streaming)); world.UpdateChunkStreaming(player.GetPos()); world.AutosaveTick(); }
-
-		// Promote fully generated chunks from staging into the main world: 
-		// - Transfers ownership into `chunks` map (main thread)
-		// - Ensures chunks become visible/usable only after complete generation
-		{ ScopedTimer t(Acc(Sec::Commit)); world.CommitGeneratedChunks(); }
-
-		// Synchronize CPU-side world state with GPU rendering:
-		// - Enqueue dirty chunks for meshing
-		// - Upload completed mesh data to GPU buffers
-		{ ScopedTimer t(Acc(Sec::Sync)); world.SyncRenderer(); }
-
-		// Timestamp time before drawing
-		drawT0 = std::chrono::steady_clock::now();
-		
-		// Actual GPU work starts here
-		gpuTimer.Begin(gpuRing);		
-
-		// Highlight targeted block
-		chunkMeshShader.Use();
-		if (hit.hit)
-		{
-			chunkMeshShader.SetBool("u_isSelected", true);
-			chunkMeshShader.SetIvec3("u_selectedBlock", hit.blockPos);
-		}
-		else
-			chunkMeshShader.SetBool("u_isSelected", false);
-
-		// Toggle AO
-		chunkMeshShader.SetBool("u_isAOEnabled", isAOEnabled);
-
-		// ----- Sky ------------------------------------------------
-		// Sky - Day/night: per-frame uniforms only, world/lighting state untouched
-		chunkMeshShader.SetFloat("u_skyFactor", dayCycle.SkyFactor());
-		chunkMeshShader.SetFloat("u_minLight", minLight);
-		
-		// Fog
-		const float fogEnd = glm::max(static_cast<float>(world.GetViewDist() * CX - 24), 8.0f);
-		chunkMeshShader.SetVec3("u_cameraPos", camera.position);
-		chunkMeshShader.SetFloat("u_fogEnd", fogEnd);
-		chunkMeshShader.SetFloat("u_fogStart", fogEnd * 0.7f);
-		chunkMeshShader.SetVec3("u_zenithColor", dayCycle.ZenithColor());
-		chunkMeshShader.SetVec3("u_horizonColor", dayCycle.HorizonColor());
-		chunkMeshShader.SetVec3("u_sunDir", dayCycle.SunDir());
-		chunkMeshShader.SetVec4("u_sunsetColor", dayCycle.SunsetColor());
-
-		// Sky gradient + sunset fan
-		{
-			// This converts camera space coords containing rotation but no translation
-			const glm::mat4 skyView = glm::mat4(glm::mat3(camera.GetLookAt()));
-
-			glDisable(GL_DEPTH_TEST);
-			glDepthMask(GL_FALSE);
-
-			skyShader.Use();
-			skyShader.SetMat4("uInvViewProj", glm::inverse(projection * skyView));
-			skyShader.SetVec3("uZenithColor", dayCycle.ZenithColor());
-			skyShader.SetVec3("uHorizonColor", dayCycle.HorizonColor());
-			skyShader.SetVec3("uSunDir", dayCycle.SunDir());
-			skyShader.SetVec4("uSunsetColor", dayCycle.SunsetColor());
-			skyShader.SetFloat("uSkyAngle", dayCycle.CelestialAngle());
-			skyShader.SetFloat("uStarStrength", dayCycle.StarStrength());
-
-			quadVAO.Bind();
-			glDrawArrays(GL_TRIANGLES, 0, 6);
-
-			glDepthMask(GL_TRUE);
-			glEnable(GL_DEPTH_TEST);
-		}
-
-		// Draw sun & moon
-		sun.Draw(camera.position, -dayCycle.SunDir());
-		moon.Draw(camera.position, dayCycle.SunDir());		// Draw opposite of sun
-
-		// Draw world
-#ifndef __EMSCRIPTEN__
-		// WebGL2 has no glPolygonMode: wireframe toggle is desktop-only (debug feature).
-		glPolygonMode(GL_FRONT_AND_BACK, shouldDrawAsWireframe ? GL_LINE : GL_FILL);
-#endif
-		world.DrawAll(projection, camera.GetLookAt());
-#ifndef __EMSCRIPTEN__
-		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); // restore for UI/other draws
-#endif
-
-		// Draw chunk boundaries if enabled
-		chunkDebug.DrawChunkBoundary(camera.position);
-
-		// Coordinate axis
-		RenderAxis();
-
-		// ----- UI pass ------------------------------------------------
-		// Disable writing & using the depth buffer
-		glDisable(GL_DEPTH_TEST);
-		glDepthMask(GL_FALSE);
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-		// Crosshair
-		RenderCrosshair();
-
-		// Hotbar
-		uiRenderer.DrawHotbar();
-
-		// Hotbar icons
-		uiRenderer.DrawHotbarIcons(inventory);
-
-		// Hotbar selector
-		uiRenderer.DrawHotbarCursor(inventory.GetHotbarIndex());
+		Inventory& inventory = m_game.GetInventory();
+		m_renderer->BeginUI(inventory);
 
 		// Inventory
 		if (inventory.IsOpen())
 		{
-			// Draw inventory screen
-			uiRenderer.DrawInventory();
+			float mouseX = GetMousePosX();
+			float mouseY = ScreenHeight() - GetMousePosY();
 
-			// Draw items
-			uiRenderer.DrawInventoryIcons(inventory);
-
-			// Get inventory slot under mouse cursor
-			int inventoryMouseHoverIndex = UIRenderer::GetMouseInventorySlot(GetMousePosX(), ScreenHeight() - GetMousePosY());
+			int inventoryMouseHoverIndex = m_renderer->DrawInventory(inventory, mouseX, mouseY);
 			if (inventoryMouseHoverIndex != -1)
 			{
-				glm::vec2 highlightPos = uiRenderer.GetInventorySlotPos(inventoryMouseHoverIndex);
-				
-				// Highlight the slot under the mouse cursor
-				uiRenderer.DrawHighlightRect(highlightPos.x, highlightPos.y, 32, 32, glm::vec4(0.7f, 0.7f, 0.7f, 0.6f));
-
 				// Remove item if Q selected while hovering over inventory slot
 				if (GetKey('Q').pressed)
 				{
@@ -519,9 +118,6 @@ public:
 				}
 			}
 
-			float mouseX = GetMousePosX();
-			float mouseY = ScreenHeight() - GetMousePosY();
-
 			// If item clicked while inventory is open
 			if (GetMouseButton(Mouse::LEFT).pressed)
 			{
@@ -530,26 +126,15 @@ public:
 			}
 
 			// Draw held item above all
-			uiRenderer.DrawHeldItem(inventory, mouseX, mouseY);
+			m_renderer->DrawHeldItem(inventory, mouseX, mouseY);
 		}
 
-		// Write and use the depth buffer
-		glDepthMask(GL_TRUE);
-		glEnable(GL_DEPTH_TEST);
-		glDisable(GL_BLEND);	// Disable alpha blending
-
-		// Bind back to the default framebuffer & draw quad keeping the texture rendered in the custom framebuffer bounded
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-
-		quadVAO.Bind();
-		framebufferShader.Use();
-		framebufferShader.SetInt("uScreenTexture", 0);
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
-
-		glDrawArrays(GL_TRIANGLES, 0, 6);
+		Player& player = m_game.GetPlayer();
+		World& world = m_game.GetWorld();
+		DayNightCycle& dayCycle = m_game.GetDayCycle();
+		const RaycastHit& hit = m_game.GetHit();
+		const glm::ivec3 raycastHitPos = hit.blockPos;
+		glm::ivec3 playerPos = { (int)floor(player.GetPos().x), (int)floor(player.GetPos().y), (int)floor(player.GetPos().z) };
 
 		// ----- ImGui ------------------------------------------------
 		BlockType raycastHitBlock = hit.hit ? world.GetBlock(raycastHitPos.x, raycastHitPos.y, raycastHitPos.z) : BlockType::AIR;
@@ -563,15 +148,15 @@ public:
 			ImGui::Begin("Debug Console");
 			ImGui::Text("Player position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
 			ImGui::Text("Player speed: %.2f blocks/s", playerSpeed);
-			ImGui::Text("Held item: %s", GetDef(inventory.GetHeldBlock()).name);
+			ImGui::Text("Held item: %s", GetDef(m_game.GetInventory().GetHeldBlock()).name);
 			ImGui::Text("Targeted block: %s", GetDef(raycastHitBlock).name);
 			ImGui::Text("Terrain C %.2f  E %.2f  PV %.2f  offset %.1f  squash %.2f", col.continentalness, col.erosion, col.peaksValleys, col.offset, col.squash);
 			ImGui::Text("Biome: %s	  T %.2f	H %.2f", TerrainGen::BiomeName(climate.biome), climate.temperature, climate.humidity);
-			ImGui::Text("Chunk borders (G to toggle): %s", chunkDebug.visible ? "On" : "Off");
-			ImGui::Text("Wireframe mode (J to toggle): %s", shouldDrawAsWireframe ? "On" : "Off");
+			ImGui::Text("Chunk borders (G to toggle): %s", m_renderer->GetChunkDebug().visible ? "On" : "Off");
+			ImGui::Text("Wireframe mode (J to toggle): %s", m_renderer->shouldDrawAsWireframe ? "On" : "Off");
 			ImGui::Text("Advance time (L to toggle): %s", dayCycle.paused ? "Off" : "On");
-			ImGui::Text("AO (H to toggle): %s", isAOEnabled ? "On" : "Off");
-			ImGui::Text("Spectator mode (X to toggle): %s", spectatorMode ? "On" : "Off");
+			ImGui::Text("AO (H to toggle): %s", m_renderer->isAOEnabled ? "On" : "Off");
+			ImGui::Text("Spectator mode (X to toggle): %s", m_game.spectatorMode ? "On" : "Off");
 			ImGui::Text("'K' for Profiler Statistics");
 
 			float solarAngle = dayCycle.CelestialAngle() * 180.0f / PI;
@@ -592,7 +177,7 @@ public:
 				player.SetPos(glm::vec3(playerPos.x + teleportX, playerPos.y + teleportY, playerPos.z + teleportZ));
 
 			ImGui::SliderFloat("Time of day", &dayCycle.time, 0.0f, 0.999f);
-			ImGui::SliderFloat("Min light", &minLight, 0.05f, 1.0f);
+			ImGui::SliderFloat("Min light", &m_renderer->minLight, 0.05f, 1.0f);
 
 			int viewDist = world.GetViewDist();
 			if (ImGui::SliderInt("View distance", &viewDist, World::MIN_VIEW_DIST, World::MaxViewDist()))
@@ -602,77 +187,42 @@ public:
 		}
 
 		if(openProfiler)
-			DrawProfilerWindow();
+			m_profiler.DrawWindow();
+
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-		gpuTimer.End();
 
-		// ----- Profiler -------------------------------------------------------------
-		Acc(Sec::Draw) += MsSince(drawT0);
-
-		frameRing.Push(dt * 1000.0f);
-		updateRing.Push(MsSince(frameT0));
-
-		// Push all time taken by each section into their respective array rings
-		for (size_t i = 0; i < SEC_COUNT; ++i)
-		{
-			secRings[i].Push(secAccumulator[i]);
-			secAccumulator[i] = 0.0f;
-		}
-
-		statsTimer += dt;
-		if (statsTimer >= 0.5f)
-		{
-			const float windowS = statsTimer;
-			statsTimer = 0.0f;
-
-			// Get stats for each section
-			frameStats = StatsOf(frameRing);
-			cpuStats   = StatsOf(updateRing);
-			tickStats  = StatsOf(tickRing);
-			gpuStats = StatsOf(gpuRing);
-			for (size_t i = 0; i < SEC_COUNT; ++i)
-				secStats[i] = StatsOf(secRings[i]);
-
-			// Calculate the time taken for each thread job type, pooled across all workers (Terrain gen, DiskLoad, Lighting or Meshing)
-			for (size_t j = 0; j < JOB_COUNT; ++j)
-			{
-				world.JobSink(static_cast<Job>(j)).Drain(drained);
-
-				jobsPerSecond[j] = drained.size() / windowS;		// Jobs completed per second
-
-				// Worker-ms spent on this job type this window (all workers)
-				float busy = 0.0f;
-				for (float ms : drained)
-				{
-					busy += ms;
-					jobRings[j].Push(ms);
-				}
-
-				busyMs[j] = busy;
-				jobStats[j] = StatsOf(jobRings[j]);
-			}
-
-			// Calculate worker thread utilization
-			auto J = [](Job j) { return static_cast<size_t>(j); };
-			const float windowMs = windowS * 1000.0f;
-
-			const int genWorkers = world.LoadWorkerCount();
-			const int meshWorkers = world.MeshWorkerCount();
-
-			genUtil = genWorkers > 0 ? (busyMs[J(Job::Terrain)] + busyMs[J(Job::DiskLoad)] + busyMs[J(Job::Light)]) / (windowMs * genWorkers) : 0.0f;
-			meshUtil = meshWorkers > 0 ? busyMs[J(Job::Mesh)] / (windowMs * meshWorkers) : 0.0f;
-
-			queues = world.GetQueueDepths();
-			memStats = world.GetMemoryStats();
-			processBytes = ProcessMemoryBytes();
-		}
+		m_profiler.EndGpu();
+		m_profiler.EndFrame(dt, m_game.GetWorld());
 
 		return true;
 	}
 
+	// Map this frame's keys to game actions. Edits need an unpaused game and a free camera (inventory closed)
+	GameInput ReadGameInput() const
+	{
+		const bool canEdit = !paused && shouldUpdateCamera;
+
+		GameInput input;
+		input.forward = GetKey('W').held;
+		input.back    = GetKey('S').held;
+		input.left    = GetKey('A').held;
+		input.right   = GetKey('D').held;
+		input.jump    = GetKey(GLFW_KEY_SPACE).held;
+		input.crouch  = GetKey(GLFW_KEY_LEFT_SHIFT).held;
+		input.booster = GetKey(GLFW_KEY_LEFT_CONTROL).held;
+
+		input.pick       = canEdit && GetMouseButton(Mouse::MIDDLE).pressed;
+		input.breakBlock = canEdit && GetMouseButton(Mouse::LEFT).pressed;
+		input.place      = canEdit && GetMouseButton(Mouse::RIGHT).pressed;
+		return input;
+	}
+
+
 	void UserControls(float dt)
 	{
+		Inventory& inventory = m_game.GetInventory();
+
 		// Fly & jump mechanics
 		{
 			if (GetKey(GLFW_KEY_SPACE).pressed)
@@ -682,7 +232,7 @@ public:
 					if (spaceTimer <= DOUBLE_TAP_WINDOW)
 					{
 						// Double
-						player.ToggleFly();
+						m_game.GetPlayer().ToggleFly();
 
 						waitingForSecondTap = false;
 						spaceTimer = DOUBLE_TAP_WINDOW + 1.0f;	// invalidate
@@ -715,7 +265,7 @@ public:
 
 		// Toggle rendering chunk borders
 		if (GetKey('G').pressed)
-			chunkDebug.visible = !chunkDebug.visible;
+			m_renderer->GetChunkDebug().visible = !m_renderer->GetChunkDebug().visible;
 
 		// Toggle player inventory
 		if (GetKey('E').pressed)
@@ -750,15 +300,15 @@ public:
 
 		// Toggle draw as wireframes or entire block
 		if (GetKey('J').pressed)
-			shouldDrawAsWireframe = !shouldDrawAsWireframe;
+			m_renderer->shouldDrawAsWireframe = !m_renderer->shouldDrawAsWireframe;
 
 		// Toggle AO
 		if (GetKey('H').pressed)
-			isAOEnabled = !isAOEnabled;
+			m_renderer->isAOEnabled = !m_renderer->isAOEnabled;
 
 		// Toggle daycycle update
 		if (GetKey('L').pressed)
-			dayCycle.paused = !dayCycle.paused;
+			m_game.GetDayCycle().paused = !m_game.GetDayCycle().paused;
 
 		// Toggle profiler statistics
 		if (GetKey('K').pressed)
@@ -766,7 +316,7 @@ public:
 
 		// Toggle spectator mode
 		if (GetKey('X').pressed)
-			spectatorMode = !spectatorMode;
+			m_game.spectatorMode = !m_game.spectatorMode;
 
 		if (GetKey(GLFW_KEY_F3).pressed)
 			openDebugWindow = !openDebugWindow;
@@ -774,157 +324,15 @@ public:
 		RequestCursor(paused || inventory.IsOpen());
 	}
 
-	void DrawProfilerWindow()
-	{
-		auto StatRow = [](const char* name, const Stats& s) {
-			ImGui::TableNextRow();
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(name);
-			for (float v : { s.mean, s.p50, s.p95, s.p99, s.p999, s.max })
-			{
-				ImGui::TableNextColumn();
-				ImGui::Text("%.2f", v);
-			}
-		};
-
-		ImGui::Begin("Profiler Statistics");
-		ImGui::Text("Frames: %d", frameStats.n);
-		ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);
-
-		const float chunksPerSec = jobsPerSecond[std::to_underlying(Job::Terrain)] + jobsPerSecond[std::to_underlying(Job::DiskLoad)];
-		ImGui::Text("Gen:  %4.0f chunks/s  util %3.0f%%  queue %d", chunksPerSec, std::min(genUtil, 9.99f) * 100.0f, queues.load);
-		ImGui::Text("Mesh: %4.0f meshes/s  util %3.0f%%  queue %d  staged %d", jobsPerSecond[std::to_underlying(Job::Mesh)], std::min(meshUtil, 9.99f) * 100.0f, queues.mesh, queues.meshStaged);
-		ImGui::Text("Save: %4.0f chunks/s  pending %d", jobsPerSecond[std::to_underlying(Job::DiskSave)], queues.save);
-		
-		// Process = what the OS charges; chunks + meshes = what the engine holds
-		constexpr double MiB = 1024.0 * 1024.0;
-		ImGui::Text("RAM: process %.0f MiB	  chunks %zu = %.0f MiB   meshes (GPU) %.0f MiB",
-			processBytes / MiB, memStats.chunks, memStats.chunkBytes / MiB, memStats.meshBytes / MiB);
-		
-		const float yMax = 66.67f; // Keeps 120, 60, 30, and 15 FPS clearly readable
-		ImGui::PlotLines("##frametime", frameRing.Data(), frameRing.Count(), frameRing.Oldest(),
-			nullptr, 0.0f, yMax, ImVec2(-1.0f, 100.0f));
-
-		const ImGuiStyle& st = ImGui::GetStyle();
-		const ImVec2 lo(ImGui::GetItemRectMin().x + st.FramePadding.x, ImGui::GetItemRectMin().y + st.FramePadding.y);
-		const ImVec2 hi(ImGui::GetItemRectMax().x - st.FramePadding.x, ImGui::GetItemRectMax().y - st.FramePadding.y);
-		ImDrawList* dl = ImGui::GetWindowDrawList();
-
-		for (float ms : { 8.33f, 16.67f, 33.3f, 66.67f }) // 120 / 60 / 30 / 15 FPS
-		{
-			const float y = hi.y - (ms / yMax) * (hi.y - lo.y);
-			dl->AddLine(ImVec2(lo.x, y), ImVec2(hi.x, y), IM_COL32(255, 255, 255, 50));
-			char label[24];
-			std::snprintf(label, sizeof(label), "%.1f ms (%.0f FPS)", ms, 1000.0f / ms);
-			dl->AddText(ImVec2(lo.x + 2.0f, y), IM_COL32(255, 255, 255, 140), label);
-		}
-
-		// Red warning banner if your worst frame hit <= 1 FPS (1000 ms)
-		if (frameStats.max >= 1000.0f)
-		{
-			dl->AddText(ImVec2(hi.x - 150.0f, lo.y + 2.0f), IM_COL32(255, 80, 80, 220), "SPIKE >= 1000ms (1 FPS)");
-		}
-
-		if (ImGui::BeginTable("stats", 7, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
-		{
-			for (const char* h : { "ms", "mean", "p50", "p95", "p99", "p99.9", "max" })
-				ImGui::TableSetupColumn(h);
-			ImGui::TableHeadersRow();                  // headers BEFORE any row
-
-			StatRow("Frame", frameStats);
-			StatRow("CPU (Update)", cpuStats);
-			StatRow("Physics tick", tickStats);
-			StatRow("GPU (draw)", gpuStats);
-
-			static constexpr const char* SEC_NAMES[] = { "Physics", "Lighting", "Streaming", "Commit", "Sync", "Draw" };
-			static_assert(std::size(SEC_NAMES) == SEC_COUNT);
-			for (std::size_t i = 0; i < SEC_COUNT; ++i)
-				StatRow(SEC_NAMES[i], secStats[i]);
-
-			static constexpr const char* JOB_NAMES[] = { "Terrain gen", "Disk load", "Local light", "Mesh build", "Disk save" };
-			static_assert(std::size(JOB_NAMES) == JOB_COUNT);
-			for (size_t j = 0; j < JOB_COUNT; ++j)
-				StatRow(JOB_NAMES[j], jobStats[j]);
-
-			ImGui::EndTable();
-		}
-
-		if (ImGui::Button("Reset"))
-		{
-			frameRing.Clear(); updateRing.Clear(); tickRing.Clear(); gpuRing.Clear();
-			for (auto& r : secRings) r.Clear();
-
-			statsTimer = 0.5f;
-		}
-
-		ImGui::End();
-	}
-
-	void InitShaders()
-	{
-		chunkMeshShader.Use();
-		// Fixed straight-down light: the day/night cycle only changes u_skyFactor, so faces keep the same shading all day
-		chunkMeshShader.SetVec3("u_lightDir", glm::vec3(0.0f, -1.0f, 0.0f));
-		chunkMeshShader.SetVec3("u_ambient", glm::vec3(0.45f));
-		chunkMeshShader.SetVec3("u_diffuse", glm::vec3(0.6f));
-	}
-
-	void RenderAxis()
-	{
-		axesShader.Use();
-		axesVAO.Bind();
-
-		glm::mat4 model = glm::mat4(1.0f);
-		model = glm::scale(model, glm::vec3(5.0f, 5.0f, 5.0f));
-		axesShader.SetMat4("matModel", model);
-
-		// Increase line width
-		glLineWidth(2.0f);
-
-		// Draw axes lines
-		axesShader.SetVec3("uColor", 1.0f, 0.0f, 0.0f);
-		glDrawArrays(GL_LINES, 0, 2);
-		axesShader.SetVec3("uColor", 0.0f, 1.0f, 0.0f);
-		glDrawArrays(GL_LINES, 2, 2);
-		axesShader.SetVec3("uColor", 0.0f, 0.0f, 1.0f);
-		glDrawArrays(GL_LINES, 4, 2);
-
-		// Set line width back to normal
-		glLineWidth(1.0f);
-	}
-
-	void RenderCrosshair()
-	{
-		glDisable(GL_DEPTH_TEST);
-		glLineWidth(2.0f);
-
-		crosshairShader.Use();
-		crosshairVAO.Bind();
-		crosshairShader.SetFloat("uAspect", static_cast<float>(ScreenWidth()) / static_cast<float>(ScreenHeight()));
-
-		glDrawArrays(GL_LINES, 0, 4);
-		glEnable(GL_DEPTH_TEST);
-
-		glLineWidth(1.0f);
-	}
-
 	void Destroy() override
 	{
-		if(inventory.IsOpen())
-			inventory.Dump();
-
-		if (auto saved = inventory.Save(); !saved)
-			Log::Error("Saving player inventory failed: {}", saved.error());
-
-		world.StopAllWorkers();			// Stop all threads
-		world.UnloadChunks();			// Unload all chunks
-
-		gpuTimer.Destroy();				// Destroy GPU timer's OpenGL context before OpenGL goes out of scope
+		m_game.Shutdown();				// Save inventory, stop all threads & unload all chunks 
+		m_profiler.Destroy();			// Destroy GPU timer's OpenGL context before OpenGL goes out of scope
 
 		ImGui_ImplOpenGL3_Shutdown();
 
-		glDeleteFramebuffers(1, &framebuffer);
-		glDeleteRenderbuffers(1, &rbo);
-		glDeleteTextures(1, &textureColorBuffer);
+		// Every GL objecy of the frame, while the context is still current
+		m_renderer.reset();
 
 		// Check for any errors - debug
 		ErrorLog("Window::Destroy()");

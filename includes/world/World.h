@@ -145,7 +145,7 @@ private:
     // Core chunk data. Renderer thread only
     ChunkMap m_chunks;
 
-    // Declared before m_meshScheduler and m_storage: they keep a reference to their sink
+    // Declared before m_meshScheduler, m_storageHandler and m_loader: they keep a reference to their sink
     std::array<SampleSink, std::to_underlying(Job::Count)> m_jobSinks;
 
     // Global world variables - meshes for all loaded chunks, chunk shader and atlas texture index
@@ -162,7 +162,7 @@ private:
     LightingSystem m_lightingSystem;
     const TerrainGen m_terrainGen;
 
-    // Load workers, it keeps a reference to m_terrainGen and m_storage
+    // Load workers. Declared after m_terrainGen and m_storageHandler: it keeps a reference to both
     ChunkLoader m_loader{ m_terrainGen, m_storageHandler, JobSink(Job::Terrain), JobSink(Job::DiskLoad), JobSink(Job::Light) };
 
     // World-player variables

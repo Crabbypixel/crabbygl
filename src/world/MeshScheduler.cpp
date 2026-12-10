@@ -110,7 +110,7 @@ void MeshScheduler::Schedule(ChunkMap& chunks, glm::ivec2 playerChunk)
         m_meshJobCV.notify_all();
 }
 
-void MeshScheduler::Drain(glm::ivec2 playerChunk, MeshUploads& opqaueOut, MeshUploads& waterOut)
+void MeshScheduler::Drain(glm::ivec2 playerChunk, MeshUploads& opaqueOut, MeshUploads& waterOut)
 {
     // Phase 2: Drain mesh staging, move the meshes from the staging region to local main thread memory
     // (2) Sort chunks relative to player here as well since the relative ordering done by sorting last time might have changed
@@ -141,7 +141,7 @@ void MeshScheduler::Drain(glm::ivec2 playerChunk, MeshUploads& opqaueOut, MeshUp
     };
     
     std::lock_guard lock(m_meshStagingMutex);
-    drainNearest(m_meshStaging, opqaueOut);
+    drainNearest(m_meshStaging, opaqueOut);
     drainNearest(m_waterMeshStaging, waterOut);   
 }
 

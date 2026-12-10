@@ -53,7 +53,7 @@ void ChunkStorage::QueueSave(Chunk& chunk)
 	// Cleared here, not when the write lands: an edit after this point must queue a NEW snapshot
 	chunk.unsaved = false;
 
-	// 
+	// Push to the queue
 	{
 		std::lock_guard lock(m_chunkSaveMutex);
 		++m_savesInFlight[chunk.chunkPos];

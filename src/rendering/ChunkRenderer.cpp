@@ -184,7 +184,7 @@ void ChunkRenderer::Draw(const glm::mat4& proj, const glm::mat4& view)
 
 size_t ChunkRenderer::MeshBytes() const
 {
-    size_t bytes = 9;
+    size_t bytes = 0;
     for (const auto& [_, mesh] : m_chunkMeshes)
         bytes += static_cast<size_t>(mesh.vertexCount) * sizeof(Vertex);
     

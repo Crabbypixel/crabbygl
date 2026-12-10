@@ -1,0 +1,69 @@
+// Game: the simulation side of a frame. World, Player, Inventory, day/night cycle, the block the player
+// looks at, and the edit rules (pick/break/place). No GL calls of its own: World still owns its
+// ChunkRenderer (CP7), so SyncRenderer uploads meshes from inside Tick.
+// Renderer thread only. Window maps keys to GameInput; Renderer and DebugUI read Game through the getters.
+#pragma once
+#include "core/Camera.h";
+#include "player/Player.h"
+#include "player/Inventory.h"
+#include "world/World.h"
+#include "world/DayNightCycle.h"
+#include "world/Raycast.h"
+
+#include <glm/glm.hpp>
+
+class FrameProfiler;
+
+// One frame of input, already mapped from keys by Window
+struct GameInput
+{
+	// Movement (held)
+	bool forward = false, back = false, left = false, right = false;
+	bool jump = false, crouch = false, booster = false;
+
+	// Block edits (pressed this frame). Window leaves them false while paused or while the camera is locked (inventory open)
+	bool pick = false, breakBlock = false, place = false;
+};
+
+class Game
+{
+public:
+	Game() = default;
+
+	Game(const Game&) = delete;
+	Game& operator=(const Game&) = delete;
+
+	// Spawn the player and load the inventory
+	// This runs before the Renderer exists
+	void Init(const glm::vec3& spawnPos);
+
+	// Load + Mesh workers
+	void StartWorkers();
+
+	// Player -> Raycast -> edits -> physics -> lighting -> streaming/autosave -> commit -> mesh sync
+	void Tick(float dt, bool paused, const GameInput& input, Camera& camera, FrameProfiler& profiler);
+
+	// Save the inventory, stop every worker, unload (and save) all chunks. Needs the GL context (mesh delete)
+	void Shutdown();
+
+	[[nodiscard]] World& GetWorld() noexcept { return world; }
+	[[nodiscard]] Player& GetPlayer() noexcept { return player; }
+	[[nodiscard]] Inventory& GetInventory() noexcept { return inventory; }
+	[[nodiscard]] DayNightCycle& GetDayCycle() noexcept { return dayCycle; }
+
+	// The block under the crosshair, from this frame's Tick
+	[[nodiscard]] const RaycastHit& GetHit() const noexcept { return hit; }
+
+	bool spectatorMode = false;
+
+private:
+	Player player;
+
+	World world;
+
+	DayNightCycle dayCycle;
+
+	Inventory inventory;
+	
+	RaycastHit hit{};
+};
