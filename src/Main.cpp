@@ -170,7 +170,7 @@ public:
 				}
 			}
 
-			// Fly toggle - timer update.
+			// Fly toggle - timer update
 			if (waitingForSecondTap)
 			{
 				spaceTimer += dt;
