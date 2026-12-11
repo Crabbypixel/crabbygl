@@ -14,7 +14,7 @@ concurrency:
 jobs:
   linux-gcc:
     runs-on: ubuntu-24.04
-    # Runner images ship GCC 14; the official gcc image gives the project's GCC 16 floor.
+    # Runner images ship GCC 14; the official gcc image gives the newest GCC (16). The project needs GCC 14 or newer.
     container: gcc:16
     steps:
       - uses: actions/checkout@v7

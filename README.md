@@ -189,6 +189,11 @@ The profiler revealed several things, see [what the profiler taught me](#what-th
 
 ## Building
 
+```bash
+git clone https://github.com/Crabbypixel/CrabbyGL.git
+cd CrabbyGL
+```
+
 Run the game from the repo root, because it loads `assets/` from there. You'll need a GPU with OpenGL 3.3.
 
 ### Windows (Visual Studio)
@@ -197,7 +202,7 @@ Open `CrabbyGL.sln` in Visual Studio 2026, choose `Release | x64`, and build.
 
 ### Linux / WSL (GCC + CMake)
 
-You need **GCC 14 or newer** (the code uses C++23's `<print>`). GLFW is downloaded and built automatically.
+You need **GCC 14 or newer** (the code uses C++23's `<print>`) and CMake 3.20 or newer. The commands below are for **Ubuntu 24.04 or newer**. Ubuntu 22.04 doesn't ship GCC 14, so upgrade or install it from the `ppa:ubuntu-toolchain-r/test` PPA. GLFW is downloaded and built automatically.
 
 ```bash
 sudo apt install g++-14 cmake ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
@@ -208,10 +213,14 @@ cmake --build build --target run
 
 ### Browser (Emscripten)
 
-To just play it, open the [itch.io page](https://crabbyfeet.itch.io/crabbygl). To build it yourself:
+To just play it, open the [itch.io page](https://crabbyfeet.itch.io/crabbygl). To build it yourself, install the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html) first. CI uses version 7.0.3, and newer versions work too.
 
 ```bash
-source /path/to/emsdk/emsdk_env.sh
+git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
+~/emsdk/emsdk install 7.0.3
+~/emsdk/emsdk activate 7.0.3
+source ~/emsdk/emsdk_env.sh
+
 emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
 cmake --build build-web
 python3 web/server.py build-web
