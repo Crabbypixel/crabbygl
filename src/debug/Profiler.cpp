@@ -9,7 +9,9 @@
 #include <emscripten/heap.h>
 #elif defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX                    // MinGW's libstdc++ already defines it
 #define NOMINMAX                    // windows.h would otherwise turn std::min/std::max into macros
+#endif
 #include <windows.h>
 #include <psapi.h>                  // K32GetProcessMemoryInfo lives in kernel32
 #else

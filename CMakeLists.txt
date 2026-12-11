@@ -87,6 +87,11 @@ target_link_libraries(CrabbyGL PRIVATE imgui glfw Threads::Threads)
 if(NOT EMSCRIPTEN)
     target_link_libraries(CrabbyGL PRIVATE glad)
 endif()
+# libstdc++ keeps the Windows console code behind std::print in a separate library
+# (libstdc++exp); without it MinGW fails to link with undefined std::__open_terminal.
+if(MINGW)
+    target_link_libraries(CrabbyGL PRIVATE stdc++exp)
+endif()
 
 if(MSVC)
     target_compile_options(CrabbyGL PRIVATE /W3 /permissive- /utf-8)
