@@ -144,7 +144,7 @@ public:
 
 		Inventory& inventory = m_game.GetInventory();
 
-		// Fly & jump mechanics
+		// Fly and jump mechanics
 		{
 			if (GetKey(GLFW_KEY_SPACE).pressed)
 			{
