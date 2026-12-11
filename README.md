@@ -9,6 +9,9 @@
 ![Sanitizers](https://img.shields.io/badge/TSan%20%7C%20ASan%20%7C%20UBSan-clean-brightgreen)
 ![Build](https://github.com/Crabbypixel/CrabbyGL/actions/workflows/build.yml/badge.svg?branch=development)
 ![Status](https://img.shields.io/badge/Status-v1%20complete-blue)
+[![Play on itch.io](https://img.shields.io/badge/Play-itch.io-FA5C5C?logo=itchdotio)](https://crabbyfeet.itch.io/crabbygl)
+
+**Play it in your browser: [crabbyfeet.itch.io/crabbygl](https://crabbyfeet.itch.io/crabbygl)** (Chrome, Edge or Firefox on desktop)
 
 ---
 
@@ -571,6 +574,8 @@ cmake --build build --target run      # runs with the repo root as cwd
 On Windows use MSYS2 (UCRT64) with the same commands.
 
 ### Browser (Emscripten)
+
+To just play it, open the [itch.io page](https://crabbyfeet.itch.io/crabbygl). To build it yourself:
 
 ```bash
 source /path/to/emsdk/emsdk_env.sh
