@@ -17,9 +17,12 @@ void Game::Init(const glm::vec3& spawnPos, const Settings& settings)
 		world.SetViewDistance(settings.viewDistance);
 	dayCycle.dayLengthSec = settings.dayLength;
 
-	// Inventory
+	// Inventory. No save file (first run, and always on web): hand out the starter kit instead.
 	if (auto loaded = inventory.Load("saves/player_inventory.bin"); !loaded)
-		Log::Warn("Inventory not loaded, starting empty: {}", loaded.error());
+	{
+		Log::Info("Inventory not loaded, giving starter kit: {}", loaded.error());
+		inventory.GiveStarterKit();
+	}
 }
 
 void Game::StartWorkers(int loadWorkerCount, int meshWorkerCount)

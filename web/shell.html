@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrabbyGL</title>
+<style>
+  /* The page is the whole itch.io frame: no margins, no scrollbars, black letterbox. */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  /* The backbuffer stays at window_width x window_height (1600x900); CSS only scales it to
+     fit the frame at 16:9. Emscripten's GLFW maps mouse coords back to backbuffer pixels,
+     so the inventory and hotbar still hit-test correctly at any size. */
+  #canvas { display: block; position: absolute; inset: 0; margin: auto;
+            width: min(100vw, calc(100vh * 16 / 9)); height: min(100vh, calc(100vw * 9 / 16));
+            outline: none; }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            color: #ccc; font: 16px/1.5 system-ui, sans-serif; text-align: center; padding: 2em;
+            pointer-events: none; }
+  /* Controls card: shown while loading and until the first click or key. pointer-events: none so
+     that first click still lands on the canvas and captures the mouse (no extra "dismiss" click). */
+  #help { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+          background: rgba(0, 0, 0, 0.75); color: #eee; border: 1px solid #555; border-radius: 8px;
+          padding: 1.2em 1.6em; font: 15px/1.6 system-ui, sans-serif; pointer-events: none;
+          max-width: 90vw; max-height: 90vh; overflow: hidden; }
+  #help h1 { font-size: 20px; margin: 0 0 0.6em; text-align: center; }
+  #help table { border-collapse: collapse; }
+  #help td { padding: 0 0.6em; vertical-align: top; }
+  #help td:first-child { color: #fc6; text-align: right; white-space: nowrap; }
+  #help p { margin: 0.8em 0 0; text-align: center; color: #aaa; }
+  /* Status sits under the card while both are visible. */
+  #status.withHelp { align-items: flex-end; padding-bottom: 3em; }
+</style>
+</head>
+<body>
+<!-- Right click places blocks: keep the browser menu from opening over the game. -->
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="status" class="withHelp">Loading…</div>
+<div id="help">
+  <h1>CrabbyGL controls</h1>
+  <table>
+    <tr><td>W A S D</td><td>Move (double-tap W to sprint)</td></tr>
+    <tr><td>Space</td><td>Jump, double-tap to toggle flying</td></tr>
+    <tr><td>Shift / Ctrl</td><td>Fly down / sprint</td></tr>
+    <tr><td>Left / Right click</td><td>Break / place block</td></tr>
+    <tr><td>Middle click</td><td>Pick block</td></tr>
+    <tr><td>Scroll</td><td>Select hotbar slot</td></tr>
+    <tr><td>E / Q</td><td>Inventory / remove held item</td></tr>
+    <tr><td>C</td><td>Zoom</td></tr>
+    <tr><td>X</td><td>Spectator (no collision)</td></tr>
+    <tr><td>F3 / K</td><td>Debug window / profiler</td></tr>
+    <tr><td>P / Esc</td><td>Pause / release mouse</td></tr>
+  </table>
+  <p>Click to play. Nothing is saved: the world resets on reload.</p>
+</div>
+<script>
+  const statusEl = document.getElementById("status");
+  function showStatus(text) { statusEl.textContent = text; statusEl.style.display = text ? "flex" : "none"; }
+
+  // Workers share the wasm heap through SharedArrayBuffer, which browsers only expose on
+  // cross-origin-isolated pages. Without it the runtime dies with an obscure error, so say why up front.
+  const helpEl = document.getElementById("help");
+  function hideHelp() {
+    helpEl.style.display = "none";
+    statusEl.classList.remove("withHelp");
+    window.removeEventListener("mousedown", hideHelp, true);
+    window.removeEventListener("keydown", hideHelp, true);
+  }
+  // Capture phase, and the listener never stops the event: the game still receives this click/key.
+  window.addEventListener("mousedown", hideHelp, true);
+  window.addEventListener("keydown", hideHelp, true);
+
+  if (!self.crossOriginIsolated) {
+    hideHelp();		// the game can't start, so the error message is the only thing worth showing
+    showStatus("This page is not cross-origin isolated, so SharedArrayBuffer (needed for the worker threads) is unavailable. " +
+               "Use a desktop Chrome, Edge or Firefox. Safari is not supported.");
+  }
+
+  var Module = {
+    canvas: document.getElementById("canvas"),
+    setStatus: (text) => { if (self.crossOriginIsolated) showStatus(text ? text : ""); },
+    monitorRunDependencies: (left) => { if (left === 0) showStatus(""); },
+    onAbort: (what) => showStatus("CrabbyGL stopped: " + what + " (see the browser console)."),
+  };
+
+  // A lost WebGL context can't be recovered without re-uploading every mesh; tell the player to reload.
+  Module.canvas.addEventListener("webglcontextlost", (e) => {
+    showStatus("WebGL context lost. Reload the page.");
+    e.preventDefault();
+  }, false);
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

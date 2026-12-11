@@ -56,6 +56,8 @@ void DebugUI::Draw(Game& game, Renderer& renderer, FrameProfiler& profiler)
 
 	if (openDebugWindow)
 	{
+		// First use only (no imgui.ini entry yet, and always on web): pin to the top-left corner.
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_FirstUseEver);
 		ImGui::Begin("Debug Console");
 		ImGui::Text("Player position: %d %d %d", (int)player.GetPos().x, (int)player.GetPos().y, (int)player.GetPos().z);
 		ImGui::Text("Player speed: %.2f blocks/s", playerSpeed);

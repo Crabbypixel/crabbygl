@@ -111,6 +111,8 @@ void FrameProfiler::DrawWindow()
 		}
 	};
 
+	// First use only: pin to the top-right corner (pivot (1, 0) anchors the window's right edge).
+	ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x, 0.0f), ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
 	ImGui::Begin("Profiler Statistics");
 	ImGui::Text("Frames: %d", frameStats.n);
 	ImGui::Text("Mean: %.2f ms (%.0f FPS)", frameStats.mean, (frameStats.mean > 0.0f) ? 1000.0f / frameStats.mean : 0.0f);

@@ -161,10 +161,13 @@ if(EMSCRIPTEN)
         # Packs assets/ into index.data, mounted at /assets in MEMFS. Paths stay
         # "assets/..." because the web cwd is "/".
         --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets
-        -sASSERTIONS=1)
+        # Minimal page: full-frame canvas, no Emscripten logo/console (itch.io embeds index.html as is).
+        --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
+        # Runtime checks cost size and speed; keep them for Debug only.
+        $<$<CONFIG:Debug>:-sASSERTIONS=1>)
 
     # --preload-file is a link step, but CMake doesn't know the assets are inputs:
     # editing only a shader would leave a stale index.data. Make every asset a link dependency.
     file(GLOB_RECURSE CRABBY_ASSETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/*)
-    set_property(TARGET CrabbyGL APPEND PROPERTY LINK_DEPENDS ${CRABBY_ASSETS})
+    set_property(TARGET CrabbyGL APPEND PROPERTY LINK_DEPENDS ${CRABBY_ASSETS} ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
 endif()

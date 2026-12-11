@@ -47,6 +47,7 @@ public:
 	void ClickSlot(int index) noexcept;
 	void Dump() noexcept;
 	void ClearHeld() noexcept;
+	void GiveStarterKit() noexcept;		// overwrites all slots; used when there is no save file
 
 	// Both fail softly (the caller logs and plays on).
 	[[nodiscard]] std::expected<void, std::string> Load(const std::string& filepath);

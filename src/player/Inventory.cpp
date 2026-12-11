@@ -90,6 +90,30 @@ void Inventory::ClearHeld() noexcept
 	m_dragItem = {};
 }
 
+void Inventory::GiveStarterKit() noexcept
+{
+	// Hotbar first (slots 0-8), then the main inventory.
+	// Placing never consumes items (ItemStack's count is a placeholder), so one of each is enough.
+	static constexpr BlockType KIT[] = {
+		// Hotbar
+		BlockType::GRASS_BLOCK, BlockType::DIRT, BlockType::STONE, BlockType::COBBLESTONE, BlockType::PLANK,
+		BlockType::OAK_LOG_Y, BlockType::GLASS, BlockType::GLOWSTONE, BlockType::WATER,
+		// Main inventory
+		BlockType::BRICK, BlockType::SAND, BlockType::SANDSTONE, BlockType::SMOOTH_STONE, BlockType::GRAVEL,
+		BlockType::SNOW, BlockType::ICE, BlockType::CLAY, BlockType::OAK_LEAVES, BlockType::BIRCH_LEAVES,
+		BlockType::SPRUCE_LEAVES, BlockType::BIRCH_LOG_Y, BlockType::SPRUCE_LOG_Y, BlockType::CACTUS,
+		BlockType::ROSE, BlockType::DANDELION, BlockType::BLUE_ORCHID, BlockType::RED_TULIP,
+	};
+	static_assert(std::size(KIT) <= INVENTORY_SIZE);
+
+	m_slots = {};
+	for (std::size_t i = 0; i < std::size(KIT); ++i)
+		m_slots[i] = { KIT[i], 1 };
+
+	m_dragItem = {};
+	m_hotbarIndex = 0;
+}
+
 std::expected<void, std::string> Inventory::Load(const std::string& filepath)
 {
 	m_saveFilePath = filepath;

@@ -30,6 +30,8 @@ private:
 	DebugUI m_debugUI;
 	FrameProfiler m_profiler;
 
+	bool m_sprinting = false;
+
 public:
 	explicit Window(const Settings& settings) : m_settings(settings)
 	{
@@ -40,7 +42,7 @@ public:
 
 	bool Setup() override
 	{
-		glm::vec3 playerSpawnPos(35.0f, 200.0f, 77.0f);
+		glm::vec3 playerSpawnPos(380.0f, 91.0f, 329.0f);		// feet position
 		glm::vec3 playerSpawnViewDir(0.0f, 0.0f, -1.0f);
 
 		// Set world spawn and player camera.
@@ -125,7 +127,7 @@ public:
 		input.right   = GetKey('D').held;
 		input.jump    = GetKey(GLFW_KEY_SPACE).held;
 		input.crouch  = GetKey(GLFW_KEY_LEFT_SHIFT).held;
-		input.booster = GetKey(GLFW_KEY_LEFT_CONTROL).held;
+		input.booster = GetKey(GLFW_KEY_LEFT_CONTROL).held || m_sprinting;
 
 		input.pick       = canEdit && GetMouseButton(Mouse::MIDDLE).pressed;
 		input.breakBlock = canEdit && GetMouseButton(Mouse::LEFT).pressed;
@@ -180,6 +182,23 @@ public:
 					waitingForSecondTap = false;
 				}
 			}
+		}
+
+		// Sprint: a second W press within the double-tap window starts sprinting, releasing W stops it.
+		// Same window as the space double-tap so both feel alike.
+		{
+			static float wTimer = DOUBLE_TAP_WINDOW + 1.0f;		// time since the last W press; starts "expired"
+			wTimer += dt;
+
+			if (GetKey('W').pressed)
+			{
+				if (wTimer <= DOUBLE_TAP_WINDOW)
+					m_sprinting = true;
+				wTimer = 0.0f;
+			}
+
+			if (!GetKey('W').held)
+				m_sprinting = false;
 		}
 
 		// Toggle rendering chunk borders
@@ -275,9 +294,15 @@ int main()
 	 * they log and fall back where they happen. */
 	try
 	{
+#ifdef __EMSCRIPTEN__
+		// The main loop leaves Start() by unwinding, which would destroy a stack Window while the
+		// browser keeps calling WebTick on it. Statics survive the unwind and live for the whole page.
+		static const Settings settings = Settings::Load("config.ini");
+		static Window window(settings);
+#else
 		const Settings settings = Settings::Load("config.ini");
-
 		Window window(settings);
+#endif
 		window.ConstructWindow(settings.windowWidth, settings.windowHeight, "CrabbyGL", settings.vsync);
 		window.Start();
 	}
