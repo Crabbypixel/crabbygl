@@ -20,7 +20,7 @@ I've been fascinated by how Minecraft works since I was a kid, and at some point
 
 There's no game engine underneath. No Unity, no Godot, no physics library. Chunk streaming, meshing, lighting, water, terrain generation, saving and the UI are all my own code. The only libraries are the small helpers: GLFW for the window, glad, GLM for math, stb_image, stb_perlin, and Dear ImGui for the debug panels.
 
-It's around 12k lines of raw C++ and OpenGL and builds three ways: Visual Studio, GCC + CMake on Linux, and Emscripten for the browser.
+It's around 12k lines of raw C++ and OpenGL and builds four ways: Visual Studio, MinGW GCC on Windows, GCC + CMake on Linux, and Emscripten for the browser.
 
 Want the details? See [the technical write-up](docs/TECHNICAL.md).
 
@@ -199,6 +199,17 @@ Run the game from the repo root, because it loads `assets/` from there. You'll n
 ### Windows (Visual Studio)
 
 Open `CrabbyGL.sln` in Visual Studio 2026, choose `Release | x64`, and build.
+
+### Windows (MSYS2 + MinGW GCC)
+
+No Visual Studio needed. Install [MSYS2](https://www.msys2.org/), open the **MSYS2 UCRT64** shell, go to the repo folder and run:
+
+```bash
+pacman -S --needed git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/CrabbyGL.exe
+```
 
 ### Linux / WSL (GCC + CMake)
 
