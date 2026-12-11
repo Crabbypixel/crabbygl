@@ -21,7 +21,7 @@ void main()
 {
 	FragColor = texture(uIconTexture, fUV);
 
-	if(FragColor.a < 0.5f)
+	if (FragColor.a < 0.5f)
 		discard;
 }
 

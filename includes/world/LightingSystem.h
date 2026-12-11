@@ -1,7 +1,10 @@
+// LightingSystem: BFS flood-fill lighting, sunlight and torchlight (4 bits each). BuildLocalLight
+// runs on load workers; InitChunkLight (on commit) and the block-edit updates run on the renderer thread.
 #pragma once
 
 #include "world/Chunk.h"
 
+#include <mutex>
 #include <queue>
 #include <unordered_map>
 
@@ -43,19 +46,26 @@ private:
 	Chunk* m_lastVisited = nullptr;
 	void MarkVisited(Chunk* c);
 
-	// Non-copyable, non-movable
+	// Write lock of the chunk the BFS is currently writing (renderer thread only).
+	// Every public entry point releases it before returning, so it never outlives a call.
+	std::unique_lock<std::shared_mutex> m_writeLock;
+	Chunk* m_lockedChunk = nullptr;
+	void AcquireWriteLock(Chunk* c);
+	void ReleaseWriteLock();
+
+	// Non-copyable, non-movable.
 	LightingSystem(const LightingSystem&) = delete;
 	LightingSystem(LightingSystem&&) = delete;
 	LightingSystem& operator=(const LightingSystem&) = delete;
 	LightingSystem& operator=(LightingSystem&&) = delete;
 
 	// Light accessors
-	int  GetTorchLight(Chunk* chunk, int x, int y, int z);
+	int  GetTorchlight(Chunk* chunk, int x, int y, int z);
 	int  GetSunlight(Chunk* chunk, int x, int y, int z);
-	void SetTorchLight(Chunk* chunk, int x, int y, int z, int val);
+	void SetTorchlight(Chunk* chunk, int x, int y, int z, int val);
 	void SetSunlight(Chunk* chunk, int x, int y, int z, int val);
 
-	void SetTorchLightUnsafe(Chunk* chunk, int x, int y, int z, int val);
+	void SetTorchlightUnsafe(Chunk* chunk, int x, int y, int z, int val);
 	void SetSunlightUnsafe(Chunk* chunk, int x, int y, int z, int val);
 
 	// Torchlight BFS passes:
@@ -70,7 +80,7 @@ public:
 	LightingSystem(World* world) : m_world(world) {}
 
 	void InitChunkLight(Chunk* chunk);
-	static void BuildLocalLight(Chunk& chunk);	// Worker-side, chunk must be exclusively owned by the caller
+	static void BuildLocalLight(Chunk& chunk);	// worker-side, chunk must be exclusively owned by the caller
 
 	void NotifyBlockPlaced(int wx, int wy, int wz, BlockType type);
 	void NotifyBlockRemoved(int wx, int wy, int wz);

@@ -14,10 +14,17 @@ Release/
 *.suo
 *.VC.db
 *.VC.opendb
+imgui.ini
 
 # Saves (world data — optional, exclude for clean repo)
 saves/
 backups/
+
+# Game log
+crabbygl.log
+
+# Per-machine config settings
+config.ini
 
 # CMake and Sanitizers
 build*/

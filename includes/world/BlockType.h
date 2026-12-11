@@ -1,6 +1,9 @@
+// BlockType: the id of every block. Ids are stored in chunk saves and the inventory file, so the
+// numbers are fixed: append new types before MAX_VALUE, never reorder.
 #pragma once
 #include <cstdint>
 
+// Never reorder this
 enum class BlockType : uint8_t
 {
 	/* 0*/	AIR,
@@ -9,8 +12,8 @@ enum class BlockType : uint8_t
 	/* 3*/	STONE,
 	/* 4*/	BEDROCK,
 	/* 5*/	BRICK,
-	/* 6*/	TREE_LOG_Y,
-	/* 7*/	TREE_LEAVES,
+	/* 6*/	OAK_LOG_Y,
+	/* 7*/	OAK_LEAVES,
 	/* 8*/	COBBLESTONE,
 	/* 9*/	PLANK,
 	/*10*/	SAND,
@@ -27,8 +30,8 @@ enum class BlockType : uint8_t
 	/*21*/  BROWN_MUSHROOM,
 	/*22*/  RED_MUSHROOM,
 	/*23*/  GRASS,
-	/*24*/  TREE_LOG_X,
-	/*25*/  TREE_LOG_Z,
+	/*24*/  OAK_LOG_X,
+	/*25*/  OAK_LOG_Z,
 	/*26*/  GLOWSTONE,
 	/*27*/  WATER,
 	/*28*/  WATER_FLOWING_1,
@@ -38,6 +41,29 @@ enum class BlockType : uint8_t
 	/*32*/	WATER_FLOWING_5,
 	/*33*/	WATER_FLOWING_6,
 	/*34*/	WATER_FLOWING_7,
-	/*35*/	WATER_FALLING,		// Fed from above, spreads like a source once it lands
-	MAX_VALUE			// Ending sentinel - not a real block type, used for validation and iteration
+	/*35*/	WATER_FALLING,		// fed from above, spreads like a source once it lands
+	/*36*/	SNOW,
+	/*37*/	ICE,
+	/*38*/	CLAY,
+	/*39*/	SANDSTONE,
+	/*40*/	CACTUS,
+	/*41*/	DEAD_BUSH,
+	/*42*/	FERN,
+	/*43*/	OXEYE_DAISY,
+	/*44*/	BLUE_ORCHID,
+	/*45*/	CORNFLOWER,
+	/*46*/	RED_TULIP,
+	/*47*/	ORANGE_TULIP,
+	/*48*/	WHITE_TULIP,
+	/*49*/	PINK_TULIP,
+	/*50*/	SPRUCE_LOG_X,
+	/*51*/	SPRUCE_LOG_Y,
+	/*52*/	SPRUCE_LOG_Z,
+	/*53*/	SPRUCE_LEAVES,
+	/*54*/	BIRCH_LOG_X,
+	/*55*/	BIRCH_LOG_Y,
+	/*56*/	BIRCH_LOG_Z,
+	/*57*/	BIRCH_LEAVES,
+
+	/*58*/	MAX_VALUE			// ending sentinel - not a real block type, used for validation and iteration
 };

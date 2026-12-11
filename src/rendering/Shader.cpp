@@ -1,4 +1,10 @@
 #include "rendering/Shader.h"
+#include "debug/Log.h"
+
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <stdexcept>
 
 #ifdef __EMSCRIPTEN__
 static const std::string GLSL_HEADER = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
@@ -6,56 +12,26 @@ static const std::string GLSL_HEADER = "#version 300 es\nprecision highp float;\
 static const std::string GLSL_HEADER = "#version 330 core\n";
 #endif
 
-void Shader::load(const std::string& shaderPath)
+void Shader::Load(const std::string& shaderPath)
 {
-	bool isGeometryShaderPresent = false;
 	std::ifstream stream(shaderPath);
 
+	// A missing or broken shader renders the game unplayable: throw, RendererThread catches it once.
 	if (!stream.is_open())
-	{
-		std::cerr << shaderPath << " not found.\n";
-		glfwTerminate();
-		exit(0);
-	}
+		throw std::runtime_error(std::format("Shader '{}' not found", shaderPath));
 
-	enum class ShaderType
-	{
-		NONE = -1,
-		VERTEX = 0,
-		FRAGMENT = 1,
-		GEOMETRY = 2
-	};
+	// Each .glsl holds every stage in its own #ifdef SHADER_<STAGE> ... #endif block. Compile the whole
+	// file once per stage with that macro defined, and let the GLSL preprocessor pick the block.
+	const std::string source((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+	bool isGeometryShaderPresent = source.find("#ifdef SHADER_GEOMETRY") != std::string::npos;
 
-	std::string line;
-	ShaderType type = ShaderType::NONE;
-	std::stringstream ss[3];
-
-	while (getline(stream, line))
-	{
-		if (line.find("SHADER") != std::string::npos)
-		{
-			if (line.find("VERTEX") != std::string::npos)
-				type = ShaderType::VERTEX;
-			else if (line.find("FRAGMENT") != std::string::npos)
-				type = ShaderType::FRAGMENT;
-			else if (line.find("GEOMETRY") != std::string::npos)
-			{
-				type = ShaderType::GEOMETRY;
-				isGeometryShaderPresent = true;
-			}
-		}
-		else
-		{
-			ss[(int)type] << line << '\n';
-		}
-	}
-
-	std::string vertexShader = GLSL_HEADER + "#define SHADER_VERTEX\n #ifdef SHADER_VERTEX\n" + ss[(int)ShaderType::VERTEX].str();
-	std::string fragmentShader = GLSL_HEADER + "#define SHADER_FRAGMENT\n #ifdef SHADER_FRAGMENT\n" + ss[(int)ShaderType::FRAGMENT].str();
+	// #version must stay the first line, so the stage macro goes right after the header.
+	const std::string vertexShader = GLSL_HEADER + "#define SHADER_VERTEX\n" + source;
+	const std::string fragmentShader = GLSL_HEADER + "#define SHADER_FRAGMENT\n" + source;
 	std::string geometryShader;
 
 	if (isGeometryShaderPresent)
-		geometryShader = GLSL_HEADER + "#define SHADER_GEOMETRY\n #ifdef SHADER_GEOMETRY\n" + ss[(int)ShaderType::GEOMETRY].str();
+		geometryShader = GLSL_HEADER + "#define SHADER_GEOMETRY\n" + source;
 
 	// Compile shaders
 	unsigned int vs = CompileShader(GL_VERTEX_SHADER, vertexShader, shaderPath);
@@ -66,10 +42,7 @@ void Shader::load(const std::string& shaderPath)
 	// GLES 3.0 / WebGL2 has no geometry stage. No shader uses one today; fail loudly
 	// if one is added instead of rendering garbage.
 	if (isGeometryShaderPresent)
-	{
-		std::cerr << "[OpenGL Error] geometry shaders unsupported on web: " << shaderPath << std::endl;
-		isGeometryShaderPresent = false;
-	}
+		throw std::runtime_error(std::format("Shader '{}': geometry shaders are unsupported on web", shaderPath));
 #else
 	if (isGeometryShaderPresent)
 		gs = CompileShader(GL_GEOMETRY_SHADER, geometryShader, shaderPath);
@@ -97,17 +70,16 @@ void Shader::load(const std::string& shaderPath)
 		std::string message(length, '\0');
 		glGetProgramInfoLog(m_id, length, &length, message.data());
 
-		std::cerr << "[OpenGL Error] Linking error in \'" << shaderPath << "\'" << std::endl;
-		std::cerr << "Log: " << message << std::endl;
-
 		glDeleteShader(vs);
 		glDeleteShader(fs);
 
 		if (isGeometryShaderPresent)
 			glDeleteShader(gs);
 
-		glfwTerminate();
-		exit(0);
+		glDeleteProgram(m_id);
+		m_id = 0;
+
+		throw std::runtime_error(std::format("Shader '{}' failed to link:\n{}", shaderPath, message));
 	}
 
 	glDeleteShader(vs);
@@ -117,121 +89,117 @@ void Shader::load(const std::string& shaderPath)
 		glDeleteShader(gs);
 }
 
-void Shader::use() const noexcept
+void Shader::Use() const noexcept
 {
 	glUseProgram(m_id);
 }
 
-void Shader::setBool(const std::string& name, bool value) noexcept
+void Shader::SetBool(std::string_view name, bool value) noexcept
 {
-	glUniform1i(GetUniformLocationChecked(name), (int)value);
+	glUniform1i(GetUniformLocation(name), (int)value);
 }
 
-void Shader::setInt(const std::string& name, int value) noexcept
+void Shader::SetInt(std::string_view name, int value) noexcept
 {
-	glUniform1i(GetUniformLocationChecked(name), value);
+	glUniform1i(GetUniformLocation(name), value);
 }
 
-void Shader::setFloat(const std::string& name, float value) noexcept
+void Shader::SetFloat(std::string_view name, float value) noexcept
 {
-	glUniform1f(GetUniformLocationChecked(name), value);
+	glUniform1f(GetUniformLocation(name), value);
 }
 
-void Shader::setMat4(const std::string& name, const glm::mat4& mat) noexcept
+void Shader::SetMat4(std::string_view name, const glm::mat4& mat) noexcept
 {
-	glUniformMatrix4fv(GetUniformLocationChecked(name), 1, GL_FALSE, glm::value_ptr(mat));
+	glUniformMatrix4fv(GetUniformLocation(name), 1, GL_FALSE, glm::value_ptr(mat));
 }
 
-void Shader::setVec3(const std::string& name, float f1, float f2, float f3) noexcept
+void Shader::SetVec3(std::string_view name, float f1, float f2, float f3) noexcept
 {
-	glUniform3f(GetUniformLocationChecked(name), f1, f2, f3);
+	glUniform3f(GetUniformLocation(name), f1, f2, f3);
 }
 
-void Shader::setVec3(const std::string& name, const glm::vec3& vec) noexcept
+void Shader::SetVec3(std::string_view name, const glm::vec3& vec) noexcept
 {
-	glUniform3f(GetUniformLocationChecked(name), vec.x, vec.y, vec.z);
+	glUniform3f(GetUniformLocation(name), vec.x, vec.y, vec.z);
 }
 
-void Shader::setIvec3(const std::string& name, const glm::ivec3& ivec) noexcept
+void Shader::SetIvec3(std::string_view name, const glm::ivec3& ivec) noexcept
 {
-	glUniform3i(GetUniformLocationChecked(name), ivec.x, ivec.y, ivec.z);
+	glUniform3i(GetUniformLocation(name), ivec.x, ivec.y, ivec.z);
 }
 
-void Shader::setIvec3(const std::string& name, int i1, int i2, int i3) noexcept
+void Shader::SetIvec3(std::string_view name, int i1, int i2, int i3) noexcept
 {
-	glUniform3i(GetUniformLocationChecked(name), i1, i2, i3);
+	glUniform3i(GetUniformLocation(name), i1, i2, i3);
 }
 
-void Shader::setVec4(const std::string& name, const glm::vec4& vec) noexcept
+void Shader::SetVec4(std::string_view name, const glm::vec4& vec) noexcept
 {
-	glUniform4f(GetUniformLocationChecked(name), vec.x, vec.y, vec.z, vec.w);
+	glUniform4f(GetUniformLocation(name), vec.x, vec.y, vec.z, vec.w);
 }
 
-void Shader::setVec4(const std::string& name, float f1, float f2, float f3, float f4) noexcept
+void Shader::SetVec4(std::string_view name, float f1, float f2, float f3, float f4) noexcept
 {
-	glUniform4f(GetUniformLocationChecked(name), f1, f2, f3, f4);
+	glUniform4f(GetUniformLocation(name), f1, f2, f3, f4);
 }
 
-void Shader::setIvec4(const std::string& name, const glm::ivec4& vec) noexcept
+void Shader::SetIvec4(std::string_view name, const glm::ivec4& vec) noexcept
 {
-	glUniform4i(GetUniformLocationChecked(name), vec.x, vec.y, vec.z, vec.w);
+	glUniform4i(GetUniformLocation(name), vec.x, vec.y, vec.z, vec.w);
 }
 
-void Shader::setIvec4(const std::string& name, int f1, int f2, int f3, int f4) noexcept
+void Shader::SetIvec4(std::string_view name, int i1, int i2, int i3, int i4) noexcept
 {
-	glUniform4i(GetUniformLocationChecked(name), f1, f2, f3, f4);
+	glUniform4i(GetUniformLocation(name), i1, i2, i3, i4);
 }
 
-void Shader::setVec2(const std::string& name, float f1, float f2) noexcept
+void Shader::SetVec2(std::string_view name, float f1, float f2) noexcept
 {
-	glUniform2f(GetUniformLocationChecked(name), f1, f2);
+	glUniform2f(GetUniformLocation(name), f1, f2);
 }
 
-void Shader::setVec2(const std::string& name, const glm::vec2& vec) noexcept
+void Shader::SetVec2(std::string_view name, const glm::vec2& vec) noexcept
 {
-	glUniform2f(GetUniformLocationChecked(name), vec.x, vec.y);
+	glUniform2f(GetUniformLocation(name), vec.x, vec.y);
 }
 
-void Shader::setIvec2(const std::string& name, const glm::ivec2& ivec) noexcept
+void Shader::SetIvec2(std::string_view name, const glm::ivec2& ivec) noexcept
 {
-	glUniform2i(GetUniformLocationChecked(name), ivec.x, ivec.y);
+	glUniform2i(GetUniformLocation(name), ivec.x, ivec.y);
 }
 
-void Shader::setIvec2(const std::string& name, int i1, int i2) noexcept
+void Shader::SetIvec2(std::string_view name, int i1, int i2) noexcept
 {
-	glUniform2i(GetUniformLocationChecked(name), i1, i2);
+	glUniform2i(GetUniformLocation(name), i1, i2);
 }
 
-// Private utility function - to get uniform location with caching
-int Shader::GetUniformLocation(const std::string& name) noexcept
+// Private utility function - to get uniform location with caching.
+int Shader::GetUniformLocation(std::string_view name) noexcept
 {
 	auto it = m_uniformLocationCache.find(name);
 
 	if (it != m_uniformLocationCache.end())
 		return it->second;
 
-	int location = glGetUniformLocation(m_id, name.c_str());
-	m_uniformLocationCache[name] = location;
-
-	return location;
-}
-
-int Shader::GetUniformLocationChecked(const std::string& name) noexcept
-{
-	const int location = GetUniformLocation(name);
+	// Miss: glGetUniformLocation needs a NUL-terminated string and a string_view isn't one.
+	// Build the std::string here only, once per name; it becomes the cache key.
+	std::string key(name);
+	const int location = glGetUniformLocation(m_id, key.c_str());
 
 	if (location == -1)
-		std::cerr << "Shader uniform not found: " << name << '\n';
+		Log::Warn("Shader uniform not found: {}", name);
 
+	m_uniformLocationCache.emplace(std::move(key), location);
 	return location;
 }
 
-// Private utility function - to compile vertex and fragment shader
+// Compiles one shader stage (vertex, fragment or geometry).
 unsigned int Shader::CompileShader(unsigned int type, const std::string& source, const std::string& shaderPath)
 {
 	unsigned int shader = glCreateShader(type);
 	const char* shaderSource = source.c_str();
-	glShaderSource(shader, 1, &shaderSource, NULL);
+	glShaderSource(shader, 1, &shaderSource, nullptr);
 	glCompileShader(shader);
 
 	int result;
@@ -246,24 +214,10 @@ unsigned int Shader::CompileShader(unsigned int type, const std::string& source,
 		std::string message(length, '\0');
 		glGetShaderInfoLog(shader, length, &length, message.data());
 
-		std::cerr << "[OpenGL Error] Failed to compile ";
-
-		if (type == GL_VERTEX_SHADER)
-			std::cerr << "vertex";
-		else if (type == GL_FRAGMENT_SHADER)
-			std::cerr << "fragment";
-#ifndef __EMSCRIPTEN__
-		else if (type == GL_GEOMETRY_SHADER)
-			std::cerr << "geometry";
-#endif
-
-		std::cerr << " shader in \'" << shaderPath << "\'" << std::endl;
-		std::cerr << "Log: " << message << std::endl;
-
 		glDeleteShader(shader);
 
-		glfwTerminate();
-		exit(0);
+		const char* stage = (type == GL_VERTEX_SHADER) ? "vertex" : (type == GL_FRAGMENT_SHADER) ? "fragment" : "geometry";
+		throw std::runtime_error(std::format("Shader '{}': {} stage failed to compile:\n{}", shaderPath, stage, message));
 	}
 
 	return shader;
@@ -271,6 +225,6 @@ unsigned int Shader::CompileShader(unsigned int type, const std::string& source,
 
 Shader::~Shader()
 {
-	if(m_id != 0)
+	if (m_id != 0)
 		glDeleteProgram(m_id);
 }

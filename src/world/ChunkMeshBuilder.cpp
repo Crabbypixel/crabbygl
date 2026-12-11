@@ -1,20 +1,20 @@
 // ChunkMeshBuilder.cpp — Binary Greedy Meshing
 //
 // ALGORITHM OVERVIEW
-// // ===============
+// ===============
 // For each face direction (6) and each layer along the normal axis:
 //   1. Build Cell Grid: scan every (row, col) in the layer.
 //      Each visible opaque face gets a FaceCell with:
-//        > key   — packed {blockType, ao[4], useOverlay, flip} identical key ⟹ safe to merge
+//        > key   — packed {blockType, ao[4], useOverlay, flip, light[4], biome} identical key ⟹ safe to merge
 //        > ao[4] — raw [0..3] AO per vertex (same across all merged cells)
 //        > type  — for texture/tint lookup at emit time
 //      Simultaneously build rowMask[row] — a uint16_t bitmask where bit col
 //      is set iff grid[row][col].key != 0.
 //
-//   2. Binary Greed Sweep:
+//   2. Binary greedy sweep:
 //      For each row:
 //        while rowMask[row] != 0:
-//          col = ctz(rowMask[row] <- O(1) jump to first unprocessed bit
+//          col = ctz(rowMask[row]) <- O(1) jump to first unprocessed bit
 //          W   = run of consecutive 1-bits with same key starting at col
 //          H   = consecutive rows where the W-wide run exists with the same key
 //          emit one quad for (layer, row, col, H, W)
@@ -36,21 +36,22 @@
 //   the 4 outer-corner AO values are just ref.ao[0..3] directly — no per-corner
 //   block lookup needed.
 //
-// UB Tiling
+// UV Tiling
 //   Tile-local UV goes 0..W (col direction) × 0..H (row direction).
 //   Shader samples: atlasUV = uvTileMin + fract(uv) * (uvTileMax - uvTileMin)
 //   This tiles the 16×16 atlas tile W×H times across the merged quad.
-//   Col UV is inverted for negative-normal faces (−Y, −X, −Z) to preserve
-//   the original winding-order UV orientation.
+//   Col UV is inverted for negative-normal faces (−Y, −X, −Z) so textures
+//   keep the same orientation as the per-face path.
 //
 // Non-opaque blocks
 //   Translucent (glass, leaves) and cross (flowers, saplings) blocks bypass
-//   greedy and use the original per-face / EmitCross path unchanged.
+//   greedy and use the per-face / EmitCross path.
 
 #include <glm/glm.hpp>
 #include <bit>          // std::countr_zero — C++20
 #include <cstring>      // memcpy
 #include <algorithm>
+#include <optional>
 
 #include "world/BlockRegistry.h"
 #include "world/Chunk.h"
@@ -63,14 +64,14 @@
 // Face geometry tables
 // =========================================================================
 
-// 6 faces: +Y −Y +X −X +Z −Z
+// 6 faces: +Y −Y +X −X +Z −Z.
 static const glm::ivec3 NORMALS[6] = {
     { 0, 1, 0}, { 0,-1, 0},
     { 1, 0, 0}, {-1, 0, 0},
     { 0, 0, 1}, { 0, 0,-1}
 };
 
-// Used for AO sampling only (unchanged from original)
+// Used for AO sampling only
 static const glm::ivec3 TANGENT_U[6] = {
     {1,0,0},{1,0,0},  {0,0,1},{0,0,1},  {1,0,0},{1,0,0}
 };
@@ -78,7 +79,7 @@ static const glm::ivec3 TANGENT_V[6] = {
     {0,0,1},{0,0,1},  {0,1,0},{0,1,0},  {0,1,0},{0,1,0}
 };
 
-// 4 local vertex offsets per face — define winding order (CCW from outside)
+// 4 local vertex offsets per face — define winding order (CCW from outside).
 static const glm::ivec3 FACE_VERTS[6][4] = {
     {{0,1,0},{1,1,0},{1,1,1},{0,1,1}},  // +Y
     {{0,0,1},{1,0,1},{1,0,0},{0,0,0}},  // −Y
@@ -130,7 +131,7 @@ static constexpr FaceAxis FACE_AXES[6] = {
 // Positive-normal faces start at (rmin,cmin); negative-normal faces
 // reverse the col order so winding stays CCW from outside
 //
-// UV derivation per face (verified against original FACE_VERTS):
+// UV derivation per face:
 //   UV_ROW_IS_U: if true -> uv = (rowDelta, colUV); else -> uv = (colUV, rowDelta)
 //   UV_INV_COL:  if true -> colUV = W - colDelta (col reversed in UV space)
 //                else   -> colUV = colDelta
@@ -155,10 +156,10 @@ static constexpr bool COL_MAX[6][4] = {
     {true,  false, false, true },  // -Z   col reversed
 };
 
-// Y faces: uv = (rowDelta, colUV);  X/Z faces: uv = (colUV, rowDelta)
+// Y faces: uv = (rowDelta, colUV);  X/Z faces: uv = (colUV, rowDelta).
 static constexpr bool UV_ROW_IS_U[6] = { true, true, false, false, false, false };
 
-// Negative-normal faces reverse col in UV space to keep texture orientation
+// Negative-normal faces reverse col in UV space to keep texture orientation.
 static constexpr bool UV_INV_COL[6]  = { false, true, false, true, false, true };
 
 // =========================================================================
@@ -169,12 +170,12 @@ struct alignas(8) FaceCell {
     BlockType type;     // block type at this cell
     uint8_t   ao[4];    // raw AO [0..3] for vertices 0..3
     uint8_t   light[4]; // smoothed (sky << 4 | block) per vertex 0..3
+    uint8_t   biome;    // biome of the column, meaningful for biome-tinted blocks, 0 otherwise
 };
-
 
 [[nodiscard]] static uint64_t MakeKey(
     BlockType type, const uint8_t ao[4],
-    bool useOverlay, bool flip, const uint8_t light[4]) noexcept
+    bool useOverlay, bool flip, const uint8_t light[4], uint8_t biome) noexcept
 {
     const uint32_t aoPacked =  ((uint32_t)ao[0] & 0x3)
                             | (((uint32_t)ao[1] & 0x3) << 2)
@@ -184,35 +185,55 @@ struct alignas(8) FaceCell {
     uint32_t lightPacked;
     memcpy(&lightPacked, light, 4);
 
-    // bits 0-7 type | 8-15 ao | 16 overlay | 17 flip | 18-49 light[4]
+    // bits 0-7 type | 8-15 ao | 16 overlay | 17 flip | 18-49 light[4] | 50-52 biome
     const uint64_t k = (uint64_t)(uint8_t)type
                              | ((uint64_t)aoPacked               <<  8)
                              | ((uint64_t)(useOverlay ? 1u : 0u) << 16)
                              | ((uint64_t)(flip       ? 1u : 0u) << 17)
-                             | ((uint64_t)lightPacked            << 18);
+                             | ((uint64_t)lightPacked            << 18)
+                             | ((uint64_t)(biome & 0x7u)         << 50);
 
     return k == 0u ? 1u : k;  // key=0 means invisible; shift non-zero AIR edge case
 }
 
-
 // =========================================================================
 // Helpers
 // =========================================================================
+
+// Blocks whose color depends on the biome.
+[[nodiscard]] static bool IsBiomeTinted(BlockType t) noexcept
+{
+    return t == BlockType::GRASS_BLOCK || t == BlockType::GRASS || t == BlockType::FERN;
+}
+
+// Grass color per biome
+[[nodiscard]] static glm::vec4 BiomeTint(BlockType t, uint8_t biome)
+{
+    const glm::vec4 base = GetDef(t).tint;
+
+    switch (static_cast<TerrainGen::Biome>(biome))
+    {
+    case TerrainGen::Biome::BirchForest: return base * glm::vec4(1.10f, 0.97f, 1.15f, 1.0f);  // lighter & slight yellower touch
+    case TerrainGen::Biome::Taiga:       return base * glm::vec4(0.80f, 0.80f, 1.45f, 1.0f);  // darker, blue-green
+    default:                             return base;
+    }
+}
+
 static uint32_t PackRGBA(float r, float g, float b, float a) noexcept
 {
-    // Clamp to [0.0, 1.0], multiply, add 0.5f for perfect rounding, then cast
+    // Clamp to [0.0, 1.0], multiply, add 0.5f for perfect rounding, then cast.
     uint32_t R = static_cast<uint32_t>((std::clamp(r, 0.0f, 1.0f) * 255.0f) + 0.5f);
     uint32_t G = static_cast<uint32_t>((std::clamp(g, 0.0f, 1.0f) * 255.0f) + 0.5f);
     uint32_t B = static_cast<uint32_t>((std::clamp(b, 0.0f, 1.0f) * 255.0f) + 0.5f);
     uint32_t A = static_cast<uint32_t>((std::clamp(a, 0.0f, 1.0f) * 255.0f) + 0.5f);
 
-	// LE layout: R at lowest address -> GL reads as vec4.x. Correct on x86/ARM - little-endian platforms
-    // GL shader expects RGBA in uint, so this matches perfectly
+	// LE layout: R at lowest address -> GL reads as vec4.x. Correct on x86/ARM - little-endian platforms.
+    // GL shader expects RGBA in uint, so this matches perfectly.
     return ((uint32_t)A << 24) | ((uint32_t)B << 16) | ((uint32_t)G << 8) | (uint32_t)R;
 }
 
 // =========================================================================
-// AO helpers 
+// AO helpers
 // =========================================================================
 
 static int GetAOState(int side1, int side2, int corner) noexcept
@@ -221,8 +242,8 @@ static int GetAOState(int side1, int side2, int corner) noexcept
     return 3 - (side1 + side2 + corner);
 }
 
-// Checks opacity at chunk-local (x,y,z) with cross-chunk support for AO sampling
-// Used only for AO (corner chunks needed) — mirrors original IsSolidLocal exactly
+// Checks opacity at chunk-local (x,y,z) with cross-chunk support for AO sampling.
+// Used only for AO (corner chunks needed).
 static bool IsSolidLocal(
     const Chunk& chunk,
     int x, int y, int z,
@@ -249,7 +270,7 @@ static bool IsSolidLocal(
 }
 
 // Checks opacity for face-visibility test — only needs 4 direct neighbors,
-// not corners (we never query a diagonal for visibility, only for AO)
+// not corners (we never query a diagonal for visibility, only for AO).
 static bool IsNeighborOpaque(
     const Chunk& chunk,
     const Chunk* nPX, const Chunk* nNX,
@@ -266,8 +287,8 @@ static bool IsNeighborOpaque(
     return false;  // no neighbor chunk -> face is exposed to void -> visible
 }
 
-// Compute raw AO [0..3] for all 4 vertices of face at chunk-local chunkLocalBlockPos
-// Fills out AO[0..3] aligned with FACE_VERTS[face][0..3]
+// Compute raw AO [0..3] for all 4 vertices of face at chunk-local chunkLocalBlockPos.
+// Fills out AO[0..3] aligned with FACE_VERTS[face][0..3].
 static void ComputeAO(
     const Chunk& chunk,
     const Chunk* nPX, const Chunk* nNX,
@@ -308,7 +329,6 @@ static void ComputeAO(
     }
 }
 
-
 // =========================================================================
 // Smooth lighting helpers
 // =========================================================================
@@ -334,13 +354,13 @@ static uint8_t GetLightLocal(
     if (nPX_NZ && x >= CX && z  <  0)       return nPX_NZ->GetLightMap(0,      y, CZ - 1);
     if (nNX_PZ && x  <  0 && z >= CZ)       return nNX_PZ->GetLightMap(CX - 1, y,      0);
     if (nNX_NZ && x  <  0 && z  <  0)       return nNX_NZ->GetLightMap(CX - 1, y, CZ - 1);
-    
-    // Missing neighbor - replace by center by SmoothChannel
+
+    // Missing neighbor - replace by center by SmoothChannel.
     return 0;
 }
 
 // A 0-sample is almost always an opaque block, averaging it would darken every
-// wall-adjacent vertex a second time when AO is applied, so substitute the center
+// wall-adjacent vertex a second time when AO is applied, so substitute the center.
 static int SmoothChannel(int c, int s1, int s2, int k) noexcept
 {
     if (s1 == 0) s1 = c;
@@ -350,7 +370,7 @@ static int SmoothChannel(int c, int s1, int s2, int k) noexcept
 }
 
 // Per-vertex light for one face. Samples the same 4 cells ComputeAO queries
-// (face-neighbor, side1, side2, corner) so light and AO agree spatially
+// (face-neighbor, side1, side2, corner) so light and AO agree spatially.
 static void ComputeSmoothLight(
     const Chunk& chunk,
     const Chunk* nPX, const Chunk* nNX,
@@ -398,16 +418,17 @@ static bool ShouldFlip(const uint8_t ao[4], const uint8_t light[4]) noexcept
 }
 
 // =========================================================================
-// EmitCross - from earlier version
+// EmitCross: two diagonal quads for flowers, grass, saplings
 // =========================================================================
 void ChunkMeshBuilder::EmitCross(
     std::vector<Vertex>& verts,
     const glm::ivec3& worldPos,
     uint8_t lightValue,
-    BlockType type)
+    BlockType type,
+    uint8_t biome)
 {
     const BlockDef& crossItem = GetDef(type);
-    const glm::vec4& tint     = crossItem.tint;
+    const glm::vec4 tint     = IsBiomeTinted(type) ? BiomeTint(type, biome) : crossItem.tint;
 
     const glm::vec2 uvs[4] = {
         {0.0f, 0.0f},
@@ -445,10 +466,8 @@ void ChunkMeshBuilder::EmitCross(
     emit(CROSS_VERTS2, FWD);  emit(CROSS_VERTS2, REV);
 }
 
-
 // =========================================================================
-// Kept for translucent blocks (glass/leaves)
-// Identical to original, updated to emit new Vertex fields
+// Per-face path for translucent blocks (glass, leaves): not greedy-merged
 // =========================================================================
 void ChunkMeshBuilder::AddTranslucentFace(
     std::vector<Vertex>& verts,
@@ -486,10 +505,10 @@ void ChunkMeshBuilder::AddTranslucentFace(
     {
         const int k = idx[i];
 
-        //packed: normal (3b), useOverlay(1b), ao(2b)
+        // Packed: normal (3b), useOverlay (1b), ao (2b).
         uint8_t packed = ((uint8_t)face & 0x7)                  // lowest 3 bits
                        | ((useOverlay ? 1u : 0u) << 3)          // next bit
-                       | ((0 & 3u) << 4);                       // next 2 bits
+                       | ((aoRaw[k] & 3u) << 4);                // next 2 bits; real AO, 0 would be the darkest level
 
         verts.emplace_back(Vertex{
             .pos         = worldPos + FACE_VERTS[face][k],
@@ -497,12 +516,11 @@ void ChunkMeshBuilder::AddTranslucentFace(
             .tileBase    = (uint8_t)blockInfo.faces[face],
             .tileOverlay = (uint8_t)blockInfo.overlay,
             .packed      = packed,
-            .lightValue  = chunk.lightMap[chunkLocalPos.x][chunkLocalPos.y][chunkLocalPos.z],
+            .lightValue  = chunk.GetLightMap(chunkLocalPos.x, chunkLocalPos.y, chunkLocalPos.z),
             .tint        = PackRGBA(1.0f, 1.0f, 1.0f, blockInfo.tint.a),
         });
     }
 }
-
 
 // =========================================================================
 // Emits 6 vertices (2 triangles) for a merged H-row × W-col quad
@@ -522,24 +540,25 @@ void ChunkMeshBuilder::EmitGreedyQuad(
     const FaceCell&  ref  = grid[row0][col0];
     const BlockDef&  def  = GetDef(ref.type);
     const bool useOverlay = def.useOverlay && face > 1;
-    
-    // Grass uses a green tint for its top and side overlay
-    // The bottom face is dirt and must remain untinted
+
+    // Grass uses a green tint for its top and side overlay.
+    // The bottom face is dirt and must remain untinted.
     uint32_t tint = PackRGBA(def.tint.r, def.tint.g, def.tint.b, def.tint.a);
 
     if (ref.type == BlockType::GRASS_BLOCK)
     {
         const glm::vec4& dirtTint = GetDef(BlockType::DIRT).tint;
-        tint = (face == BOTTOM) ? PackRGBA(dirtTint.r, dirtTint.g, dirtTint.b, dirtTint.a) : PackRGBA(def.tint.r, def.tint.g, def.tint.b, def.tint.a);
+        const glm::vec4 grass = BiomeTint(ref.type, ref.biome);
+        tint = (face == Face::Bottom) ? PackRGBA(dirtTint.r, dirtTint.g, dirtTint.b, dirtTint.a) : PackRGBA(grass.r, grass.g, grass.b, grass.a);
     }
 
-    // Face-plane layer coord: positive normal, one step forward
+    // Face-plane layer coord: positive normal, one step forward.
     const int layerFace = layer + (axes.normalDir > 0 ? 1 : 0);
 
-    // AO: all merged cells identical, use ref directly
+    // AO: all merged cells identical, use ref directly.
     const bool flip = ShouldFlip(ref.ao, ref.light);
 
-    // Build 4 vertex positions and UVs
+    // Build 4 vertex positions and UVs.
     Vertex verts[4] = {};
     for (int k = 0; k < 4; ++k)
     {
@@ -571,7 +590,7 @@ void ChunkMeshBuilder::EmitGreedyQuad(
         verts[k].tint        = tint;
     }
 
-    // Emit triangles — flip diagonal based on AO to minimize gradient banding
+    // Emit triangles — flip diagonal based on AO to minimize gradient banding.
     static constexpr int TRI_NORM[6] = {0,1,2, 0,2,3};
     static constexpr int TRI_FLIP[6] = {0,1,3, 1,2,3};
     const int* tri = flip ? TRI_FLIP : TRI_NORM;
@@ -579,7 +598,6 @@ void ChunkMeshBuilder::EmitGreedyQuad(
     for (int i = 0; i < 6; ++i)
         out.push_back(verts[tri[i]]);
 }
-
 
 // =========================================================================
 // Processes one face direction at one layer:
@@ -596,16 +614,16 @@ void ChunkMeshBuilder::BuildLayer(
     int chunkWX, int chunkWZ,
     std::vector<Vertex>& out)
 {
-    // Extract axis rules based on face direction to treat any 3D slice as a 2D plane
+    // Extract axis rules based on face direction to treat any 3D slice as a 2D plane.
     const FaceAxis& ax = FACE_AXES[face];
     const int       rowCount = ax.rowCount;
     const int       colCount = CX;
 
-    // Static thread local allocation avoids hitting the OS heap allocator on every frame
+    // Static thread local allocation avoids hitting the OS heap allocator on every frame.
     static thread_local auto grid_ptr = std::make_unique<GridArray>();
     auto& grid = *grid_ptr;
 
-    // Bitmasks where a set bit means a face is visible and needs to be processed
+    // Bitmasks where a set bit means a face is visible and needs to be processed.
     uint16_t rowMask[CY] = {};
 
     // =========================================================================
@@ -619,44 +637,45 @@ void ChunkMeshBuilder::BuildLayer(
         {
             grid[row][col].key = 0u;
 
-            // Map the 2D grid coordinates back into 3D chunk local space
+            // Map the 2D grid coordinates back into 3D chunk local space.
             int lc[3] = { 0, 0, 0 };
             lc[ax.layerAxis] = layer;
             lc[ax.rowAxis] = row;
             lc[ax.colAxis] = col;
             const int localX = lc[0], localY = lc[1], localZ = lc[2];
 
-            // Air blocks do not have faces to render
+            // Non-opaque blocks are emitted by the translucent/cross passes.
             if (!IsOpaque(chunk.GetUnchecked(localX, localY, localZ)))
                 continue;
 
-            // Skip drawing this face if it is entirely hidden by a solid neighbor block
+            // Skip drawing this face if it is entirely hidden by a solid neighbor block.
             const glm::ivec3 neighborBlock = glm::ivec3(localX, localY, localZ) + NORMALS[face];
             if (IsNeighborOpaque(chunk, nPX, nNX, nPZ, nNZ, neighborBlock.x, neighborBlock.y, neighborBlock.z))
                 continue;
 
-            // Calculate or fetch ambient occlusion values based on neighbor modifications
+            // Ambient occlusion from the 3 neighbors of each corner.
             uint8_t ao[4];
             ComputeAO(chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ, { localX, localY, localZ }, face, ao);
 
-            // Flip quad diagonal setup if needed to prevent rendering artifacts
+            // Flip quad diagonal setup if needed to prevent rendering artifacts.
             const BlockType blockType = chunk.GetUnchecked(localX, localY, localZ);
             const BlockDef& def = GetDef(blockType);
             const bool useOverlay = def.useOverlay && face > 1;
-            
-            // Light is not cached in aoCache, light changes don't change aoDity, cache would go stale
+
             uint8_t light[4];
             ComputeSmoothLight(chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ,
                 { localX, localY, localZ }, face, ao, light);
 
             const bool flip = ShouldFlip(ao, light);
+            const uint8_t biome = IsBiomeTinted(blockType) ? chunk.biome[localX][localZ] : 0;
 
             grid[row][col].type = blockType;
+            grid[row][col].biome = biome;
             memcpy(grid[row][col].ao, ao, 4);
             memcpy(grid[row][col].light, light, 4);
-            grid[row][col].key = MakeKey(blockType, ao, useOverlay, flip, light);
+            grid[row][col].key = MakeKey(blockType, ao, useOverlay, flip, light, biome);
 
-            // Mark this cell bit as active and ready for the greedy scan phase
+            // Mark this cell bit as active and ready for the greedy scan phase.
             rowMask[row] |= static_cast<uint16_t>(1u << col);
         }
     }
@@ -671,19 +690,19 @@ void ChunkMeshBuilder::BuildLayer(
 
         while (mask != 0u)
         {
-            // Hardware instruction counts trailing zeros to jump to the next unmeshed face in one cycle
+            // Hardware instruction counts trailing zeros to jump to the next unmeshed face in one cycle.
             const int col = std::countr_zero(mask);
             const uint64_t cellKey = grid[row][col].key;
 
-            // Expand horizontally across the row as long as adjacent block properties match exactly
+            // Expand horizontally across the row as long as adjacent block properties match exactly.
             int W = 1;
             while (col + W < colCount && ((mask >> (col + W)) & 1u) && grid[row][col + W].key == cellKey)
                 ++W;
 
-            // Create a temporary bitmask for the discovered horizontal run
+            // Create a temporary bitmask for the discovered horizontal run.
             const uint16_t runMask = static_cast<uint16_t>(((1u << W) - 1u) << col);
 
-            // Expand vertically down neighboring rows if they contain matching active bits and keys
+            // Expand vertically down neighboring rows if they contain matching active bits and keys.
             int H = 1;
             while (row + H < rowCount)
             {
@@ -699,10 +718,10 @@ void ChunkMeshBuilder::BuildLayer(
                 ++H;
             }
 
-            // Generate vertex data for the combined greedy quad geometry size
+            // Generate vertex data for the combined greedy quad geometry size.
             EmitGreedyQuad(face, layer, row, col, H, W, grid, chunkWX, chunkWZ, out);
 
-            // Clear the consumed bits from all processed rows using bitwise bitmasks
+            // Clear the consumed bits from all processed rows using bitwise bitmasks.
             for (int r = row; r < row + H; ++r)
                 rowMask[r] &= ~runMask;
 
@@ -710,7 +729,6 @@ void ChunkMeshBuilder::BuildLayer(
         }
     }
 }
-
 
 // =========================================================================
 // Two passes:
@@ -728,22 +746,20 @@ void ChunkMeshBuilder::Build(
 {
     // SAFETY: shared_lock allows N concurrent readers — no deadlock possible between workers
     // even with overlapping neighbor sets. Invariant: workers NEVER acquire unique_lock.
-    // Main thread write ops (SetUnchecked) only run when no active MeshJob holds that chunk
-    // (enforced by m_chunkMeshUsageGuards). Do NOT change to unique_lock without a full
-    // lock-ordering audit.
-    // 
-    // 1. Always lock the main chunk unconditionally
-    // This is a shared lock as ChunhMeshBuilder occasionally builds MUTABLE aoCache and write it into chunk class
-    // This file makes sure that it does not read neighboring chunks AO array
-    std::shared_lock<std::shared_mutex> lock(chunk.chunkMutex);
+    // The renderer's writes take the chunk's unique lock, so a write waits for this build
+    // to finish and marks the chunk dirty for a rebuild. m_chunkMeshUsageGuards only stop
+    // unload. Do NOT change to unique_lock without a full lock-ordering audit.
+    //
+    // 1. Always lock the main chunk unconditionally.
+    std::shared_lock lock(chunk.chunkMutex);
 
-    // 2. Declare optional locks for neighbors (initially empty/unlocked)
-    // Shared locks as CMB ONLY reads from the neighboring chunks
-    // GUARANTEE THAT CMB DOESN'T WRITE ANYTHING INTO NEIGHBORING CHUNKS
+    // 2. Declare optional locks for neighbors (initially empty/unlocked).
+    // Shared locks as CMB ONLY reads from the neighboring chunks.
+    // GUARANTEE THAT CMB DOESN'T WRITE ANYTHING INTO NEIGHBORING CHUNKS.
     std::optional<std::shared_lock<std::shared_mutex>> lockPX, lockNX, lockPZ, lockNZ;
     std::optional<std::shared_lock<std::shared_mutex>> lockPXPZ, lockPXNZ, lockNXPZ, lockNXNZ;
 
-    // 3. Construct and lock simultaneously only if the pointer is valid
+    // 3. Construct and lock simultaneously only if the pointer is valid.
     if (nPX) lockPX.emplace(nPX->chunkMutex);
     if (nNX) lockNX.emplace(nNX->chunkMutex);
     if (nPZ) lockPZ.emplace(nPZ->chunkMutex);
@@ -755,9 +771,16 @@ void ChunkMeshBuilder::Build(
     if (nNX_NZ) lockNXNZ.emplace(nNX_NZ->chunkMutex);
 
     outVertices.clear();
+    waterVertices.clear();
 
     const int chunkWX = chunk.chunkPos.x * CX;
     const int chunkWZ = chunk.chunkPos.y * CZ;
+
+    // Any two leaves: exactly one quad per shared plane (the negative-side block's Top/+X/+Z), whatever the types.
+    const auto isLeaf = [](BlockType t) noexcept
+    {
+        return t == BlockType::OAK_LEAVES || t == BlockType::BIRCH_LEAVES || t == BlockType::SPRUCE_LEAVES;
+    };
 
     // ================================================================================
     // Pass 1: Non-opaque blocks (cross + translucent) - Create vertices normally
@@ -771,24 +794,23 @@ void ChunkMeshBuilder::Build(
         const glm::ivec3 worldPos{ chunkWX + x, y, chunkWZ + z };
         const glm::ivec3 localPos{ x, y, z };
 
-        // Skip if the block is air, which is most likely (most of the chunk is filled with air
         if (blockType == BlockType::AIR) [[likely]]
             continue;
 
-        // Emit cross faces (2 textures in a cross fashion) if the block found it a cross item
+        // Emit cross faces (2 textures in a cross fashion) if the block found is a cross item (grass, flowers, dead bush).
         if (IsCross(blockType)) [[unlikely]]
         {
-            // Final rendering call for rendering cross items
-            EmitCross(outVertices, {chunkWX + x, y, chunkWZ + z}, chunk.lightMap[x][y][z], blockType);
+            // Final rendering call for rendering cross items.
+            EmitCross(outVertices, {chunkWX + x, y, chunkWZ + z}, chunk.GetLightMap(x, y, z), blockType, chunk.biome[x][z]);
             continue;
         }
 
-        // Translucent blocks are rendered separately, no greedy meshing
-        if (IsTranslucent(blockType)) [[unlikely]]
+        // Translucent blocks are rendered separately, no greedy meshing.
+        if (IsTranslucent(blockType))
         {
             for (int face = 0; face < 6; ++face)
             {
-                // Store the position of block perpendicular to the face being looped
+                // Store the position of block perpendicular to the face being looped.
                 const int neighborX = x + NORMALS[face].x;
                 const int neighborY = y + NORMALS[face].y;
                 const int neighborZ = z + NORMALS[face].z;
@@ -804,14 +826,14 @@ void ChunkMeshBuilder::Build(
                     shouldRenderFace = !((isSolid || isTranslucent) && !(isTranslucent && neighborBlock != blockType));
 
                     if (IsWater(blockType) && IsWater(neighborBlock))
-                    {
                         shouldRenderFace = false;
-                    }
 
+                    if (isLeaf(blockType) && isLeaf(neighborBlock))
+                        shouldRenderFace = (face == Face::Top || face == Face::PosX || face == Face::PosZ);
                 }
                 else
                 {
-                    // If the neighbor is NOT in the current chunk, query properly
+                    // If the neighbor is NOT in the current chunk, query properly.
                     BlockType neighborBlock{};
                     bool hasNeighbor = true;
 
@@ -828,17 +850,18 @@ void ChunkMeshBuilder::Build(
                         shouldRenderFace = !((isSolid || isTranslucent) && !(isTranslucent && neighborBlock != blockType));
 
                         if (IsWater(blockType) && IsWater(neighborBlock))
-                        {
                             shouldRenderFace = false;
-                        }
+
+                        if (isLeaf(blockType) && isLeaf(neighborBlock))
+                            shouldRenderFace = (face == Face::Top || face == Face::PosX || face == Face::PosZ);
                     }
-                    else 
+                    else
                     {
                         shouldRenderFace = false;  // no neighbor -> face hidden
                     }
                 }
 
-                // Render the face regardless if the neighbor is at the world height or 0
+                // Render the face regardless if the neighbor is at the world height or 0.
                 if (neighborY == -1 || neighborY == CY)
                     shouldRenderFace = true;
 
@@ -847,18 +870,18 @@ void ChunkMeshBuilder::Build(
                     // Render water at the end
                     if (shouldRenderFace)
                     {
-                        AddTranslucentFace(waterVertices, worldPos, localPos, static_cast<Face>(face), blockType, chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ);
+                        AddTranslucentFace(waterVertices, worldPos, localPos, face, blockType, chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ);
                     }
                     continue;
                 }
 
-                // Final rendering call to render faces of translucent blocks
+                // Final rendering call to render faces of translucent blocks.
                 if (shouldRenderFace)
-                    AddTranslucentFace(outVertices, worldPos, localPos, static_cast<Face>(face), blockType, chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ);
+                    AddTranslucentFace(outVertices, worldPos, localPos, face, blockType, chunk, nPX, nNX, nPZ, nNZ, nPX_PZ, nPX_NZ, nNX_PZ, nNX_NZ);
             }
         }
 
-        // Opaque blocks are handled in Pass 2 (binary greedy meshing)
+        // Opaque blocks are handled in Pass 2 (binary greedy meshing).
     }
 
     // =========================================================================
@@ -867,8 +890,8 @@ void ChunkMeshBuilder::Build(
     // Outer loop order: face direction -> layer
     // Inner loop (inside BuildLayer): row -> greedy col/height expansion
     //
-    // Total layers processed: 6 × (CY + CX + CX + CZ + CZ) = 6 × (256+16+16+16+16)
-    // = worst case 1920 layer passes, each on a 16× (16 or 256) grid
+    // Total layers processed: 2 × CY + 2 × CX + 2 × CZ = 2 × 256 + 2 × 16 + 2 × 16
+    // = 576 layer passes: Y layers are 16 × 16 grids, X/Z layers are 256 × 16.
 
     for (int face = 0; face < 6; ++face)
     {
@@ -879,7 +902,5 @@ void ChunkMeshBuilder::Build(
         }
     }
 
-    // Safe: main thread's Set() thread-blocks on unique_lock until we release shared_lock
-    // If a block changed mid-build, aoDirty=true is already set -> another rebuild follows
-    chunk.aoDirty = false;
+    // A block changed mid-build? Set() waited on the unique lock and set dirty -> another rebuild follows.
 }

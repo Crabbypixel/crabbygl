@@ -1,10 +1,45 @@
 #include "debug/Profiler.h"
 
 #include <algorithm>
-#include <vector>
 #include <cmath>
 
 #include "rendering/GL.h"
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/heap.h>
+#elif defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX                    // windows.h would otherwise turn std::min/std::max into macros
+#include <windows.h>
+#include <psapi.h>                  // K32GetProcessMemoryInfo lives in kernel32
+#else
+#include <cstdio>
+#include <unistd.h>
+#endif
+
+size_t ProcessMemoryBytes()
+{
+#if defined(__EMSCRIPTEN__)
+	// The wasm heap only grows, so this is the high-water mark, not what is in use right now.
+	return emscripten_get_heap_size();
+#elif defined(_WIN32)
+	PROCESS_MEMORY_COUNTERS pmc{};
+	if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc)))
+		return pmc.WorkingSetSize;
+	return 0;
+#else
+	// /proc/self/statm: "size resident shared ..." in pages; resident = RSS.
+	std::FILE* f = std::fopen("/proc/self/statm", "r");
+	if (!f)
+		return 0;
+
+	unsigned long size = 0, resident = 0;
+	const int read = std::fscanf(f, "%lu %lu", &size, &resident);
+	std::fclose(f);
+
+	return read == 2 ? static_cast<size_t>(resident) * static_cast<size_t>(sysconf(_SC_PAGESIZE)) : 0;
+#endif
+}
 
 Stats ComputeStats(std::vector<float>& v)
 {
@@ -46,18 +81,18 @@ ScopedTimer::~ScopedTimer()
 
 void SampleSink::Push(float ms)
 {
-	std::lock_guard<std::mutex> lock(m_mutex);
+	std::lock_guard lock(m_mutex);
 	m_pending.push_back(ms);
 }
 
 void SampleSink::Drain(std::vector<float>& out)
 {
 	out.clear();
-	std::lock_guard<std::mutex> lock(m_mutex);
+	std::lock_guard lock(m_mutex);
 	out.swap(m_pending);
 }
 
-// WebGL2 has no core timer queries
+// WebGL2 has no core timer queries.
 void GpuTimer::Init()
 {
 #ifndef __EMSCRIPTEN__

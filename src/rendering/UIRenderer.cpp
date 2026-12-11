@@ -2,21 +2,23 @@
 
 #include "rendering/GL.h"
 
-#include <iostream>
-#include <vector>	// was coming in transitively via libstdc++/MSVC; libc++ (Emscripten, Clang/macOS) doesn't
+#include <stdexcept>
+#include <vector>
+
+#include "debug/Log.h"
 
 #include "rendering/UIRenderer.h"
 #include "player/Inventory.h"
 
-int UIRenderer::screenWidth = 0;
-int UIRenderer::screenHeight = 0;
+int UIRenderer::m_screenWidth = 0;
+int UIRenderer::m_screenHeight = 0;
 
-void UIRenderer::Init(int screenWidth, int screenHeight)
+void UIRenderer::Init(int width, int height)
 {
-	this->screenWidth = screenWidth;
-	this->screenHeight = screenHeight;
+	m_screenWidth = width;
+	m_screenHeight = height;
 
-	matProjection = glm::ortho(0.0f, (float)screenWidth, 0.0f, (float)screenHeight, -1.0f, 1.0f);
+	m_projection = glm::ortho(0.0f, (float)width, 0.0f, (float)height, -1.0f, 1.0f);
 
 	InitInventory();
 	InitHotbar();
@@ -31,10 +33,7 @@ void UIRenderer::LoadIcons(const char* path)
 	int w, h, channels;
 	unsigned char* data = stbi_load(path, &w, &h, &channels, 0);
 	if (!data)
-	{
-		std::cerr << "Atlas load failed: " << path << '\n';
-		return;
-	}
+		throw std::runtime_error(std::format("Icon atlas load failed: {}", path));
 
 	unsigned int id;
 	glGenTextures(1, &id);
@@ -62,10 +61,7 @@ void UIRenderer::LoadASCII(const char* path)
 	unsigned char* data = stbi_load(path, &w, &h, &channels, 1); // 1 = force grayscale
 
 	if (!data)
-	{
-		std::cerr << "Atlas load failed: " << path << '\n';
-		return;
-	}
+		throw std::runtime_error(std::format("ASCII font load failed: {}", path));
 
 	unsigned int id;
 	glGenTextures(1, &id);
@@ -87,7 +83,7 @@ void UIRenderer::LoadASCII(const char* path)
 	m_asciiTexture = id;
 }
 
-// Returns the UV coordinates for a tile in the texture atlas based on its index
+// Returns the UV coordinates for a tile in the texture atlas based on its index.
 static std::pair<glm::vec2, glm::vec2> AtlasUV(int tileIndex)
 {
 	static constexpr float TILE_WIDTH = 32.0f;
@@ -110,7 +106,7 @@ static std::pair<glm::vec2, glm::vec2> AtlasUV(int tileIndex)
 	return { { u0, v0 }, { u1, v1 } };
 }
 
-// Same as AtlasUV but for ASCII character map
+// Same as AtlasUV but for ASCII character map.
 static std::pair<glm::vec2, glm::vec2> ASCIICharUV(char ch)
 {
 	static constexpr float TILE_WIDTH = 8.0f;
@@ -133,97 +129,146 @@ static std::pair<glm::vec2, glm::vec2> ASCIICharUV(char ch)
 	return { { u0, v0 }, { u1, v1 } };
 }
 
-// Mapping between BlockType enum and the corresponding tile index in the texture atlas
+// Mapping between BlockType enum and the corresponding tile index in the texture atlas.
 static int GetIconIndex(BlockType t) noexcept
 {
+	using enum BlockType;
+
 	switch (t)
 	{
-	case BlockType::AIR:
+	// Row 0 (0 - 15)
+	case AIR:
 		return 0;
-	case BlockType::GRASS_BLOCK:
+	case GRASS_BLOCK:
 		return 1;
-	case BlockType::DIRT:
+	case DIRT:
 		return 2;
-	case BlockType::COBBLESTONE:
+	case COBBLESTONE:
 		return 3;
-	case BlockType::PLANK:
+	case PLANK:
 		return 4;
-	case BlockType::BEDROCK:
+	case BEDROCK:
 		return 5;
-	case BlockType::BRICK:
+	case BRICK:
 		return 6;
-	case BlockType::TREE_LEAVES:
+	case OAK_LEAVES:
 		return 7;
-	case BlockType::TREE_LOG_Y:
-	case BlockType::TREE_LOG_X:
-	case BlockType::TREE_LOG_Z:
+	case OAK_LOG_Y:
+	case OAK_LOG_X:
+	case OAK_LOG_Z:
 		return 8;
-	case BlockType::STONE:
+	case STONE:
 		return 9;
-	case BlockType::SAND:
+	case SAND:
 		return 10;
-	case BlockType::GRAVEL:
+	case GRAVEL:
 		return 11;
-	case BlockType::GLASS:
+	case GLASS:
 		return 12;
-	case BlockType::SMOOTH_STONE:
+	case SMOOTH_STONE:
 		return 13;
-	case BlockType::GLOWSTONE:
+	case GLOWSTONE:
 		return 14;
+	case SNOW:
+		return 15;
 
-	case BlockType::GOLD_ORE:
+	// Row 1 (16 - 31)
+	case GOLD_ORE:
 		return 16;
-	case BlockType::COAL_ORE:
+	case COAL_ORE:
 		return 17;
-	case BlockType::IRON_ORE:
+	case IRON_ORE:
 		return 18;
-	case BlockType::DIAMOND_ORE:
+	case DIAMOND_ORE:
 		return 19;
-	case BlockType::WATER_FLOWING_1:
-	case BlockType::WATER_FLOWING_2:
-	case BlockType::WATER_FLOWING_3:
-	case BlockType::WATER_FLOWING_4:
-	case BlockType::WATER_FLOWING_5:
-	case BlockType::WATER_FLOWING_6:
-	case BlockType::WATER_FLOWING_7:
-	case BlockType::WATER_FALLING:
+	case WATER_FLOWING_1:
+	case WATER_FLOWING_2:
+	case WATER_FLOWING_3:
+	case WATER_FLOWING_4:
+	case WATER_FLOWING_5:
+	case WATER_FLOWING_6:
+	case WATER_FLOWING_7:
+	case WATER_FALLING:
 		return 20;
-	case BlockType::WATER:
+	case WATER:
 		return 21;
+	case ICE:
+		return 22;
+	case CLAY:
+		return 23;
+	case SANDSTONE:
+		return 24;
+	case SPRUCE_LOG_X:
+	case SPRUCE_LOG_Y:
+	case SPRUCE_LOG_Z:
+		return 25;
+	case SPRUCE_LEAVES:
+		return 26;
+	case BIRCH_LOG_X:
+	case BIRCH_LOG_Y:
+	case BIRCH_LOG_Z:
+		return 27;
+	case BIRCH_LEAVES:
+		return 28;
+	case CACTUS:
+		return 29;
 
-	case BlockType::SAPLING:
+	// Row 2 (32 - 47)
+	case SAPLING:
+		return 32;
+	case ROSE:
+		return 33;
+	case DANDELION:
+		return 34;
+	case OXEYE_DAISY:
+		return 35;
+	case BLUE_ORCHID:
+		return 36;
+	case CORNFLOWER:
+		return 37;
+
+	// Row 3 (48 - 63)
+	case GRASS:
 		return 48;
-	case BlockType::ROSE:
+	case RED_MUSHROOM:
 		return 49;
-	case BlockType::DANDELION:
+	case BROWN_MUSHROOM:
 		return 50;
+	case RED_TULIP:
+		return 51;
+	case ORANGE_TULIP:
+		return 52;
+	case WHITE_TULIP:
+		return 53;
+	case PINK_TULIP:
+		return 54;
 
-	case BlockType::GRASS:
+	// Row 4 (64 - 79)
+	case FERN:
 		return 64;
-	case BlockType::RED_MUSHROOM:
+	case DEAD_BUSH:
 		return 65;
-	case BlockType::BROWN_MUSHROOM:
-		return 66;
-	// No mapping exists, return -1
+
+	// No mapping exists, return -1.
 	default:
-		std::cerr << "Unknown block type: " << (int)t << '\n';
+		Log::Warn("No inventory icon for block type {}", static_cast<int>(t));
 		return -1;
 	}
 }
 
 glm::vec2 UIRenderer::GetInventorySlotPos(int slotIndex) noexcept
 {
-	// Scaled panel origin (bottom-left in screen space, Y-up ortho)
-	float inventorySlotScreenPosX = (screenWidth - INV_TEX_W * INVENTORY_SCALE) * 0.5f;
-	float inventorySlotScreenPosY = (screenHeight - INV_TEX_H * INVENTORY_SCALE) * 0.5f;
+	// Scaled panel origin (bottom-left in screen space, Y-up ortho).
+	float inventorySlotScreenPosX = (m_screenWidth - INV_TEX_W * INVENTORY_SCALE) * 0.5f;
+	float inventorySlotScreenPosY = (m_screenHeight - INV_TEX_H * INVENTORY_SCALE) * 0.5f;
 
-	// Texture Y -> Screen Y conversion (stbi flips, texture Y starts from top, screen Y starts from bottom)
+	// Texture Y -> Screen Y conversion (stbi flips, texture Y starts from top, screen Y starts from bottom).
 	auto texYToScreenY = [&](float texY) {
 		return inventorySlotScreenPosY + (INV_TEX_H - texY - INV_SLOT_SIZE) * INVENTORY_SCALE;
 		};
 
-	// Inventory has 36 slots: 0-8 are hotbar, 9-35 are main inventory
-	// Deal with 0-8 first as it is separate from the main inventory
+	// Inventory has 36 slots: 0-8 are hotbar, 9-35 are main inventory.
+	// Deal with 0-8 first as it is separate from the main inventory.
 	if (slotIndex < 9)
 	{
 		// Hotbar slots 0-8
@@ -233,7 +278,7 @@ glm::vec2 UIRenderer::GetInventorySlotPos(int slotIndex) noexcept
 		};
 	}
 
-	// Main inventory slots 9-35 (3 rows of 9)
+	// Main inventory slots 9-35 (3 rows of 9).
 	int inventoryIndex = slotIndex - 9;
 	int row = inventoryIndex / 9;
 	int col = inventoryIndex % 9;
@@ -246,7 +291,7 @@ glm::vec2 UIRenderer::GetInventorySlotPos(int slotIndex) noexcept
 
 glm::vec2 UIRenderer::GetHotbarSlotPos(int slotIndex) noexcept
 {
-	float hotbarSlotScreenPosX = (screenWidth - HOTBAR_TEX_W) * 0.5f;
+	float hotbarSlotScreenPosX = (m_screenWidth - HOTBAR_TEX_W) * 0.5f;
 	float hotbarSlotScreenPosY = HOTBAR_SLOT_Y;
 
 	float hotbarSlotPosX = hotbarSlotScreenPosX + 4.0f + (slotIndex * SLOT_SPACING);
@@ -254,7 +299,7 @@ glm::vec2 UIRenderer::GetHotbarSlotPos(int slotIndex) noexcept
 	return { hotbarSlotPosX, hotbarSlotScreenPosY };
 }
 
-// Get inventory slot index based on mouse position, returns -1 if not hovering over any slot
+// Get inventory slot index based on mouse position, returns -1 if not hovering over any slot.
 int UIRenderer::GetMouseInventorySlot(float mouseX, float mouseY) noexcept
 {
 	constexpr float SLOT_SIZE = 32;
@@ -289,7 +334,7 @@ void UIRenderer::InitDebugRect()
 	glEnableVertexAttribArray(0);
 	glBindVertexArray(0);
 
-	debugRectShader.load("assets/shaders/DebugRect.glsl");
+	m_debugRectShader.Load("assets/shaders/DebugRect.glsl");
 }
 
 void UIRenderer::InitHotbar()
@@ -297,7 +342,7 @@ void UIRenderer::InitHotbar()
 	float w = (float)HOTBAR_TEX_W;
 	float h = (float)HOTBAR_TEX_H;
 
-	float x = (screenWidth - HOTBAR_TEX_W) * 0.5f;
+	float x = (m_screenWidth - HOTBAR_TEX_W) * 0.5f;
 	float y = HOTBAR_Y;
 
 	float hotbarVertices[] =
@@ -326,10 +371,10 @@ void UIRenderer::InitHotbar()
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_hotbarEBO);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(hotbarIndices), hotbarIndices, GL_STATIC_DRAW);
 
-	// position attribute
+	// Position attribute
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
 	glEnableVertexAttribArray(0);
-	// texture coord attribute
+	// Texture coord attribute
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
 	glEnableVertexAttribArray(1);
 
@@ -344,21 +389,18 @@ void UIRenderer::InitHotbar()
 
 	// Load and generate texture
 	int width, height, nrChannels;
-	unsigned char* data = stbi_load("assets/textures/hotbar.png", &width, &height, &nrChannels, 0);
+	unsigned char* data = stbi_load("assets/textures/hotbar.png", &width, &height, &nrChannels, STBI_rgb_alpha);	// always RGBA: upload below is GL_RGBA
 
-	if (data)
-	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-		glGenerateMipmap(GL_TEXTURE_2D);
-	}
-	else
-	{
-		std::cerr << "Failed to load texture" << std::endl;
-	}
+	if (!data)
+		throw std::runtime_error("Texture load failed: assets/textures/hotbar.png");
+
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+	glGenerateMipmap(GL_TEXTURE_2D);
+
 	stbi_image_free(data);
 
 	// Load shader
-	hotbarShader.load("assets/shaders/Hotbar.glsl");
+	m_hotbarShader.Load("assets/shaders/Hotbar.glsl");
 }
 
 void UIRenderer::InitHotbarCursor()
@@ -366,7 +408,7 @@ void UIRenderer::InitHotbarCursor()
 	float w = (float)HOTBAR_CURSOR_W;
 	float h = (float)HOTBAR_CURSOR_H;
 
-	float x = (screenWidth - HOTBAR_CURSOR_W) * 0.5f;
+	float x = (m_screenWidth - HOTBAR_CURSOR_W) * 0.5f;
 	float y = HOTBAR_CURSOR_Y;
 
 	float hotbarCursorVertices[] =
@@ -395,10 +437,10 @@ void UIRenderer::InitHotbarCursor()
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_hotbarCursorEBO);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(hotbarCursorIndices), hotbarCursorIndices, GL_DYNAMIC_DRAW);
 
-	// position attribute
+	// Position attribute
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
 	glEnableVertexAttribArray(0);
-	// texture coord attribute
+	// Texture coord attribute
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
 	glEnableVertexAttribArray(1);
 
@@ -413,21 +455,17 @@ void UIRenderer::InitHotbarCursor()
 
 	// Load and generate texture
 	int width, height, nrChannels;
-	unsigned char* data = stbi_load("assets/textures/hotbar_selector.png", &width, &height, &nrChannels, 0);
+	unsigned char* data = stbi_load("assets/textures/hotbar_selector.png", &width, &height, &nrChannels, STBI_rgb_alpha);	// always RGBA: upload below is GL_RGBA
 
-	if (data)
-	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-		glGenerateMipmap(GL_TEXTURE_2D);
-	}
-	else
-	{
-		std::cerr << "Failed to load texture" << std::endl;
-	}
+	if (!data)
+		throw std::runtime_error("Texture load failed: assets/textures/hotbar_selector.png");
+
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+	glGenerateMipmap(GL_TEXTURE_2D);
 	stbi_image_free(data);
 
 	// Load shader
-	hotbarCursorShader.load("assets/shaders/Hotbar_Selector.glsl");
+	m_hotbarCursorShader.Load("assets/shaders/Hotbar_Selector.glsl");
 }
 
 void UIRenderer::InitInventory()
@@ -435,8 +473,8 @@ void UIRenderer::InitInventory()
 	float w = (float)INV_TEX_W * INVENTORY_SCALE;
 	float h = (float)INV_TEX_H * INVENTORY_SCALE;
 
-	int x = (screenWidth - (int)w) / 2;
-	int y = (screenHeight - (int)h) / 2;
+	int x = (m_screenWidth - (int)w) / 2;
+	int y = (m_screenHeight - (int)h) / 2;
 
 	float inventoryVertices[] =
 	{
@@ -464,10 +502,10 @@ void UIRenderer::InitInventory()
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_inventoryEBO);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(inventoryIndices), inventoryIndices, GL_STATIC_DRAW);
 
-	// position attribute
+	// Position attribute
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
 	glEnableVertexAttribArray(0);
-	// texture coord attribute
+	// Texture coord attribute
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
 	glEnableVertexAttribArray(1);
 
@@ -482,21 +520,16 @@ void UIRenderer::InitInventory()
 
 	// Load and generate texture
 	int width, height, nrChannels;
-	unsigned char* data = stbi_load("assets/textures/player_inventory.png", &width, &height, &nrChannels, 0);
+	unsigned char* data = stbi_load("assets/textures/player_inventory.png", &width, &height, &nrChannels, STBI_rgb_alpha);	// always RGBA: upload below is GL_RGBA
 
-	if (data)
-	{
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-		//glGenerateMipmap(GL_TEXTURE_2D);
-	}
-	else
-	{
-		std::cerr << "Failed to load texture" << std::endl;
-	}
+	if (!data)
+		throw std::runtime_error("Texture load failed: assets/textures/player_inventory.png");
+
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 	stbi_image_free(data);
 
 	// Load shader
-	inventoryShader.load("assets/shaders/Inventory.glsl");
+	m_inventoryShader.Load("assets/shaders/Inventory.glsl");
 }
 
 void UIRenderer::InitIcons()
@@ -515,7 +548,7 @@ void UIRenderer::InitIcons()
 	glEnableVertexAttribArray(0);
 	glEnableVertexAttribArray(1);
 
-	iconShader.load("assets/shaders/Icons.glsl");
+	m_iconShader.Load("assets/shaders/Icons.glsl");
 }
 
 void UIRenderer::InitASCII()
@@ -536,7 +569,7 @@ void UIRenderer::InitASCII()
 
 	glBindVertexArray(0);
 
-	asciiShader.load("assets/shaders/ASCII.glsl");
+	m_asciiShader.Load("assets/shaders/ASCII.glsl");
 }
 
 void UIRenderer::DrawText(float x, float y, float scale, const std::string& text, glm::vec4 color) noexcept
@@ -563,7 +596,7 @@ void UIRenderer::DrawText(float x, float y, float scale, const std::string& text
 	float cw = CHAR_W * scale;
 	float ch = CHAR_H * scale;
 
-	// 6 verts * 4 floats (xy + uv) per char
+	// 6 verts * 4 floats (xy + uv) per char.
 	std::vector<float> verts;
 	verts.reserve(text.size() * 6 * 4);
 
@@ -591,9 +624,7 @@ void UIRenderer::DrawText(float x, float y, float scale, const std::string& text
 			x0, y1, uvMin.x, uvMax.y,
 		};
 
-		verts.insert(verts.end(), std::begin(quad), std::end(quad));	// O(1)
-		//cx += cw
-		//cx += m_glyphWidths[(unsigned char)c] * scale;
+		verts.insert(verts.end(), std::begin(quad), std::end(quad));
 		cx += GlyphAdvance(c, cw);
 	}
 
@@ -603,10 +634,10 @@ void UIRenderer::DrawText(float x, float y, float scale, const std::string& text
 	glBindBuffer(GL_ARRAY_BUFFER, m_asciiVBO);
 	glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_DYNAMIC_DRAW);
 
-	asciiShader.use();
-	asciiShader.setMat4("matProjection", matProjection);
-	asciiShader.setInt("uAsciiTexture", 6);
-	asciiShader.setVec4("uColor", color);
+	m_asciiShader.Use();
+	m_asciiShader.SetMat4("matProjection", m_projection);
+	m_asciiShader.SetInt("uAsciiTexture", 6);
+	m_asciiShader.SetVec4("uColor", color);
 
 	glActiveTexture(GL_TEXTURE6);
 	glBindTexture(GL_TEXTURE_2D, m_asciiTexture);
@@ -627,9 +658,9 @@ void UIRenderer::DrawTextBold(float x, float y, float scale, const std::string& 
 
 void UIRenderer::DrawHotbar() noexcept
 {
-	hotbarShader.use();
-	hotbarShader.setInt("uHotbarTexture", 2);
-	hotbarShader.setMat4("matProjection", matProjection);
+	m_hotbarShader.Use();
+	m_hotbarShader.SetInt("uHotbarTexture", 2);
+	m_hotbarShader.SetMat4("matProjection", m_projection);
 
 	glActiveTexture(GL_TEXTURE2);
 	glBindTexture(GL_TEXTURE_2D, m_hotbarTexture);
@@ -640,7 +671,7 @@ void UIRenderer::DrawHotbar() noexcept
 
 void UIRenderer::DrawHotbarCursor(int index) noexcept
 {
-	float hotbarX = (screenWidth - HOTBAR_TEX_W) * 0.5f;
+	float hotbarX = (m_screenWidth - HOTBAR_TEX_W) * 0.5f;
 
 	float x = hotbarX - 1.0f + (index * SLOT_SPACING);
 	float y = HOTBAR_CURSOR_Y;
@@ -659,9 +690,9 @@ void UIRenderer::DrawHotbarCursor(int index) noexcept
 	glBindBuffer(GL_ARRAY_BUFFER, m_hotbarCursorVBO);
 	glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
 
-	hotbarCursorShader.use();
-	hotbarCursorShader.setInt("uHotbarSelectorTexture", 3);
-	hotbarCursorShader.setMat4("matProjection", matProjection);
+	m_hotbarCursorShader.Use();
+	m_hotbarCursorShader.SetInt("uHotbarSelectorTexture", 3);
+	m_hotbarCursorShader.SetMat4("matProjection", m_projection);
 
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, m_hotbarCursorTexture);
@@ -672,9 +703,9 @@ void UIRenderer::DrawHotbarCursor(int index) noexcept
 
 void UIRenderer::DrawInventory() noexcept
 {
-	inventoryShader.use();
-	inventoryShader.setInt("uInventoryTexture", 4);
-	inventoryShader.setMat4("matProjection", matProjection);
+	m_inventoryShader.Use();
+	m_inventoryShader.SetInt("uInventoryTexture", 4);
+	m_inventoryShader.SetMat4("matProjection", m_projection);
 
 	glActiveTexture(GL_TEXTURE4);
 	glBindTexture(GL_TEXTURE_2D, m_inventoryTexture);
@@ -696,10 +727,9 @@ void UIRenderer::DrawHighlightRect(float x, float y, float w, float h, const glm
 		x,     y + h
 	};
 
-	debugRectShader.use();
-
-	debugRectShader.setMat4("matProjection", matProjection);
-	debugRectShader.setVec4("uColor", color);
+	m_debugRectShader.Use();
+	m_debugRectShader.SetMat4("matProjection", m_projection);
+	m_debugRectShader.SetVec4("uColor", color);
 
 	glBindVertexArray(m_debugRectVAO);
 	glBindBuffer(GL_ARRAY_BUFFER, m_debugRectVBO);
@@ -747,9 +777,9 @@ void UIRenderer::DrawTexturedQuad(float x, float y, float w, float h, glm::vec2 
 	glBindBuffer(GL_ARRAY_BUFFER, m_iconVBO);
 	glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
 
-	iconShader.use();
-	iconShader.setMat4("matProjection", matProjection);
-	iconShader.setInt("uIconTexture", 5);
+	m_iconShader.Use();
+	m_iconShader.SetMat4("matProjection", m_projection);
+	m_iconShader.SetInt("uIconTexture", 5);
 
 	glActiveTexture(GL_TEXTURE5);
 	glBindTexture(GL_TEXTURE_2D, texID);
@@ -790,7 +820,7 @@ UIRenderer::~UIRenderer() noexcept
 	glDeleteBuffers(1, &m_inventoryEBO);
 	glDeleteTextures(1, &m_inventoryTexture);
 
-	// Highlight - debug
+	// Highlight - debug.
 	glDeleteVertexArrays(1, &m_debugRectVAO);
 	glDeleteBuffers(1, &m_debugRectVBO);
 

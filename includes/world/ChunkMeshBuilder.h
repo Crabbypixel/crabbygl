@@ -1,3 +1,6 @@
+// ChunkMeshBuilder: turns a chunk (plus its 8 neighbors, for culling, AO and light at the borders)
+// into vertices. Opaque faces use binary greedy meshing; translucent, cross and water faces are emitted
+// per face. Runs on mesh workers under shared chunk locks.
 #pragma once
 #include <glm/glm.hpp>
 
@@ -6,7 +9,6 @@
 #include <vector>
 
 class Chunk;
-class ChunkMesh;
 struct Vertex;
 struct FaceCell;
 
@@ -15,14 +17,14 @@ class ChunkMeshBuilder
 public:
     ChunkMeshBuilder() = default;
 
-    // Non-copyable, non-movable
+    // Non-copyable, non-movable.
 	ChunkMeshBuilder(const ChunkMeshBuilder&) = delete;
 	ChunkMeshBuilder(ChunkMeshBuilder&&) = delete;
 	ChunkMeshBuilder& operator=(const ChunkMeshBuilder&) = delete;
 	ChunkMeshBuilder& operator=(ChunkMeshBuilder&&) = delete;
 
-    // Builds mesh for chunk, queries world for cross-chunk neighbors
-    // The pointers point to neighboring chunks, caching for performance (no need of map lookups)
+    // Builds the mesh for one chunk from it and its 8 neighbors.
+    // The pointers point to neighboring chunks, caching for performance (no need of map lookups).
     static void Build(
         const Chunk& chunk,
         const Chunk* nPX, const Chunk* nNX,
@@ -34,15 +36,16 @@ public:
     );
 
 private:
-    enum Face {
-        TOP = 0,
-        BOTTOM = 1,
-        POS_X = 2,
-        NEG_X = 3,
-        POS_Z = 4,
-        NEG_Z = 5
+    enum Face
+    {
+        Top = 0,
+        Bottom = 1,
+        PosX = 2,
+        NegX = 3,
+        PosZ = 4,
+        NegZ = 5
     };
-    using GridArray = std::array<std::array<FaceCell, CX>, CY>;     // For heap-allocating the 2D grid array
+    using GridArray = std::array<std::array<FaceCell, CX>, CY>;     // for heap-allocating the 2D grid array
 
     static void AddTranslucentFace(
         std::vector<Vertex>& verts,
@@ -61,7 +64,8 @@ private:
         std::vector<Vertex>& verts,
         const glm::ivec3& worldPos,
         uint8_t lightValue,
-        BlockType type
+        BlockType type,
+        uint8_t biome
     );
 
     static void EmitGreedyQuad(

@@ -51,13 +51,7 @@
     <ClCompile Include="src\rendering\VertexArray.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\rendering\IndexBuffer.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src\rendering\Shader.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\rendering\Texture2D.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\core\Camera.cpp">
@@ -111,7 +105,43 @@
     <ClCompile Include="src\world\TerrainGen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\debug\Log.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\debug\Profiler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\world\ChunkCodec.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\world\RegionStore.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\world\MeshScheduler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\world\ChunkStorage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\rendering\ChunkRenderer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\world\ChunkLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\debug\FrameProfiler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\debug\DebugUI.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\game\Game.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\rendering\Renderer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\Settings.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -998,12 +1028,6 @@
     <ClInclude Include="includes\rendering\BufferLayout.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="includes\rendering\IndexBuffer.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="includes\utils\Random.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="includes\rendering\Shader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1046,12 +1070,6 @@
     <ClInclude Include="externals\imgui\imgui_includes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="includes\rendering\Texture2D.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="includes\core\defines.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="includes\core\Camera.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1080,9 +1098,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="includes\world\ChunkMeshBuilder.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="includes\world\BlockRef.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="includes\world\BlockRegistry.h">
@@ -1119,6 +1134,45 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="includes\debug\Profiler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\ChunkCodec.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\RegionStore.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\debug\Log.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\rendering\ChunkRenderer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\ChunkStorage.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\MeshScheduler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\ChunkMap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\world\ChunkLoader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\debug\FrameProfiler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\debug\DebugUI.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\game\Game.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\rendering\Renderer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="includes\core\Settings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
@@ -1544,7 +1598,6 @@
     <None Include="assets\shaders\ChunkMesh.glsl" />
     <None Include=".gitignore" />
     <None Include="imgui.ini" />
-    <None Include="libraries\glfw3.dll" />
     <None Include="assets\shaders\Hotbar.glsl" />
     <None Include="assets\shaders\Hotbar_Selector.glsl" />
     <None Include="README.md" />
@@ -1559,11 +1612,9 @@
   </ItemGroup>
   <ItemGroup>
     <Library Include="libraries\glfw3.lib" />
-    <Library Include="libraries\libglfw3.a" />
-    <Library Include="libraries\libglfw3dll.a" />
   </ItemGroup>
   <ItemGroup>
-    <Image Include="assets\CrabbyGL.png">
+    <Image Include="docs\CrabbyGL.png">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="assets\textures\hotbar.png">
@@ -1584,16 +1635,14 @@
     <Image Include="assets\textures\ascii.png">
       <Filter>Resource Files</Filter>
     </Image>
-    <Image Include="assets\greedy_glowstone.png">
+    <Image Include="docs\greedy_glowstone.png">
       <Filter>Resource Files</Filter>
     </Image>
-    <Image Include="assets\greedy_uniform.png">
+    <Image Include="docs\greedy_uniform.png">
       <Filter>Resource Files</Filter>
     </Image>
   </ItemGroup>
   <ItemGroup>
     <Text Include="CMakeLists.txt" />
-    <Text Include="tsan.log" />
-    <Text Include="asan.log" />
   </ItemGroup>
 </Project>

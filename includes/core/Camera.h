@@ -1,45 +1,30 @@
+// Camera: the first-person view. Position and front vector, turned by mouse pitch/yaw;
+// GetLookAt builds the view matrix. Owned by OpenGL_3D, used on the renderer thread.
 #pragma once
 #include <glm/glm.hpp>
 
 class Camera
 {
 public:
-	enum class CameraMovement
-	{
-		FORWARD,
-		BACKWARD,
-		LEFT,
-		RIGHT,
-		UP,
-		DOWN
-	};
-
 	glm::vec3 position = glm::vec3(0.0f);
 	glm::vec3 front = glm::vec3(0.0f);
 	glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f);
-	float fLastX = 0.0f;
-	float fLastY = 0.0f;
+	float lastX = 0.0f;
+	float lastY = 0.0f;
+	float sensitivity = 0.2f;		// degrees per pixel (config.ini)
 
 private:
-	float fPitch = 0.0f;
-	float fYaw = -90.0f;
-	float fFov = 80.0f;
+	float m_pitch = 0.0f;
+	float m_yaw = -90.0f;
 
-	glm::mat4 matView;
+	glm::mat4 m_view;
 
 public:
-	float fCameraSpeed = 5.0f;
+	Camera() = default;
 
-	Camera() = default;	
+	void Init(glm::vec3 startPos, glm::vec3 startFront, int screenWidth, int screenHeight);
+	const glm::mat4& GetLookAt();
 
-	void Init(glm::vec3 vPos, glm::vec3 vFront, int screenWidth, int screenHeight);
-	const glm::mat4& getLookAt();
-
-	// We essentially change vCamPos using vCamFront and vCamUp
-	void ProcessKeyboard(CameraMovement movement, float fDeltaTime);
-
-	// We essentially change vCamDir using pitch and yaw values
-	void ProcessMouse(float fMousePosX, float fMousePosY, int screenWidth, int screenHeight, bool bFirstMouse);
-
-	void SetCameraPos(glm::vec3 vPos);
+	// We essentially change front using pitch and yaw values.
+	void ProcessMouse(float mouseX, float mouseY, int screenWidth, int screenHeight, bool firstMouse);
 };

@@ -1,5 +1,10 @@
+// VertexData: constant vertex arrays for the debug axes, the crosshair and the full-screen quad.
+#pragma once
+
+// inline constexpr: one definition program-wide even if several .cpp files include this header.
+
 // Axes
-float line_vertices[] = {
+inline constexpr float line_vertices[] = {
 	0.0f, 0.0f, 0.0f,
 	1.0f, 0.0f, 0.0f,
 
@@ -11,7 +16,7 @@ float line_vertices[] = {
 };
 
 // Crosshair
-float crosshairVertices[] = {
+inline constexpr float crosshairVertices[] = {
 	// Horizontal
 	-0.012f,  0.0f,
 	 0.012f,  0.0f,
@@ -21,8 +26,8 @@ float crosshairVertices[] = {
 	 0.0f,  0.01f
 };
 
-// Vertex attributes for a quad that fills the entire screen in Normalized Device Coordinates
-float quadVertices[] = {
+// Vertex attributes for a quad that fills the entire screen in Normalized Device Coordinates.
+inline constexpr float quadVertices[] = {
 	// positions   // texCoords
 	-1.0f,  1.0f,  0.0f, 1.0f,
 	-1.0f, -1.0f,  0.0f, 0.0f,
@@ -32,4 +37,3 @@ float quadVertices[] = {
 	 1.0f, -1.0f,  1.0f, 0.0f,
 	 1.0f,  1.0f,  1.0f, 1.0f
 };
-

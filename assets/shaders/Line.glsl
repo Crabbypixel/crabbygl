@@ -15,7 +15,6 @@ void main()
 }
 #endif
 
-
 #ifdef SHADER_FRAGMENT
 
 uniform vec3 uColor;

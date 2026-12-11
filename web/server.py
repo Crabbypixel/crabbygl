@@ -1,5 +1,5 @@
 # Static server with the headers SharedArrayBuffer (pthreads) needs.
-# Usage (from repo root):  python3 web/serve.py build-web   -> http://localhost:8000
+# Usage (from repo root):  python3 web/server.py build-web   -> http://localhost:8000
 import functools, http.server, sys
 
 class H(http.server.SimpleHTTPRequestHandler):

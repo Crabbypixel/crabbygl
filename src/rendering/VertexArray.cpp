@@ -1,23 +1,23 @@
 #include "rendering/VertexArray.h"
 
-void VertexArray::generate() noexcept
+void VertexArray::Generate() noexcept
 {
-	glGenVertexArrays(1, &m_VertexArrayID);
-	glBindVertexArray(m_VertexArrayID);
+	glGenVertexArrays(1, &m_vertexArrayID);
+	glBindVertexArray(m_vertexArrayID);
 }
 
-void VertexArray::bind() const noexcept
+void VertexArray::Bind() const noexcept
 {
-	glBindVertexArray(m_VertexArrayID);
+	glBindVertexArray(m_vertexArrayID);
 }
 
-void VertexArray::unbind() const noexcept
+void VertexArray::Unbind() const noexcept
 {
 	glBindVertexArray(0);
 }
 
 VertexArray::~VertexArray() noexcept
 {
-	if (m_VertexArrayID != 0)
-		glDeleteVertexArrays(1, &m_VertexArrayID);
+	if (m_vertexArrayID != 0)
+		glDeleteVertexArrays(1, &m_vertexArrayID);
 }

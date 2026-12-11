@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(CrabbyGL LANGUAGES C CXX)
 
-# Match the .vcxproj (stdcpp23). Code only needs C++20 today; staying on 23 keeps
+# Match the .vcxproj (stdcpp23). The code uses C++23 (std::println, std::expected); staying on 23 keeps
 # both builds in the same mode so a C++23 feature can't compile on one and not the other.
-# NOTE: <print>/std::println needs GCC >= 14.
+# NOTE: tested with GCC 16 (CI); <print> needs GCC >= 14.
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)   # -std=c++23, not gnu++23: catch GNU-only code MSVC would reject
@@ -18,8 +18,7 @@ set(EXT ${CMAKE_CURRENT_SOURCE_DIR}/externals)
 # GLFW
 # Repo ships prebuilt Windows binaries only (libraries/). They can't serve Linux,
 # and MinGW ABI vs. the bundled .a is a gamble, so build GLFW from source unless
-# the system already has it. Emscripten will replace this whole block with
-# -sUSE_GLFW=3 later.
+# the system already has it.
 # ---------------------------------------------------------------------------
 option(CRABBY_SYSTEM_GLFW "Use an installed glfw3 instead of fetching it" OFF)
 if(EMSCRIPTEN)
@@ -27,7 +26,8 @@ if(EMSCRIPTEN)
     # build; an INTERFACE target keeps every `target_link_libraries(... glfw)` below
     # unchanged on both platforms.
     add_library(glfw INTERFACE)
-    target_compile_options(glfw INTERFACE -sUSE_GLFW=3)
+    # Link-only setting: glfw3.h is already in Emscripten's sysroot. Passing it at compile
+    # time triggers -Wunused-command-line-argument, which -Werror turns into an error.
     target_link_options(glfw INTERFACE -sUSE_GLFW=3)
 elseif(CRABBY_SYSTEM_GLFW)
     find_package(glfw3 3.3 REQUIRED)
@@ -89,9 +89,35 @@ if(NOT EMSCRIPTEN)
 endif()
 
 if(MSVC)
-    target_compile_options(CrabbyGL PRIVATE /W3 /permissive-)
+    target_compile_options(CrabbyGL PRIVATE /W3 /permissive- /utf-8)
 else()
     target_compile_options(CrabbyGL PRIVATE -Wall -Wextra)
+endif()
+
+# Off by default so a newer compiler's new warning never breaks someone's local build.
+# CI turns it on: a warning there fails the build instead of scrolling past unread.
+# Engine target only; vendored libs keep their own warnings.
+option(CRABBY_WERROR "Treat engine warnings as errors" OFF)
+if(CRABBY_WERROR)
+    if(MSVC)
+        target_compile_options(CrabbyGL PRIVATE /WX)
+    else()
+        target_compile_options(CrabbyGL PRIVATE -Werror)
+    endif()
+endif()
+
+# LTO for optimized builds. Chunk::GetUnchecked and the BlockRegistry IsX accessors live
+# in .cpp files, so without LTO they stay out-of-line calls inside the per-voxel mesher
+# loop (measured 7-12% slower ChunkMeshBuilder::Build). MSVC Release already has LTCG via
+# the .vcxproj. Debug stays off: LTO slows every link and makes stepping harder.
+include(CheckIPOSupported)
+check_ipo_supported(RESULT CRABBY_IPO OUTPUT CRABBY_IPO_ERROR LANGUAGES CXX)
+if(CRABBY_IPO)
+    set_target_properties(CrabbyGL PROPERTIES
+        INTERPROCEDURAL_OPTIMIZATION_RELEASE        ON
+        INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
+else()
+    message(STATUS "LTO not supported, building without it: ${CRABBY_IPO_ERROR}")
 endif()
 
 # Asset and save paths are cwd-relative ("assets/...", "saves/..."), so the game
@@ -113,7 +139,7 @@ if(EMSCRIPTEN)
     # -pthread must be on EVERY translation unit (imgui too), not just the link:
     # mixing atomics-enabled and non-atomics objects fails at link time.
     target_compile_options(imgui PRIVATE -pthread)
-    target_compile_options(CrabbyGL PRIVATE -pthread)
+    target_compile_options(CrabbyGL PRIVATE -pthread -fwasm-exceptions)
 
     # GLFW_INCLUDE_NONE: glfw3.h must not drag in desktop <GL/gl.h> next to <GLES3/gl3.h>.
     target_compile_definitions(CrabbyGL PRIVATE GLFW_INCLUDE_NONE)
@@ -122,9 +148,10 @@ if(EMSCRIPTEN)
     set_target_properties(CrabbyGL PROPERTIES OUTPUT_NAME "index" SUFFIX ".html")
     target_link_options(CrabbyGL PRIVATE
         -pthread
-        # 4 gen + 4 mesh + 1 save. World spawns all of them inside Setup(), before the
-        # first yield to the browser; a Worker that isn't pre-spawned can't start until
-        # then, so an undersized pool stalls startup.
+        -fwasm-exceptions
+        # Default 2 load + 4 mesh + 1 save = 7; 9 leaves headroom for config.ini overrides.
+        # World spawns all of them inside Setup(), before the first yield to the browser; a Worker
+        # that isn't pre-spawned can't start until then, so an undersized pool stalls startup.
         -sPTHREAD_POOL_SIZE=9
         -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
         # Chunk map grows with view distance; don't cap memory at the 16 MB default.
@@ -134,10 +161,13 @@ if(EMSCRIPTEN)
         # Packs assets/ into index.data, mounted at /assets in MEMFS. Paths stay
         # "assets/..." because the web cwd is "/".
         --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets
-        -sASSERTIONS=1)
+        # Minimal page: full-frame canvas, no Emscripten logo/console (itch.io embeds index.html as is).
+        --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
+        # Runtime checks cost size and speed; keep them for Debug only.
+        $<$<CONFIG:Debug>:-sASSERTIONS=1>)
 
     # --preload-file is a link step, but CMake doesn't know the assets are inputs:
     # editing only a shader would leave a stale index.data. Make every asset a link dependency.
     file(GLOB_RECURSE CRABBY_ASSETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/*)
-    set_property(TARGET CrabbyGL APPEND PROPERTY LINK_DEPENDS ${CRABBY_ASSETS})
+    set_property(TARGET CrabbyGL APPEND PROPERTY LINK_DEPENDS ${CRABBY_ASSETS} ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
 endif()

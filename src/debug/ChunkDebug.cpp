@@ -1,5 +1,5 @@
 #include "debug/ChunkDebug.h"
-
+#include "world/Chunk.h"
 #include "rendering/VertexArray.h"
 #include "rendering/VertexBuffer.h"
 #include "rendering/BufferLayout.h"
@@ -8,8 +8,8 @@
 
 void ChunkDebug::Init(const std::string& shaderFile)
 {
-    m_shader.load(shaderFile);
-    glUniformBlockBinding(m_shader.getID(), glGetUniformBlockIndex(m_shader.getID(), "Matrices"), 0);
+    m_shader.Load(shaderFile);
+    glUniformBlockBinding(m_shader.GetID(), glGetUniformBlockIndex(m_shader.GetID(), "Matrices"), 0);
 }
 
 void ChunkDebug::DrawChunkBoundary(const glm::vec3& playerPos)
@@ -17,15 +17,15 @@ void ChunkDebug::DrawChunkBoundary(const glm::vec3& playerPos)
     if (!visible) return;
 
     // Which chunk is player in?
-    int cx = (int)std::floor(playerPos.x / 16.0f);
-    int cz = (int)std::floor(playerPos.z / 16.0f);
+    int cx = (int)std::floor(playerPos.x / CX);
+    int cz = (int)std::floor(playerPos.z / CZ);
 
-    float x0 = (float)(cx * 16);
-    float x1 = x0 + 16.0f;
-    float z0 = (float)(cz * 16);
-    float z1 = z0 + 16.0f;
+    float x0 = (float)(cx * CX);
+    float x1 = x0 + CX;
+    float z0 = (float)(cz * CZ);
+    float z1 = z0 + CZ;
     float y0 = 0.0f;
-    float y1 = 256.0f;
+    float y1 = (float)CY;
 
     float verts[] = {
         // Bottom face
@@ -60,13 +60,13 @@ void ChunkDebug::DrawChunkBoundary(const glm::vec3& playerPos)
         glBindVertexArray(0);
     }
 
-    // Update verts every frame (player moves)
+    // Update verts every frame (player moves).
     glBindBuffer(GL_ARRAY_BUFFER, m_boxVBO);
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-    m_shader.use();
-    m_shader.setVec4("uColor", glm::vec4(1.0f, 1.0f, 0.0f, 1.0f));
+    m_shader.Use();
+    m_shader.SetVec4("uColor", glm::vec4(1.0f, 1.0f, 0.0f, 1.0f));
 
     glBindVertexArray(m_boxVAO);
     glLineWidth(2.0f);
