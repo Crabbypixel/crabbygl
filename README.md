@@ -38,7 +38,7 @@ by building every piece of it myself.
 
 ## Demo
 
-![Demo](https://github.com/Crabbypixel/CrabbyGL/blob/main/assets/CrabbyGL.png?raw=true)
+![Demo](docs/CrabbyGL.png)
 
 https://github.com/user-attachments/assets/93e80bbe-9ec6-4425-82a5-5f04bee6d503
 
@@ -156,7 +156,7 @@ triangles being rendered:
 
 | Uniform light — fully merged | Glowstone added — merging breaks down |
 |---|---|
-| ![Merged](assets/greedy_uniform.png) | ![Unmerged](assets/greedy_glowstone.png) |
+| ![Merged](docs/greedy_uniform.png) | ![Unmerged](docs/greedy_glowstone.png) |
 
 **Left:** a flat platform under uniform sky light. Every block shares the same light level, so
 the entire surface collapses into a handful of large quads.
@@ -622,7 +622,8 @@ CrabbyGL/
 ├── CrabbyGL.sln                  # Visual Studio build
 ├── .github/workflows/build.yml   # CI: GCC 16 + Emscripten builds
 ├── tsan.supp  lsan.supp          # Sanitizer suppressions (driver noise)
-├── web/server.py                 # COOP/COEP static server for the browser build
+├── web/                          # Browser build: shell.html (page + controls card), server.py (COOP/COEP local server)
+├── docs/                         # README screenshots (kept out of assets/ so they don't ship in the web build)
 ├── src/
 │   ├── Main.cpp                  # main(), Window: input wiring, frame order
 │   ├── core/

@@ -1100,9 +1100,6 @@
     <ClInclude Include="includes\world\ChunkMeshBuilder.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="includes\world\BlockRef.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="includes\world\BlockRegistry.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1601,7 +1598,6 @@
     <None Include="assets\shaders\ChunkMesh.glsl" />
     <None Include=".gitignore" />
     <None Include="imgui.ini" />
-    <None Include="libraries\glfw3.dll" />
     <None Include="assets\shaders\Hotbar.glsl" />
     <None Include="assets\shaders\Hotbar_Selector.glsl" />
     <None Include="README.md" />
@@ -1616,11 +1612,9 @@
   </ItemGroup>
   <ItemGroup>
     <Library Include="libraries\glfw3.lib" />
-    <Library Include="libraries\libglfw3.a" />
-    <Library Include="libraries\libglfw3dll.a" />
   </ItemGroup>
   <ItemGroup>
-    <Image Include="assets\CrabbyGL.png">
+    <Image Include="docs\CrabbyGL.png">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="assets\textures\hotbar.png">
@@ -1641,16 +1635,14 @@
     <Image Include="assets\textures\ascii.png">
       <Filter>Resource Files</Filter>
     </Image>
-    <Image Include="assets\greedy_glowstone.png">
+    <Image Include="docs\greedy_glowstone.png">
       <Filter>Resource Files</Filter>
     </Image>
-    <Image Include="assets\greedy_uniform.png">
+    <Image Include="docs\greedy_uniform.png">
       <Filter>Resource Files</Filter>
     </Image>
   </ItemGroup>
   <ItemGroup>
     <Text Include="CMakeLists.txt" />
-    <Text Include="tsan.log" />
-    <Text Include="asan.log" />
   </ItemGroup>
 </Project>

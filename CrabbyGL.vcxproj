@@ -517,7 +517,6 @@
     <ClInclude Include="includes\models\VertexData.h" />
     <ClInclude Include="includes\core\Camera.h" />
     <ClInclude Include="includes\core\OpenGL_3D.h" />
-    <ClInclude Include="includes\world\BlockRef.h" />
     <ClInclude Include="includes\world\BlockRegistry.h" />
     <ClInclude Include="includes\world\BlockType.h" />
     <ClInclude Include="includes\world\Chunk.h" />
@@ -689,20 +688,17 @@
     <None Include="assets\shaders\Framebuffer.glsl" />
     <None Include="assets\shaders\Line.glsl" />
     <None Include="imgui.ini" />
-    <None Include="libraries\glfw3.dll" />
     <None Include="lsan.supp" />
     <None Include="README.md" />
     <None Include="tsan.supp" />
   </ItemGroup>
   <ItemGroup>
     <Library Include="libraries\glfw3.lib" />
-    <Library Include="libraries\libglfw3.a" />
-    <Library Include="libraries\libglfw3dll.a" />
   </ItemGroup>
   <ItemGroup>
-    <Image Include="assets\CrabbyGL.png" />
-    <Image Include="assets\greedy_glowstone.png" />
-    <Image Include="assets\greedy_uniform.png" />
+    <Image Include="docs\CrabbyGL.png" />
+    <Image Include="docs\greedy_glowstone.png" />
+    <Image Include="docs\greedy_uniform.png" />
     <Image Include="assets\textures\ascii.png" />
     <Image Include="assets\textures\hotbar.png" />
     <Image Include="assets\textures\hotbar_selector.png" />
@@ -711,9 +707,7 @@
     <Image Include="assets\textures\textures.png" />
   </ItemGroup>
   <ItemGroup>
-    <Text Include="asan.log" />
     <Text Include="CMakeLists.txt" />
-    <Text Include="tsan.log" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
